@@ -8,7 +8,8 @@ export default defineConfig(({ command }) => ({
   root: import.meta.dirname,
   // GitHub Pages serves the repo at https://<user>.github.io/Optimus27/, so production
   // builds need that sub-path. The dev server keeps serving from '/'.
-  base: command === 'build' ? '/Optimus27/' : '/',
+  // Vercel serves the site at the domain root (it sets VERCEL=1 while building), so it needs '/'.
+  base: command === 'build' && !process.env.VERCEL ? '/Optimus27/' : '/',
   // DEV_HTTPS=1 serves the dev site over https with a throwaway certificate, so a phone on the same Wi-Fi
   // is allowed to use its camera (browsers only allow cameras on https). Development only.
   plugins: [react(), ...(process.env.DEV_HTTPS && command === 'serve' ? [basicSsl()] : [])],
