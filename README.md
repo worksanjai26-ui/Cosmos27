@@ -1,7 +1,7 @@
-# OPTIMUS '27 — National Level Techno Fest
+# COSMOS'27 — National Level Techno Fest
 
-Official website for **OPTIMUS '27**, the national-level techno fest of
-**KPR Institute of Engineering and Technology**, Coimbatore — **Feb 5–6, 2027**.
+Official website for **COSMOS'27**, the national-level techno fest of
+**KPR Institute of Engineering and Technology**, Coimbatore — **Feb 11–12, 2027**.
 
 The site is themed around the Transformers: a live 3D stage of four leaders, each
 commanding one arena of events. Visitors enter through an animated gate, explore
@@ -33,10 +33,10 @@ the arenas, pick a fest pass and register.
 
   | Leader | Arena | Events | Prize pool |
   |---|---|---|---|
-  | Bumblebee | 24-hour Hackathon (flagship) | Bumblebee Hackathon | ₹60,000 |
-  | Megatron | Presentation Arena | Paper, project, poster and pitch presentations | ₹40,000 |
-  | Shockwave | Hands-on Workshops | Two mentor-led workshop tracks | Certificate |
-  | Ratchet | Non-Technical Zone | Photography, gaming (battle royale), IPL auction | ₹9,000 |
+  | SuperNova | 24-hour Hackathon (flagship) | CosmoHack | ₹60,000 |
+  | Nebula | Presentation Arena | Paper, project, poster and pitch presentations | ₹40,000 |
+  | BigBang | Hands-on Workshops | Two mentor-led workshop tracks | Certificate |
+  | Orbit | Non-Technical Zone | Photography, gaming (battle royale), IPL auction | ₹9,000 |
 
 - **Fest passes** with an in-page registration form (hackathon teams register together):
 
@@ -47,7 +47,7 @@ the arenas, pick a fest pass and register.
   | Two-Day Pass | ₹399 per person | 2 presentations, 2 workshops, 2 non-technical events |
   | One-Day Pass | ₹299 per person | 1 presentation, 1 workshop, 1 non-technical event on one day |
 
-- **Optimus ID & My Pass** (`/#mypass`) — a personal fest ID (e.g. `OPT27-4821`) with a
+- **Cosmos ID & My Pass** (`/#mypass`) — a personal fest ID (e.g. `COS27-4821`) with a
   renewing QR code for gate and event check-in, plus your booked events and attendance. See [Sign-in, registration, QR attendance and certificates](#sign-in-registration-qr-attendance-and-certificates).
 - **Certificates** (`/#certificate`) — after the fest, download one participation certificate per
   event you attended; booked events you missed say *You didn't attend this event*.
@@ -123,7 +123,7 @@ http://localhost:5178/?quality=high   # full effects, mirror floor
 │   ├── schedule.ts          Event kinds, days and pass limits (mirrors supabase/schema.sql)
 │   ├── backend.ts           Supabase calls: sign-in, registration, QR, scans, admin data
 │   ├── adminData.ts         Admin data (localStorage), visitor counter, login
-│   ├── identity.ts          Optimus IDs, team checks, attendance (demo data layer)
+│   ├── identity.ts          Cosmos IDs, team checks, attendance (demo data layer)
 │   └── index.css            Tailwind entry
 ├── supabase/schema.sql      Tables, row-level security and functions (run once in Supabase)
 ├── tests/backend.test.mjs   Runs the schema in an in-process Postgres and checks the rules
@@ -150,12 +150,12 @@ Fest data lives near the top of `src/App.tsx`:
 - `CERTIFICATES_OPEN` — when the certificate download opens.
 
 Public files must be referenced through the `BASE` prefix (e.g.
-`BASE + 'assets/logo.png'`) so they also load under `/Optimus27/` on GitHub Pages.
+`BASE + 'assets/cosmos-mark.webp'`) so they also load under `/Optimus27/` on GitHub Pages.
 
 ### Optional 3D vehicle models
 
-Drop glTF models into `public/models/` as `bumblebee-car.glb`, `megatron-car.glb` or
-`ratchet-car.glb` and they replace the code-built vehicles automatically.
+Drop glTF models into `public/models/` as `supernova-car.glb`, `nebula-car.glb` or
+`orbit-car.glb` and they replace the code-built vehicles automatically.
 
 ## Admin panel
 
@@ -171,8 +171,8 @@ counted separately.
 
 With the Supabase backend configured:
 
-1. Participants **sign in with Google** and get an Optimus ID issued by the server. A team leader adds teammates by
-   Optimus ID (the server checks each one); a person can be in one team per event.
+1. Participants **sign in with Google** and get an Cosmos ID issued by the server. A team leader adds teammates by
+   Cosmos ID (the server checks each one); a person can be in one team per event.
 2. The **One-Day** and **Two-Day** passes book their events up front (1 or 2 of each kind); **Exclusive** includes
    everything but the hackathon; **Hackathon** is the hackathon only.
 3. **My Pass** shows one permanent QR for the whole fest (it works offline and from a screenshot). The gate desk scans it for entry (per day); each event's

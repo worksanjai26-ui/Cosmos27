@@ -64,7 +64,7 @@ export async function drawOnTemplate(img: HTMLImageElement, layout: CertLayout, 
   cv.height = H;
   const g = cv.getContext('2d')!;
   g.drawImage(img, 0, 0, W, H);
-  await Promise.all(["800 40px 'Archivo'", "700 40px 'Inter'", "400 40px 'Inter'"].map((f) => document.fonts?.load(f).catch(() => undefined)));
+  await Promise.all(["800 40px 'Bai Jamjuree'", "700 40px 'Bai Jamjuree'", "400 40px 'Bai Jamjuree'"].map((f) => document.fonts?.load(f).catch(() => undefined)));
 
   const put = (spot: TextSpot, text: string, family: string) => {
     if (!spot.show || !text) return;
@@ -81,7 +81,7 @@ export async function drawOnTemplate(img: HTMLImageElement, layout: CertLayout, 
     g.textBaseline = 'alphabetic';
     g.fillText(text, (spot.x / 100) * W, (spot.y / 100) * H);
   };
-  put(layout.name, data.name, "'Archivo', 'Inter', sans-serif");
+  put(layout.name, data.name, "'Bai Jamjuree', 'Bai Jamjuree', sans-serif");
   return cv;
 }
 
@@ -147,7 +147,7 @@ export function certificatesPdf(pages: CertPage[], title: string): Blob {
     obj(5 + 3 * i, `<< /Type /XObject /Subtype /Image /Width ${w} /Height ${h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpeg.length} >>\nstream\n`, jpeg, '\nendstream');
   }
   const safe = title.replace(/[^\x20-\x7e]/g, '').replace(/[()\\]/g, '');
-  obj(info, `<< /Title (${safe}) /Producer (OPTIMUS 27) >>`);
+  obj(info, `<< /Title (${safe}) /Producer (COSMOS 27) >>`);
   const xref = len;
   push(`xref\n0 ${info + 1}\n0000000000 65535 f \n`);
   for (let k = 1; k <= info; k++) push(`${String(offsets[k]).padStart(10, '0')} 00000 n \n`);

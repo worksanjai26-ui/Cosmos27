@@ -1,4 +1,4 @@
--- OPTIMUS '27 backend for Supabase.
+-- COSMOS'27 backend for Supabase.
 -- Paste this whole file into the Supabase dashboard: SQL Editor > New query > Run. It is safe to run again.
 --
 -- Security model: the website (anon key) can only READ rows the signed-in person owns. Every write goes
@@ -25,7 +25,7 @@ where not exists (select 1 from public.staff where role = 'admin')
 on conflict (email) do nothing;
 
 /* ------------------------------ events ----------------------------- */
--- Keep in step with src/schedule.ts. day: 0 = Feb 5, 1 = Feb 6.
+-- Keep in step with src/schedule.ts. day: 0 = Feb 11, 1 = Feb 12.
 create table if not exists public.events (
   id    text primary key,
   title text not null,
@@ -35,16 +35,16 @@ create table if not exists public.events (
 );
 alter table public.events add column if not exists code text unique;
 insert into public.events (id, title, kind, day, code) values
-  ('hackathon',        'Bumblebee Hackathon',   'hackathon',    0, 'HK'),
+  ('hackathon',        'CosmoHack',   'hackathon',    0, 'HK'),
   ('paper',            'Paper Presentation',    'presentation', 1, 'PA'),
   ('project',          'Project Presentation',  'presentation', 1, 'PJ'),
   ('poster',           'Poster Presentation',   'presentation', 0, 'PO'),
-  ('presentation-4',   'Pitch Presentation',    'presentation', 0, 'PI'),
-  ('workshop-core',    'AugmentX Workshop',     'workshop',     0, 'W1'),
-  ('workshop-track-2', 'CyberMotion Workshop',  'workshop',     1, 'W2'),
+  ('presentation-4',   'Pitch It Up',           'presentation', 0, 'PI'),
+  ('workshop-core',    'CyberMotion Workshop',  'workshop',     0, 'W1'),
+  ('workshop-track-2', 'DataVerse Workshop',    'workshop',     1, 'W2'),
   ('photography',      'Photography',           'nontech',      0, 'PH'),
   ('quiz-fun',         'IPL Auction',           'nontech',      0, 'IP'),
-  ('gaming',           'Gaming Arena',          'nontech',      1, 'GM')
+  ('gaming',           'Free Fire',             'nontech',      1, 'GM')
 on conflict (id) do update set title = excluded.title, kind = excluded.kind, day = excluded.day, code = excluded.code;
 -- Workshop Track 3 was dropped (one workshop per day). Remove it with its bookings, scans and coordinator rights.
 do $$ begin
@@ -69,7 +69,7 @@ create table if not exists public.profiles (
   college    text not null,
   created_at timestamptz not null default now()
 );
--- New Optimus IDs are random 4-digit numbers (see issue_optimus_id). IDs issued earlier in the 5-digit form keep working.
+-- New Cosmos IDs are random 4-digit numbers (see issue_optimus_id). IDs issued earlier in the 5-digit form keep working.
 
 create table if not exists public.registrations (
   id         uuid primary key default gen_random_uuid(),
@@ -135,8 +135,8 @@ create table if not exists public.event_overrides (
 -- Never readable from the website (RLS on, no policy).
 create table if not exists public.settings (key text primary key, value text not null);
 insert into public.settings values ('require_gate', 'false') on conflict (key) do nothing;
--- When participants can claim certificates: after the fest, Feb 7, 2027, 12:00 AM India time.
-insert into public.settings values ('certificates_open_at', '2027-02-07 00:00:00+05:30') on conflict (key) do nothing;
+-- When participants can claim certificates: after the fest, Feb 13, 2027, 12:00 AM India time.
+insert into public.settings values ('certificates_open_at', '2027-02-13 00:00:00+05:30') on conflict (key) do nothing;
 -- The super admin: always an admin with every permission, and nobody can remove or downgrade them.
 -- To hand it to someone else, change this value in the Supabase table editor (settings, key 'super_admin').
 insert into public.settings values ('super_admin', 'work.sanjai26@gmail.com') on conflict (key) do nothing;
@@ -146,7 +146,7 @@ create table if not exists public.app_secrets (name text primary key, value text
 insert into public.app_secrets values ('qr_key', encode(extensions.gen_random_bytes(32), 'hex')) on conflict (name) do nothing;
 
 /* ----------------------- attendance-portal access ------------------- */
--- Participants an admin has allowed to use the attendance portal (/#scan), granted by Optimus ID from
+-- Participants an admin has allowed to use the attendance portal (/#scan), granted by Cosmos ID from
 -- the admin panel. They may mark gate entry and every event, and can never open the admin panel.
 create table if not exists public.scanner_access (
   user_id    uuid primary key references public.profiles (user_id) on delete cascade,
@@ -261,7 +261,7 @@ grant select on
 to authenticated;
 grant insert, update, delete on public.announcements, public.event_overrides, public.staff to authenticated;
 
-/* ---------------------------- Optimus IDs --------------------------- */
+/* ---------------------------- Cosmos IDs --------------------------- */
 create or replace function public.issue_optimus_id(p_name text, p_phone text, p_college text)
 returns jsonb language plpgsql security definer set search_path = public, extensions as $$
 declare
@@ -287,11 +287,11 @@ begin
     -- once its participant is deleted. One ID is issued at a time (the lock), so two people signing up
     -- together can never get the same number.
     perform pg_advisory_xact_lock(hashtext('optimus27.issue_id'));
-    select 'OPT27-' || n into v_new
+    select 'COS27-' || n into v_new
       from generate_series(1001, 9999) n
-      where not exists (select 1 from public.profiles where optimus_id = 'OPT27-' || n)
+      where not exists (select 1 from public.profiles where optimus_id = 'COS27-' || n)
       order by random() limit 1;
-    if v_new is null then raise exception 'All Optimus IDs are taken. Please contact the organisers.'; end if;
+    if v_new is null then raise exception 'All Cosmos IDs are taken. Please contact the organisers.'; end if;
     insert into public.profiles (user_id, optimus_id, name, email, phone, college)
     values (v_uid, v_new, v_name, public.jwt_email(), v_phone, v_college)
     returning * into v_p;
@@ -313,14 +313,14 @@ declare
 begin
   if v_uid is null then raise exception 'Please sign in with Google first.'; end if;
   select optimus_id into v_me from public.profiles where user_id = v_uid;
-  if v_me is null then raise exception 'Get your Optimus ID first.'; end if;
+  if v_me is null then raise exception 'Get your Cosmos ID first.'; end if;
   if p_pass <> 'hackathon' then return '[]'::jsonb; end if;
   if jsonb_typeof(p_members) <> 'array' or jsonb_array_length(p_members) > 3 then raise exception 'A hackathon team has 3 or 4 members.'; end if;
   v_seen := array[v_me];
   for m in select * from jsonb_array_elements(p_members) loop
     v_id := upper(btrim(coalesce(m ->> 'id', '')));
     v_nm := public.norm_name(m ->> 'name');
-    if v_id !~ '^OPT27-[0-9]{4,5}$' then
+    if v_id !~ '^COS27-[0-9]{4,5}$' then
       v_res := 'bad-format';
     elsif v_id = any (v_seen) then
       v_res := 'duplicate';
@@ -353,7 +353,7 @@ begin
     raise exception 'Registrations are closed.';
   end if;
   select * into v_me from public.profiles where user_id = v_uid;
-  if not found then raise exception 'Get your Optimus ID first.'; end if;
+  if not found then raise exception 'Get your Cosmos ID first.'; end if;
 
   v_price := case p_pass when 'hackathon' then 499 when 'oneday' then 299 when 'twoday' then 399 when 'exclusive' then 499 end;
   if v_price is null then raise exception 'Unknown pass.'; end if;
@@ -376,8 +376,8 @@ begin
       v_n := v_n + 1;
       v_id := upper(btrim(coalesce(m ->> 'id', '')));
       v_nm := public.norm_name(m ->> 'name');
-      if v_id !~ '^OPT27-[0-9]{4,5}$' then raise exception 'Member %: enter a valid Optimus ID.', v_n; end if;
-      if v_id = any (v_seen) then raise exception 'Member %: this Optimus ID is already in the team.', v_n; end if;
+      if v_id !~ '^COS27-[0-9]{4,5}$' then raise exception 'Member %: enter a valid Cosmos ID.', v_n; end if;
+      if v_id = any (v_seen) then raise exception 'Member %: this Cosmos ID is already in the team.', v_n; end if;
       select * into v_p from public.profiles where optimus_id = v_id and name = v_nm;
       if not found then raise exception 'Member %: the ID and name do not match a registered participant.', v_n; end if;
       if exists (select 1 from public.registration_members where user_id = v_p.user_id and grp = 'hackathon') then
@@ -415,8 +415,8 @@ begin
       if found then
         raise exception 'This pass allows at most % % event(s).', v_limit, case v_bad when 'nontech' then 'non-technical' else v_bad end;
       end if;
-      -- Two-day pass: its two of each kind are one on each day (one presentation and one non-technical event on Feb 5,
-      -- one of each on Feb 6), so no two events of the same kind on the same day.
+      -- Two-day pass: its two of each kind are one on each day (one presentation and one non-technical event on Feb 11,
+      -- one of each on Feb 12), so no two events of the same kind on the same day.
       if p_pass = 'twoday' then
         select kind into v_bad from public.events where id = any (v_events) group by kind, day having count(*) > 1 limit 1;
         if found then
@@ -476,12 +476,12 @@ language plpgsql security definer set search_path = public as $$
 declare v_id text := upper(btrim(coalesce(p_optimus_id, ''))); v_p public.profiles;
 begin
   if not public.is_admin() then raise exception 'Not allowed.'; end if;
-  if v_id !~ '^OPT27-[0-9]{4,5}$' then raise exception 'Enter a valid Optimus ID (for example OPT27-4821).'; end if;
+  if v_id !~ '^COS27-[0-9]{4,5}$' then raise exception 'Enter a valid Cosmos ID (for example COS27-4821).'; end if;
   select * into v_p from public.profiles where optimus_id = v_id;
-  if not found then raise exception 'No participant with this Optimus ID.'; end if;
+  if not found then raise exception 'No participant with this Cosmos ID.'; end if;
   if v_p.user_id = auth.uid() or exists (select 1 from public.staff where email = lower(v_p.email) and role = 'admin')
      or exists (select 1 from public.settings where key = 'super_admin' and lower(value) = lower(v_p.email)) then
-    raise exception 'This Optimus ID belongs to an admin. Admins cannot be given attendance-portal access.';
+    raise exception 'This Cosmos ID belongs to an admin. Admins cannot be given attendance-portal access.';
   end if;
   if exists (select 1 from public.scanner_access where user_id = v_p.user_id) then
     raise exception '% already has attendance-portal access.', v_id;
@@ -498,12 +498,12 @@ begin
   delete from public.scanner_access s using public.profiles p
     where p.user_id = s.user_id and p.optimus_id = upper(btrim(coalesce(p_optimus_id, '')));
   get diagnostics v_n = row_count;
-  if v_n = 0 then raise exception 'This Optimus ID does not have attendance-portal access.'; end if;
+  if v_n = 0 then raise exception 'This Cosmos ID does not have attendance-portal access.'; end if;
   return jsonb_build_object('ok', true);
 end $$;
 
 /* ------------------------------- admins ----------------------------- */
--- Admins are rows in staff with role 'admin', matched on the Google e-mail. They can be added by Optimus ID
+-- Admins are rows in staff with role 'admin', matched on the Google e-mail. They can be added by Cosmos ID
 -- (the e-mail of that participant's Google account) or by Google e-mail directly.
 create or replace function public.admin_list_admins() returns jsonb
 language plpgsql stable security definer set search_path = public as $$
@@ -525,15 +525,15 @@ language plpgsql security definer set search_path = public as $$
 declare v_in text := btrim(coalesce(p_who, '')); v_email text; v_p public.profiles;
 begin
   if not public.is_admin() then raise exception 'Not allowed.'; end if;
-  if upper(v_in) ~ '^OPT27-[0-9]{4,5}$' then
+  if upper(v_in) ~ '^COS27-[0-9]{4,5}$' then
     select * into v_p from public.profiles where optimus_id = upper(v_in);
-    if not found then raise exception 'No participant with this Optimus ID.'; end if;
+    if not found then raise exception 'No participant with this Cosmos ID.'; end if;
     v_email := lower(v_p.email);
   elsif v_in ~ '^[^@\s]+@[^@\s]+\.[^@\s]+$' then
     v_email := lower(v_in);
     select * into v_p from public.profiles where lower(email) = v_email order by created_at limit 1;
   else
-    raise exception 'Enter an Optimus ID (OPT27-4821) or a Google e-mail.';
+    raise exception 'Enter an Cosmos ID (COS27-4821) or a Google e-mail.';
   end if;
   if exists (select 1 from public.staff where email = v_email and role = 'admin') then
     raise exception '% is already an admin.', v_email;
@@ -564,8 +564,8 @@ end $$;
 
 /* ---------------------------- certificates -------------------------- */
 -- One certificate design per event, uploaded in the admin panel (Certificates tab): an image, plus where the
--- name, event and Optimus ID are printed on it. Read through certificate_template(event), changed only by admins
--- through the functions below. An event with no design uses the built-in OPTIMUS '27 certificate.
+-- name, event and Cosmos ID are printed on it. Read through certificate_template(event), changed only by admins
+-- through the functions below. An event with no design uses the built-in COSMOS'27 certificate.
 create table if not exists public.certificate_templates (
   event_id   text primary key references public.events (id) on delete cascade,
   image      text not null,
@@ -627,7 +627,7 @@ begin
   return jsonb_build_object('ok', true);
 end $$;
 
--- A valid Optimus ID and a capital-letter name that belong to the same participant. Returns that participant.
+-- A valid Cosmos ID and a capital-letter name that belong to the same participant. Returns that participant.
 -- Used by certificates / feedback (cert_participant, below) and the accommodation survey.
 create or replace function public.match_participant(p_optimus_id text, p_name text) returns public.profiles
 language plpgsql stable security definer set search_path = public as $$
@@ -636,12 +636,12 @@ declare
   v_nm text := public.norm_name(p_name);
   v_p public.profiles;
 begin
-  if v_id !~ '^OPT27-[0-9]{4,5}$' then raise exception 'Enter a valid Optimus ID (for example OPT27-4821).'; end if;
+  if v_id !~ '^COS27-[0-9]{4,5}$' then raise exception 'Enter a valid Cosmos ID (for example COS27-4821).'; end if;
   if v_nm = '' then raise exception 'Enter your full name in capital letters.'; end if;
   if v_nm !~ '^[A-Z][A-Z .''-]*$' then raise exception 'Name must be in CAPITAL LETTERS only (for example: JOSEPH VIJAY).'; end if;
   select * into v_p from public.profiles where optimus_id = v_id and name = v_nm;
   if not found then
-    raise exception 'This Optimus ID and name do not belong to the same participant. Check both (name exactly as registered) and try again.';
+    raise exception 'This Cosmos ID and name do not belong to the same participant. Check both (name exactly as registered) and try again.';
   end if;
   return v_p;
 end $$;
@@ -651,9 +651,9 @@ create or replace function public.cert_participant(p_optimus_id text, p_name tex
 language plpgsql stable security definer set search_path = public as $$
 begin
   -- Closed until the fest is over (settings 'certificates_open_at'); admins may try it any time.
-  if now() < coalesce((select value::timestamptz from public.settings where key = 'certificates_open_at'), '2027-02-07 00:00:00+05:30')
+  if now() < coalesce((select value::timestamptz from public.settings where key = 'certificates_open_at'), '2027-02-13 00:00:00+05:30')
      and not public.is_admin() then
-    raise exception 'Certificates open after the fest, on Feb 7, 2027.';
+    raise exception 'Certificates open after the fest, on Feb 13, 2027.';
   end if;
   return public.match_participant(p_optimus_id, p_name);
 end $$;
@@ -697,7 +697,7 @@ create table if not exists public.feedback (
 alter table public.feedback enable row level security;
 revoke all on public.feedback from anon, authenticated;
 
--- Claiming certificates: the Optimus ID and full name are checked (cert_participant), then the events of the
+-- Claiming certificates: the Cosmos ID and full name are checked (cert_participant), then the events of the
 -- passes they hold are listed, but only once they have sent the feedback form (feedback_done).
 create or replace function public.claim_certificates(p_optimus_id text, p_name text) returns jsonb
 language plpgsql stable security definer set search_path = public as $$
@@ -725,9 +725,9 @@ declare
   v_passes text[] := public.cert_passes(v_p.user_id);
   v_events text[];
 begin
-  if cardinality(v_passes) = 0 then raise exception 'This Optimus ID has no registered pass, so there is no certificate.'; end if;
+  if cardinality(v_passes) = 0 then raise exception 'This Cosmos ID has no registered pass, so there is no certificate.'; end if;
   if p_rating is null or p_rating not between 1 and 5 then raise exception 'Rate the fest from 1 to 5 stars.'; end if;
-  if coalesce(p_recommend, '') not in ('yes', 'maybe', 'no') then raise exception 'Say whether you would recommend OPTIMUS to a friend.'; end if;
+  if coalesce(p_recommend, '') not in ('yes', 'maybe', 'no') then raise exception 'Say whether you would recommend COSMOS to a friend.'; end if;
   -- Every question is required.
   if btrim(coalesce(p_best_event, '')) = '' then raise exception 'Pick your favourite event.'; end if;
   if btrim(coalesce(p_liked, '')) = '' then raise exception 'Tell us what you liked most.'; end if;
@@ -760,7 +760,7 @@ end $$;
 /* --------------------------------- QR ------------------------------- */
 -- One QR per person for the whole fest: gate entry on both days and every event of their pass. It never expires,
 -- so it does not change (only if their registration changes), works offline and from a screenshot. It is plain
--- text a phone camera can read: the pass, Optimus ID, name, college, passes and events, then a signature over all
+-- text a phone camera can read: the pass, Cosmos ID, name, college, passes and events, then a signature over all
 -- of it, so nothing in it can be edited or forged. No phone number or e-mail is inside. The scanner always reads
 -- the person's current registration from the database. Older QRs ('OPTIMUS27|id|expiry|codes|signature') still
 -- scan; those with a real expiry time still expire.
@@ -774,15 +774,15 @@ declare
   v_body text;
 begin
   select * into v_p from public.profiles where user_id = auth.uid();
-  if v_p.user_id is null then raise exception 'Get your Optimus ID first.'; end if;
+  if v_p.user_id is null then raise exception 'Get your Cosmos ID first.'; end if;
   select string_agg(case r.pass when 'hackathon' then 'HACKATHON PASS' when 'exclusive' then 'EXCLUSIVE PASS'
-                                when 'twoday' then 'TWO-DAY PASS' else 'ONE-DAY PASS (' || case r.day when 1 then 'FEB 6' else 'FEB 5' end || ')' end,
+                                when 'twoday' then 'TWO-DAY PASS' else 'ONE-DAY PASS (' || case r.day when 1 then 'FEB 12' else 'FEB 11' end || ')' end,
                     ', ' order by r.pass)
     into v_passes
     from public.registration_members m join public.registrations r on r.id = m.registration_id where m.user_id = v_p.user_id;
   select string_agg(e.title, ', ' order by e.day, e.id) into v_events from public.cert_events(v_p.user_id) e;
   select value into v_key from public.app_secrets where name = 'qr_key';
-  v_body := 'OPTIMUS ''27 PASS' || chr(10) || 'ID: ' || v_p.optimus_id || chr(10) || 'NAME: ' || v_p.name || chr(10) ||
+  v_body := 'COSMOS''27 PASS' || chr(10) || 'ID: ' || v_p.optimus_id || chr(10) || 'NAME: ' || v_p.name || chr(10) ||
             'COLLEGE: ' || v_p.college || chr(10) || 'PASS: ' || coalesce(v_passes, 'NOT REGISTERED YET') || chr(10) ||
             'EVENTS: ' || coalesce(v_events, '-');
   return v_body || chr(10) || 'SIG: ' || substr(encode(extensions.hmac(v_body, v_key, 'sha256'), 'hex'), 1, 20);
@@ -794,7 +794,7 @@ language plpgsql security definer set search_path = public, extensions as $$
 declare v_parts text[]; v_key text; v_exp bigint; v_id text; v_at int; v_body text;
 begin
   p_code := btrim(replace(coalesce(p_code, ''), chr(13), ''));
-  if p_code like 'OPTIMUS ''27 PASS%' then
+  if p_code like 'COSMOS''27 PASS%' then
     -- the readable pass: everything before the SIG line is signed
     v_at := position(chr(10) || 'SIG: ' in p_code);
     if v_at = 0 then raise exception 'Unreadable QR code.'; end if;
@@ -803,7 +803,7 @@ begin
     if substr(encode(extensions.hmac(v_body, v_key, 'sha256'), 'hex'), 1, 20) <> btrim(substr(p_code, v_at + 6)) then
       raise exception 'This QR code is not valid.';
     end if;
-    v_id := substring(v_body from chr(10) || 'ID: (OPT27-[0-9]{4,5})');
+    v_id := substring(v_body from chr(10) || 'ID: (COS27-[0-9]{4,5})');
     if v_id is null then raise exception 'Unreadable QR code.'; end if;
     o_manual := false;
   elsif p_code like 'OPTIMUS27|%' then
@@ -819,19 +819,19 @@ begin
     end if;
     v_id := v_parts[2];
     o_manual := false;
-  elsif upper(p_code) ~ '^OPT27-[0-9]{4,5}$' then
+  elsif upper(p_code) ~ '^COS27-[0-9]{4,5}$' then
     v_id := upper(p_code);
     o_manual := true;
   else
     raise exception 'Unreadable QR code.';
   end if;
   select * into o_profile from public.profiles where optimus_id = v_id;
-  if not found then raise exception 'No participant with this Optimus ID.'; end if;
+  if not found then raise exception 'No participant with this Cosmos ID.'; end if;
 end $$;
 
 /* ------------------------------ scanning ---------------------------- */
 drop function if exists public.scan(text, text, text, int);
--- p_manual: leave null to detect it (a typed Optimus ID counts as manual). The scanner passes false when the
+-- p_manual: leave null to detect it (a typed Cosmos ID counts as manual). The scanner passes false when the
 -- ID came from a real QR scan that the coordinator then confirmed with YES.
 create or replace function public.scan(p_code text, p_mode text, p_event_id text default null, p_day int default 0, p_manual boolean default null)
 returns jsonb language plpgsql security definer set search_path = public, extensions as $$
@@ -958,7 +958,7 @@ begin
     raise exception 'You are not assigned to this event.';
   end if;
   select user_id into v_uid from public.profiles where optimus_id = upper(btrim(coalesce(p_optimus_id, '')));
-  if v_uid is null then raise exception 'No participant with this Optimus ID.'; end if;
+  if v_uid is null then raise exception 'No participant with this Cosmos ID.'; end if;
   update public.attendance set voided_at = now(), voided_by = v_staff.email
     where user_id = v_uid and kind = p_mode and day = p_day and voided_at is null
       and ((p_mode = 'entry' and event_id is null) or (p_mode = 'event' and event_id = p_event_id));
@@ -1061,8 +1061,8 @@ begin
 end $$;
 
 /* ------------------------- accommodation survey ------------------------ */
--- The Food & Stay page asks every participant whether they need accommodation, with their Optimus ID and name
--- (no sign-in). One answer per participant; sending it again changes it. Rooms are for one night only, Feb 5
+-- The Food & Stay page asks every participant whether they need accommodation, with their Cosmos ID and name
+-- (no sign-in). One answer per participant; sending it again changes it. Rooms are for one night only, Feb 11
 -- (between the fest days); if yes, a men's or women's room. Admins see the answers and the totals in the panel.
 create table if not exists public.stay_survey (
   user_id    uuid primary key references public.profiles (user_id) on delete cascade,
@@ -1120,7 +1120,7 @@ end $$;
 
 /* ---------------------------- food survey ----------------------------- */
 -- Counts who will take the hackathon food token (₹100, paid at the hackathon venue): the Food & Stay page asks
--- with the participant's Optimus ID and name (no sign-in). Only for counting; one answer per participant, sending
+-- with the participant's Cosmos ID and name (no sign-in). Only for counting; one answer per participant, sending
 -- it again changes it. Admins see the answers and the totals.
 create table if not exists public.food_survey (
   user_id    uuid primary key references public.profiles (user_id) on delete cascade,
@@ -1233,7 +1233,7 @@ grant execute on function
 to authenticated;
 -- The gallery is public.
 grant execute on function public.gallery_list(), public.gallery_photo(uuid) to anon;
--- Feedback and certificates use an Optimus ID and name, without signing in.
+-- Feedback and certificates use an Cosmos ID and name, without signing in.
 grant execute on function
   public.certificate_template(text),
   public.claim_certificates(text, text),

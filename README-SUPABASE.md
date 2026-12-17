@@ -1,6 +1,6 @@
 # Supabase backend: setup guide
 
-This turns the demo into the real thing: Google sign-in, Optimus IDs issued by the server, event booking,
+This turns the demo into the real thing: Google sign-in, Cosmos IDs issued by the server, event booking,
 QR attendance (gate and per event), certificates that follow attendance, and an admin panel with Excel export.
 It runs on Supabase's **free plan**: no billing card is needed.
 
@@ -20,7 +20,7 @@ public identifiers, not passwords.
 
 ## How attendance works
 
-1. **Register.** A participant signs in with Google, gets an Optimus ID, and registers for a pass.
+1. **Register.** A participant signs in with Google, gets an Cosmos ID, and registers for a pass.
    Hackathon: team of 3-4. One-Day pass: pick one presentation, one workshop and one non-technical event on your
    day. Two-Day pass: pick two of each. Exclusive: everything except the hackathon, booked automatically.
 2. **Gate.** On arrival the gate desk scans the QR on **My Pass**. That records "at the fest" for that day.
@@ -31,10 +31,10 @@ public identifiers, not passwords.
 5. **Certificates** are issued only for events with a recorded scan. Booked events without one say
    "You didn't attend this event". Winners' certificates are handed out as hard copies by the organisers.
 
-Each person has one QR for the whole fest (gate entry and every booked event). It holds the Optimus ID, the
+Each person has one QR for the whole fest (gate entry and every booked event). It holds the Cosmos ID, the
 booked event codes and a signature, so it cannot be forged or edited. It never expires or changes, so it works
 offline and from a screenshot; each scan shows the person's name and college for the coordinator to check, and a
-second gate scan the same day shows "already". If a QR will not scan, the coordinator types the Optimus ID into the manual box (those scans are flagged MANUAL).
+second gate scan the same day shows "already". If a QR will not scan, the coordinator types the Cosmos ID into the manual box (those scans are flagged MANUAL).
 A mistaken scan can be undone; the row is kept as a record.
 
 ## One-time setup

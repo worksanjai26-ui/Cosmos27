@@ -27,7 +27,7 @@ export const openStaffPage = (hash: '#scan' | '#admin') => {
 export const openSite = () => {
   try { sessionStorage.setItem(SKIP_GATE_KEY, '1'); } catch { /* storage blocked: the site just shows ENTER */ }
   history.replaceState(null, '', import.meta.env.BASE_URL);
-  document.title = "OPTIMUS '27 · KPR Institute of Engineering and Technology";
+  document.title = "COSMOS'27 · KPR Institute of Engineering and Technology";
   window.scrollTo(0, 0);
   window.dispatchEvent(new Event(SITE_EVENT));
 };

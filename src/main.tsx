@@ -6,6 +6,10 @@ import { BACKEND_ENABLED, fetchSiteStatus } from './backend';
 import { restoreReturnHash } from './supabase';
 import { SITE_EVENT, PAGE_EVENT, SKIP_GATE_KEY, siteStatus, STAFF_VIEW_KEY } from './siteSwitch';
 import './index.css';
+import { cosmosCursorCss } from './cosmos';
+import { startOffscreenPause } from './offscreenPause';
+
+startOffscreenPause();
 
 // The app loaded, so the start page's one-time self-heal reload (index.html) can be used again next time.
 try { sessionStorage.removeItem('optimus27.healed'); } catch { /* storage blocked */ }
@@ -42,9 +46,9 @@ const refreshStatus = async () => {
 };
 // Staff reminder while maintenance is on: they see the real site, visitors do not.
 const MaintenanceNote = () => (
-  <div role="status" style={{ position: 'fixed', left: 12, bottom: 12, zIndex: 9000, padding: '8px 12px', font: "800 11px/1.3 'Archivo', sans-serif",
-    letterSpacing: '.18em', textTransform: 'uppercase', color: '#1a1200', background: 'linear-gradient(180deg, #fde047, #f59e0b)',
-    clipPath: 'polygon(7px 0, 100% 0, 100% calc(100% - 7px), calc(100% - 7px) 100%, 0 100%, 0 7px)' }}>
+  <div role="status" style={{ position: 'fixed', left: 12, bottom: 12, zIndex: 9000, padding: '8px 12px', font: "700 11px/1.3 'Bai Jamjuree', sans-serif",
+    letterSpacing: '.18em', textTransform: 'uppercase', color: '#04050b', background: 'linear-gradient(180deg, #eef2fa, #a6b2cf)',
+    borderRadius: 15 }}>
     Maintenance mode is on · visitors see the maintenance page
   </div>
 );
@@ -57,7 +61,7 @@ const show = async (page: Page) => {
   // coming back to the site from the scanner or the admin panel: straight in, no loading or ENTER screen
   if (shown && page === 'site') {
     try { sessionStorage.setItem(SKIP_GATE_KEY, '1'); } catch { /* storage blocked */ }
-    document.title = "OPTIMUS '27 · KPR Institute of Engineering and Technology";
+    document.title = "COSMOS'27 · KPR Institute of Engineering and Technology";
   }
   shown = page;
   if (page === 'site') {
@@ -67,6 +71,8 @@ const show = async (page: Page) => {
   const maintenanceForVisitor = page === 'site' && siteStatus.maintenance && !siteStatus.staff;
   root.render(
     <React.StrictMode>
+      {/* the sparkle cursor on every page (the site's own pages tint it to the arena) */}
+      <style dangerouslySetInnerHTML={{ __html: cosmosCursorCss('#cfe0ff') }} />
       {page === 'admin' ? <Suspense fallback={null}><AdminPage /></Suspense>
         : page === 'scan' ? <Suspense fallback={null}><ScanPage /></Suspense>
         : maintenanceForVisitor ? <Maintenance />

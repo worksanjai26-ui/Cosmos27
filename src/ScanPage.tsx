@@ -22,11 +22,11 @@ const panel = 'rounded-2xl bg-slate-900 border border-slate-800';
 const lbl = 'text-[10px] font-mono tracking-widest text-slate-400 block mb-1.5';
 const eventTitle = (id: string) => HEROES.flatMap((h) => h.events).find((e) => e.id === id)?.title ?? id;
 
-// Which fest day the scanner marks, set by the date in India time (no choice): day 1 (Feb 5) up to and including
-// Feb 5, 2027, day 2 (Feb 6) from Feb 6 on.
+// Which fest day the scanner marks, set by the date in India time (no choice): day 1 (Feb 11) up to and including
+// Feb 11, 2027, day 2 (Feb 12) from Feb 12 on.
 const festDayNow = (): number => {
   const ymd = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
-  return ymd >= '2027-02-06' ? 1 : 0;
+  return ymd >= '2027-02-12' ? 1 : 0;
 };
 
 type Mode = 'entry' | 'event';
@@ -38,7 +38,7 @@ function SignIn({ message }: { message?: string }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   return (
-    <div className="max-w-sm mx-auto mt-14 p-6 rounded-2xl bg-slate-900 border border-amber-500/50 shadow-[0_0_45px_rgba(250,204,21,0.15)] space-y-4">
+    <div className="max-w-sm mx-auto mt-14 p-6 rounded-2xl bg-slate-900 border border-amber-500/50 shadow-[0_0_45px_rgba(200,215,255,0.15)] space-y-4">
       <div className="space-y-1">
         <h1 className="text-xl font-black tracking-wide uppercase">Scanner sign in</h1>
         <p className="text-xs text-slate-400">{message ?? 'For event coordinators and organisers. Use the Google account you were added with.'}</p>
@@ -247,7 +247,7 @@ function Scanner({ user, staff }: { user: AuthUser; staff: StaffInfo }) {
 
       {/* The participant on screen: details, booked events, then YES / NO. */}
       {review && (
-        <div role="dialog" aria-label="Participant" className="rounded-2xl border border-amber-500/50 bg-slate-900 shadow-[0_0_45px_rgba(250,204,21,0.12)] overflow-hidden">
+        <div role="dialog" aria-label="Participant" className="rounded-2xl border border-amber-500/50 bg-slate-900 shadow-[0_0_45px_rgba(200,215,255,0.12)] overflow-hidden">
           <div className="p-5 space-y-1">
             <div className="flex items-center justify-between gap-2">
               <p className="text-[10px] font-mono tracking-widest text-slate-400">PARTICIPANT</p>
@@ -342,17 +342,17 @@ function Scanner({ user, staff }: { user: AuthUser; staff: StaffInfo }) {
         >
           <div>
             <p className="text-[10px] font-mono font-bold tracking-[0.3em] text-amber-300">NO QR?</p>
-            <p className="mt-1 text-xs text-slate-400 leading-relaxed">Type the participant's Optimus ID and find them.</p>
+            <p className="mt-1 text-xs text-slate-400 leading-relaxed">Type the participant's Cosmos ID and find them.</p>
           </div>
           <div className="relative">
             <Keyboard className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               value={manual}
               onChange={(e) => setManual(e.target.value.toUpperCase())}
-              placeholder="OPT27-0000"
+              placeholder="COS27-0000"
               autoCapitalize="characters"
               spellCheck={false}
-              aria-label="Optimus ID, if the QR cannot be scanned"
+              aria-label="Cosmos ID, if the QR cannot be scanned"
               className="w-full pl-9 pr-3 py-3 rounded-xl bg-slate-950 border border-slate-800 text-slate-200 text-sm font-mono focus:outline-none focus:border-slate-500"
             />
           </div>
@@ -386,7 +386,7 @@ export default function ScanPage() {
   const [staff, setStaff] = useState<StaffInfo | null | undefined>(undefined);
 
   useEffect(() => {
-    document.title = "Scanner · OPTIMUS '27";
+    document.title = "Scanner · COSMOS'27";
     document.getElementById('splash')?.remove();
     markEntered();   // later loads in this tab show the short loading cover
   }, []);
@@ -415,7 +415,7 @@ export default function ScanPage() {
     body = (
       <div className="max-w-md mx-auto mt-16 p-6 rounded-2xl bg-slate-900 border border-rose-500/40 space-y-2 text-sm text-slate-300">
         <h1 className="text-lg font-black tracking-wide uppercase text-slate-100">Not on the staff list</h1>
-        <p><span className="font-mono">{user.email}</span> cannot scan. Ask an organiser to give your Optimus ID attendance-portal access, or sign out and use another account.</p>
+        <p><span className="font-mono">{user.email}</span> cannot scan. Ask an organiser to give your Cosmos ID attendance-portal access, or sign out and use another account.</p>
       </div>
     );
   } else {
@@ -428,7 +428,7 @@ export default function ScanPage() {
         <div className="max-w-6xl mx-auto px-4 h-14 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2">
             <ScanLine className="w-5 h-5 text-amber-400" />
-            <span className="font-black tracking-[0.2em] text-sm">OPTIMUS '27 <span className="text-amber-400">SCAN</span></span>
+            <span className="font-black tracking-[0.2em] text-sm">COSMOS'27 <span className="text-amber-400">SCAN</span></span>
           </div>
           <div className="flex items-center gap-2">
             <a

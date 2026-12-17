@@ -16,6 +16,7 @@ type State = {
 };
 const KEY = 'optimus27.mock';
 const SUPER = 'work.sanjai26@gmail.com';
+const ADMIN = 'sharvan.explore@gmail.com';
 const load = (): State => {
   try { return { user: null, profile: null, passes: [], events: [], entry: [], ...JSON.parse(localStorage.getItem(KEY) ?? '{}') }; }
   catch { return { user: null, profile: null, passes: [], events: [], entry: [] }; }
@@ -28,14 +29,14 @@ const tester = (optimus_id: string, name: string, passes: State['passes'], event
   events: events.map((event_id) => ({ event_id, day: EVENT_SCHEDULE[event_id]?.day ?? 0, attended: false }))
 });
 const TESTERS: Tester[] = [
-  // one-day pass (Feb 5): Paper Presentation, Technical Workshop, IPL Auction
-  tester('OPT27-1001', 'JOSEPH VIJAY', [{ pass: 'oneday', day: 0, team_name: null }], ['paper', 'workshop-core', 'quiz-fun']),
-  // two-day pass: two of each kind across Feb 5 and 6
-  tester('OPT27-2045', 'PRIYA SHARMA', [{ pass: 'twoday', day: null, team_name: null }], ['paper', 'poster', 'workshop-core', 'workshop-track-2', 'photography', 'gaming']),
+  // one-day pass (Feb 11): Paper Presentation, Technical Workshop, IPL Auction
+  tester('COS27-1001', 'JOSEPH VIJAY', [{ pass: 'oneday', day: 0, team_name: null }], ['paper', 'workshop-core', 'quiz-fun']),
+  // two-day pass: two of each kind across Feb 11 and 12
+  tester('COS27-2045', 'PRIYA SHARMA', [{ pass: 'twoday', day: null, team_name: null }], ['paper', 'poster', 'workshop-core', 'workshop-track-2', 'photography', 'gaming']),
   // exclusive pass: every event except the hackathon (the events come from the pass)
-  tester('OPT27-3187', 'ARUN KUMAR', [{ pass: 'exclusive', day: null, team_name: null }], []),
+  tester('COS27-3187', 'ARUN KUMAR', [{ pass: 'exclusive', day: null, team_name: null }], []),
   // hackathon pass: the hackathon only
-  tester('OPT27-4512', 'DIVYA RAMESH', [{ pass: 'hackathon', day: null, team_name: 'CODE TITANS' }], ['hackathon'])
+  tester('COS27-4512', 'DIVYA RAMESH', [{ pass: 'hackathon', day: null, team_name: 'CODE TITANS' }], ['hackathon'])
 ];
 const TPL_KEY = 'optimus27.mock.certTemplates';
 const FB_KEY = 'optimus27.mock.feedback';
@@ -45,24 +46,25 @@ const FOOD_KEY = 'optimus27.mock.food';
 const readJson = <T,>(k: string, d: T): T => { try { return JSON.parse(localStorage.getItem(k) ?? 'null') ?? d; } catch { return d; } };
 const titleOf = (id: string) => (id === 'quiz-fun' ? 'IPL Auction' : id.replace(/-/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()));
 
-// The dev server's stand-in for Google's "Choose an account" page: the super admin, a participant, or any e-mail.
+// The dev server's account chooser (Google's own page is used on the live site): a plain "pick an account" card.
 const chooseAccount = () => new Promise<string | null>((resolve) => {
   const wrap = document.createElement('div');
   wrap.setAttribute('role', 'dialog');
-  wrap.setAttribute('aria-label', 'Choose an account');
-  wrap.style.cssText = 'position:fixed;inset:0;z-index:100000;display:flex;align-items:center;justify-content:center;background:rgba(2,6,23,.75);font-family:Inter,system-ui,sans-serif';
-  const row = (title: string, sub: string) =>
-    `<button data-email="${sub}" style="display:flex;width:100%;gap:12px;align-items:center;padding:12px 16px;border:0;border-top:1px solid #e2e8f0;background:#fff;text-align:left;cursor:pointer">` +
-    `<span style="width:32px;height:32px;border-radius:50%;background:#1d4ed8;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700">${title[0]}</span>` +
-    `<span><span style="display:block;font-size:14px;color:#0f172a;font-weight:600">${title}</span><span style="display:block;font-size:12px;color:#475569">${sub}</span></span></button>`;
+  wrap.setAttribute('aria-label', 'Sign in');
+  wrap.style.cssText = 'position:fixed;inset:0;z-index:100000;display:flex;align-items:center;justify-content:center;background:rgba(2,6,23,.75);font-family:Manrope,system-ui,sans-serif';
+  const COLS = ['#1a73e8', '#188038', '#a142f4'];
+  const row = (name: string, email: string, k: number) =>
+    `<button data-email="${email}" style="display:flex;width:100%;gap:12px;align-items:center;padding:11px 20px;border:0;border-top:1px solid #e8eaed;background:#fff;text-align:left;cursor:pointer" onmouseover="this.style.background='#f6f8fc'" onmouseout="this.style.background='#fff'">` +
+    `<span style="flex:none;width:34px;height:34px;border-radius:50%;background:${COLS[k % 3]};color:#fff;display:flex;align-items:center;justify-content:center;font-weight:600;font-size:15px">${name[0].toUpperCase()}</span>` +
+    `<span style="min-width:0"><span style="display:block;font-size:14px;color:#202124;font-weight:600">${name}</span><span style="display:block;font-size:12.5px;color:#5f6368">${email}</span></span></button>`;
   wrap.innerHTML =
-    '<div style="width:min(92vw,380px);background:#fff;border-radius:12px;overflow:hidden;box-shadow:0 20px 60px rgba(0,0,0,.4)">' +
-    '<div style="padding:18px 16px 12px"><div style="font-size:18px;color:#0f172a;font-weight:600">Choose an account</div>' +
-    '<div style="font-size:12px;color:#64748b;margin-top:4px">Dev preview: stands in for Google, which only the live site uses.</div></div>' +
-    row('Super admin', SUPER) + row('Test participant', 'participant@preview.test') +
-    '<form style="display:flex;gap:8px;padding:12px 16px;border-top:1px solid #e2e8f0"><input type="email" required placeholder="Use another account" style="flex:1;padding:8px 10px;border:1px solid #cbd5e1;border-radius:6px;font-size:13px;color:#0f172a"/>' +
-    '<button style="padding:8px 12px;border:0;border-radius:6px;background:#1d4ed8;color:#fff;font-size:13px;cursor:pointer">Next</button></form>' +
-    '<button data-cancel style="width:100%;padding:10px;border:0;border-top:1px solid #e2e8f0;background:#f8fafc;color:#475569;font-size:13px;cursor:pointer">Cancel</button></div>';
+    '<div style="width:min(92vw,400px);background:#fff;border-radius:14px;overflow:hidden;box-shadow:0 20px 60px rgba(0,0,0,.4)">' +
+    '<div style="padding:24px 20px 16px;text-align:center"><div style="font-size:22px;color:#202124;font-weight:500">Choose an account</div>' +
+    '<div style="font-size:14px;color:#5f6368;margin-top:6px">to continue to COSMOS\'27</div></div>' +
+    row('Sharvan', ADMIN, 0) + row('Participant', 'participant@preview.test', 1) +
+    '<form style="display:flex;gap:8px;padding:12px 20px;border-top:1px solid #e8eaed"><input type="email" required placeholder="Use another account" style="flex:1;min-width:0;padding:9px 12px;border:1px solid #dadce0;border-radius:8px;font-size:13.5px;color:#202124"/>' +
+    '<button style="padding:9px 16px;border:0;border-radius:8px;background:#1a73e8;color:#fff;font-size:13.5px;font-weight:600;cursor:pointer">Next</button></form>' +
+    '<button data-cancel style="width:100%;padding:12px;border:0;border-top:1px solid #e8eaed;background:#fff;color:#1a73e8;font-size:13.5px;font-weight:600;cursor:pointer">Cancel</button></div>';
   const done = (v: string | null) => { wrap.remove(); resolve(v); };
   wrap.querySelectorAll<HTMLButtonElement>('button[data-email]').forEach((b) => b.addEventListener('click', () => done(b.dataset.email!)));
   wrap.querySelector('[data-cancel]')!.addEventListener('click', () => done(null));
@@ -78,14 +80,14 @@ export const createMock = () => {
 
   const fail = (message: string) => ({ data: null, error: { code: 'P0001', message } });
   const ok = (data: unknown) => ({ data, error: null });
-  let admins = ['srsanthosh7117@gmail.com', 'work.sanjai26@gmail.com'];
+  let admins = ['srsanthosh7117@gmail.com', 'work.sanjai26@gmail.com', ADMIN];
   let scanners: { optimus_id: string; name: string; email: string; college: string; granted_by: string; granted_at: string }[] = [];
 
   const rpc = async (fn: string, a: Record<string, unknown> = {}) => {
     await new Promise((r) => setTimeout(r, 250));
     switch (fn) {
       case 'issue_optimus_id':
-        s.profile = { optimus_id: 'OPT27-1001', name: a.p_name as string, email: s.user!.email, phone: a.p_phone as string, college: a.p_college as string, created_at: new Date().toISOString() };
+        s.profile = { optimus_id: 'COS27-1001', name: a.p_name as string, email: s.user!.email, phone: a.p_phone as string, college: a.p_college as string, created_at: new Date().toISOString() };
         save();
         return ok(s.profile);
       case 'check_members':
@@ -105,15 +107,15 @@ export const createMock = () => {
       case 'qr_token': {
         // Same shape as the real one: readable lines (pass, ID, name, college, passes, events), then a signature.
         const passName: Record<string, string> = { hackathon: 'HACKATHON PASS', exclusive: 'EXCLUSIVE PASS', twoday: 'TWO-DAY PASS', oneday: 'ONE-DAY PASS' };
-        const passes = s.passes.map((x) => passName[x.pass] + (x.pass === 'oneday' ? ` (${x.day === 1 ? 'FEB 6' : 'FEB 5'})` : '')).join(', ');
+        const passes = s.passes.map((x) => passName[x.pass] + (x.pass === 'oneday' ? ` (${x.day === 1 ? 'FEB 12' : 'FEB 11'})` : '')).join(', ');
         const events = [...s.events].sort((x, y) => x.day - y.day).map((e) => titleOf(e.event_id)).join(', ');
-        return ok([`OPTIMUS '27 PASS`, 'ID: OPT27-1001', `NAME: ${s.profile?.name ?? 'ASHA RAMAN'}`, `COLLEGE: ${s.profile?.college ?? 'KPR INSTITUTE'}`,
+        return ok([`COSMOS'27 PASS`, 'ID: COS27-1001', `NAME: ${s.profile?.name ?? 'ASHA RAMAN'}`, `COLLEGE: ${s.profile?.college ?? 'KPR INSTITUTE'}`,
           `PASS: ${passes || 'NOT REGISTERED YET'}`, `EVENTS: ${events || '-'}`, 'SIG: mockmockmockmockmock'].join('\n'));
       }
       case 'lookup_participant':
         return ok({
-          optimus_id: 'OPT27-1001', name: s.profile?.name ?? 'ASHA RAMAN', college: s.profile?.college ?? 'KPR INSTITUTE',
-          manual: !/^OPTIMUS(27\||\s'27 PASS)/.test(String(a.p_code)),
+          optimus_id: 'COS27-1001', name: s.profile?.name ?? 'ASHA RAMAN', college: s.profile?.college ?? 'KPR INSTITUTE',
+          manual: !/^COSMOS(27\||\s'27 PASS)/.test(String(a.p_code)),
           events: [...s.events].sort((x, y) => x.day - y.day).map((e) => ({ event_id: e.event_id, title: titleOf(e.event_id), day: e.day, attended: e.attended })),
           entry_days: s.entry
         });
@@ -127,7 +129,7 @@ export const createMock = () => {
       }
       case 'scan': {
         const day = a.p_day as number;
-        const base = { optimus_id: 'OPT27-1001', name: s.profile?.name ?? 'ASHA R', college: s.profile?.college ?? 'KPR INSTITUTE', manual: (a.p_manual as boolean | null) ?? !/^OPTIMUS(27\||\s'27 PASS)/.test(String(a.p_code)), day };
+        const base = { optimus_id: 'COS27-1001', name: s.profile?.name ?? 'ASHA R', college: s.profile?.college ?? 'KPR INSTITUTE', manual: (a.p_manual as boolean | null) ?? !/^COSMOS(27\||\s'27 PASS)/.test(String(a.p_code)), day };
         if (a.p_mode === 'entry') {
           if (s.entry.includes(day)) return ok({ ...base, status: 'already', at: new Date().toISOString() });
           s.entry.push(day); save();
@@ -148,7 +150,7 @@ export const createMock = () => {
         save();
         return ok({ ok: true });
       }
-      // Certificates: the preview participant is OPT27-1001 with the name on the preview profile. The events come
+      // Certificates: the preview participant is COS27-1001 with the name on the preview profile. The events come
       // only after the feedback form (kept in this browser, like the certificate designs).
       case 'claim_certificates':
       case 'submit_feedback': {
@@ -156,9 +158,9 @@ export const createMock = () => {
         const nm = String(a.p_name ?? '').trim().replace(/\s+/g, ' ');
         // Either a fixed test participant (works in any browser) or the profile made in this browser.
         const who = TESTERS.find((t) => t.profile.optimus_id === id && t.profile.name === nm)
-          ?? (s.profile && id === 'OPT27-1001' && nm === s.profile.name ? { profile: s.profile, passes: s.passes, events: s.events } : null);
+          ?? (s.profile && id === 'COS27-1001' && nm === s.profile.name ? { profile: s.profile, passes: s.passes, events: s.events } : null);
         if (!who) {
-          return fail('This Optimus ID and name do not belong to the same participant. Check both (name exactly as registered) and try again.');
+          return fail('This Cosmos ID and name do not belong to the same participant. Check both (name exactly as registered) and try again.');
         }
         const passes = [...new Set(who.passes.map((p) => p.pass))].sort();
         const ids = new Set<string>();
@@ -170,10 +172,10 @@ export const createMock = () => {
         const events = [...ids].map((e) => ({ event_id: e, title: titleOf(e), day: EVENT_SCHEDULE[e]?.day ?? 0 })).sort((x, y) => x.day - y.day);
         const feedback = readJson<Record<string, unknown>[]>(FB_KEY, []);
         if (fn === 'submit_feedback') {
-          if (!passes.length) return fail('This Optimus ID has no registered pass, so there is no certificate.');
+          if (!passes.length) return fail('This Cosmos ID has no registered pass, so there is no certificate.');
           const rating = Number(a.p_rating);
           if (!(rating >= 1 && rating <= 5)) return fail('Rate the fest from 1 to 5 stars.');
-          if (!['yes', 'maybe', 'no'].includes(String(a.p_recommend))) return fail('Say whether you would recommend OPTIMUS to a friend.');
+          if (!['yes', 'maybe', 'no'].includes(String(a.p_recommend))) return fail('Say whether you would recommend COSMOS to a friend.');
           if (!EVENT_SCHEDULE[String(a.p_best_event ?? '')]) return fail('Pick your favourite event.');
           if (!String(a.p_liked ?? '').trim()) return fail('Tell us what you liked most.');
           if (!String(a.p_improve ?? '').trim()) return fail('Tell us what we can do better.');
@@ -194,10 +196,10 @@ export const createMock = () => {
       case 'submit_stay_survey': {
         const id = String(a.p_optimus_id ?? '').trim().toUpperCase();
         const nm = String(a.p_name ?? '').trim().replace(/\s+/g, ' ').toUpperCase();
-        if (!/^OPT27-\d{4,5}$/.test(id)) return fail('Enter a valid Optimus ID (for example OPT27-4821).');
+        if (!/^COS27-\d{4,5}$/.test(id)) return fail('Enter a valid Cosmos ID (for example COS27-4821).');
         const who = TESTERS.find((t) => t.profile.optimus_id === id && t.profile.name === nm)?.profile
-          ?? (s.profile && id === 'OPT27-1001' && nm === s.profile.name ? s.profile : null);
-        if (!who) return fail('This Optimus ID and name do not belong to the same participant. Check both (name exactly as registered) and try again.');
+          ?? (s.profile && id === 'COS27-1001' && nm === s.profile.name ? s.profile : null);
+        if (!who) return fail('This Cosmos ID and name do not belong to the same participant. Check both (name exactly as registered) and try again.');
         const all = readJson<Record<string, unknown>[]>(STAY_KEY, []);
         if (fn === 'submit_stay_survey') {
           const need = a.p_need as boolean | null;
@@ -219,10 +221,10 @@ export const createMock = () => {
       case 'submit_food_survey': {
         const id = String(a.p_optimus_id ?? '').trim().toUpperCase();
         const nm = String(a.p_name ?? '').trim().replace(/\s+/g, ' ').toUpperCase();
-        if (!/^OPT27-\d{4,5}$/.test(id)) return fail('Enter a valid Optimus ID (for example OPT27-4821).');
+        if (!/^COS27-\d{4,5}$/.test(id)) return fail('Enter a valid Cosmos ID (for example COS27-4821).');
         const tester = TESTERS.find((t) => t.profile.optimus_id === id && t.profile.name === nm);
-        const who = tester?.profile ?? (s.profile && id === 'OPT27-1001' && nm === s.profile.name ? s.profile : null);
-        if (!who) return fail('This Optimus ID and name do not belong to the same participant. Check both (name exactly as registered) and try again.');
+        const who = tester?.profile ?? (s.profile && id === 'COS27-1001' && nm === s.profile.name ? s.profile : null);
+        if (!who) return fail('This Cosmos ID and name do not belong to the same participant. Check both (name exactly as registered) and try again.');
         const all = readJson<Record<string, unknown>[]>(FOOD_KEY, []);
         if (fn === 'submit_food_survey') {
           if (a.p_need == null) return fail('Say whether you will take the food token.');
@@ -298,23 +300,23 @@ export const createMock = () => {
         return ok(scanners);
       case 'admin_grant_scanner': {
         const id = String(a.p_optimus_id ?? '').trim().toUpperCase();
-        if (!/^OPT27-\d{4,5}$/.test(id)) return fail('Enter a valid Optimus ID (for example OPT27-4821).');
+        if (!/^COS27-\d{4,5}$/.test(id)) return fail('Enter a valid Cosmos ID (for example COS27-4821).');
         if (scanners.some((g) => g.optimus_id === id)) return fail(`${id} already has attendance-portal access.`);
-        const name = id === 'OPT27-1001' ? s.profile?.name ?? 'ASHA RAMAN' : 'PREVIEW PARTICIPANT';
+        const name = id === 'COS27-1001' ? s.profile?.name ?? 'ASHA RAMAN' : 'PREVIEW PARTICIPANT';
         scanners.unshift({ optimus_id: id, name, email: `${id.toLowerCase()}@preview.test`, college: 'KPR INSTITUTE', granted_by: s.user?.email ?? '', granted_at: new Date().toISOString() });
         return ok({ optimus_id: id, name });
       }
       case 'admin_revoke_scanner': {
         const before = scanners.length;
         scanners = scanners.filter((g) => g.optimus_id !== String(a.p_optimus_id).toUpperCase());
-        return scanners.length < before ? ok({ ok: true }) : fail('This Optimus ID does not have attendance-portal access.');
+        return scanners.length < before ? ok({ ok: true }) : fail('This Cosmos ID does not have attendance-portal access.');
       }
       case 'admin_list_admins':
         return ok([...admins].sort((x, y) => Number(y === SUPER) - Number(x === SUPER)).map((e) => ({ email: e, optimus_id: null, name: null, me: e === s.user?.email, super: e === SUPER })));
       case 'admin_add_admin': {
         const v = String(a.p_who ?? '').trim();
-        const email = /^OPT27-\d{4,5}$/i.test(v) ? `${v.toLowerCase()}@preview.test` : v.toLowerCase();
-        if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return fail('Enter an Optimus ID (OPT27-4821) or a Google e-mail.');
+        const email = /^COS27-\d{4,5}$/i.test(v) ? `${v.toLowerCase()}@preview.test` : v.toLowerCase();
+        if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return fail('Enter an Cosmos ID (COS27-4821) or a Google e-mail.');
         if (admins.includes(email)) return fail(`${email} is already an admin.`);
         admins.push(email);
         return ok({ email, optimus_id: null, name: null });
@@ -337,7 +339,7 @@ export const createMock = () => {
     const result = () => {
       if (table === 'profiles') return single ? s.profile : s.profile ? [s.profile] : [];
       if (table === 'staff') return single ? { role: 'admin', event_ids: [] } : [];
-      const me = { optimus_id: 'OPT27-1001', name: s.profile?.name ?? 'ASHA RAMAN', college: s.profile?.college ?? 'KPR INSTITUTE', email: s.user?.email ?? '', phone: s.profile?.phone ?? '' };
+      const me = { optimus_id: 'COS27-1001', name: s.profile?.name ?? 'ASHA RAMAN', college: s.profile?.college ?? 'KPR INSTITUTE', email: s.user?.email ?? '', phone: s.profile?.phone ?? '' };
       if (table === 'attendance' && s.profile) {
         const at = new Date().toISOString();
         const row = (kind: 'entry' | 'event', event_id: string | null, day: number) => ({ kind, event_id, day, scanned_at: at, scanned_by: 'gate@kpr.test', manual: true, profiles: me });

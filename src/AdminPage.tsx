@@ -29,7 +29,7 @@ import {
 } from './App';
 
 /* ------------------------------------------------------------------ *
- *  /admin — OPTIMUS '27 control room (frontend-only, see adminData.ts).
+ *  /admin — COSMOS'27 control room (frontend-only, see adminData.ts).
  * ------------------------------------------------------------------ */
 
 const input = 'w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-800 text-slate-200 text-sm focus:outline-none focus:border-slate-500';
@@ -42,15 +42,16 @@ function Shell({ children, onSignOut }: { children: React.ReactNode; onSignOut?:
   useEffect(() => {
     const root = document.documentElement;
     root.style.overflowY = 'scroll';
-    return () => { root.style.overflowY = ''; };
+    root.classList.add('adm-on');   // (a class, not html:has(.adm): that made every page re-check its styles on each change)
+    return () => { root.style.overflowY = ''; root.classList.remove('adm-on'); };
   }, []);
   return (
     <div className="adm min-h-screen text-slate-100 font-sans">
       <header className="adm-head sticky top-0 z-10">
         <div className="relative max-w-7xl mx-auto px-4 h-16 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <img src={import.meta.env.BASE_URL + 'assets/logo-hd.webp'} alt="" className="w-8 h-8 object-contain" />
-            <span className="adm-brand">OPTIMUS <span className="text-amber-400">'27</span></span>
+            <img src={import.meta.env.BASE_URL + 'assets/cosmos-mark.webp'} alt="" className="w-8 h-8 object-contain" />
+            <span className="adm-brand">COSMOS <span className="text-amber-400">'27</span></span>
           </div>
           {/* the panel's name in the centre, like the site's section labels: gold lettering between hazard stripes */}
           <div className="adm-title hidden md:flex absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 items-center gap-4 pointer-events-none" aria-label="Control room">
@@ -91,10 +92,10 @@ function Login() {
     signInWithGoogle().catch((e) => setError(backendError(e))).finally(() => setBusy(false));
   };
   return (
-    <div className="max-w-sm mx-auto mt-16 p-6 rounded-2xl bg-slate-900 border border-amber-500/50 shadow-[0_0_45px_rgba(250,204,21,0.15)] space-y-4">
+    <div className="max-w-sm mx-auto mt-16 p-6 rounded-2xl bg-slate-900 border border-amber-500/50 shadow-[0_0_45px_rgba(200,215,255,0.15)] space-y-4">
       <div className="space-y-1">
         <h1 className="text-xl font-black tracking-wide uppercase">Admin sign in</h1>
-        <p className="text-xs text-slate-400">Restricted to OPTIMUS '27 organisers.</p>
+        <p className="text-xs text-slate-400">Restricted to COSMOS'27 organisers.</p>
       </div>
       {error && <p role="alert" className="text-xs text-rose-400 font-mono">{error}</p>}
       <button onClick={go} disabled={busy} className="w-full py-3 rounded-xl bg-white text-slate-900 text-xs font-black tracking-widest disabled:opacity-60 flex items-center justify-center gap-2">
@@ -115,7 +116,7 @@ function VisitorStats() {
   useEffect(load, []);
 
   const card = (Icon: typeof Eye, title: string, value: number | undefined, note: string) => (
-    <div className="p-5 rounded-2xl bg-slate-900 border border-cyan-500/50 shadow-[0_0_45px_rgba(34,211,238,0.12)] flex items-center gap-4">
+    <div className="p-5 rounded-2xl bg-slate-900 border border-cyan-500/50 shadow-[0_0_45px_rgba(138,169,255,0.12)] flex items-center gap-4">
       <div className="w-12 h-12 shrink-0 rounded-xl bg-slate-950 border border-cyan-500/50 p-3 text-cyan-400"><Icon className="w-full h-full" /></div>
       <div>
         <div className={label}>{title}</div>
@@ -194,7 +195,7 @@ function RegistrationsTab() {
     const blob = new Blob([[head.map(csvCell).join(','), ...lines].join('\n')], { type: 'text/csv' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = `optimus27-registrations-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.download = `cosmos27-registrations-${new Date().toISOString().slice(0, 10)}.csv`;
     a.click();
     URL.revokeObjectURL(a.href);
   };
@@ -997,7 +998,7 @@ function AttendanceTab() {
       <div className="flex flex-col sm:flex-row gap-3">
         <div className="relative flex-1">
           <Search className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
-          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search name, Optimus ID, college" className={`${input} pl-9`} />
+          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search name, Cosmos ID, college" className={`${input} pl-9`} />
         </div>
         <button onClick={load} className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-slate-800 text-slate-300 hover:text-white text-xs font-mono"><RotateCcw className="w-3.5 h-3.5" /> REFRESH</button>
       </div>
@@ -1009,7 +1010,7 @@ function AttendanceTab() {
         <table className="w-full text-sm">
           <thead>
             <tr className="text-left border-b border-slate-800">
-              {['OPTIMUS ID', 'NAME', 'COLLEGE', 'DAY', 'SCANNED AT', 'BY'].map((h) => <th key={h} className="px-4 py-3 text-[10px] font-mono tracking-widest text-slate-400 font-normal whitespace-nowrap">{h}</th>)}
+              {['COSMOS ID', 'NAME', 'COLLEGE', 'DAY', 'SCANNED AT', 'BY'].map((h) => <th key={h} className="px-4 py-3 text-[10px] font-mono tracking-widest text-slate-400 font-normal whitespace-nowrap">{h}</th>)}
             </tr>
           </thead>
           <tbody>
@@ -1036,12 +1037,12 @@ function AttendanceTab() {
 }
 
 /* =========================== PERMISSIONS ========================== */
-// While typing: anything that is (the start of) an Optimus ID is shown in capitals from the first letter;
+// While typing: anything that is (the start of) an Cosmos ID is shown in capitals from the first letter;
 // once it can only be an e-mail it is shown in small letters (Google e-mails are not case-sensitive).
 const ID_SO_FAR = /^\s*o(p(t(2(7(-\d{0,5})?)?)?)?)?\s*$/i;
 const asIdOrEmail = (v: string) => (ID_SO_FAR.test(v) ? v.toUpperCase() : v.toLowerCase());
 
-// Who may open this admin panel. Added by Optimus ID or Google e-mail; nobody can remove themselves.
+// Who may open this admin panel. Added by Cosmos ID or Google e-mail; nobody can remove themselves.
 function AdminsSection() {
   const [rows, setRows] = useState<AdminEntry[]>([]);
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
@@ -1088,7 +1089,7 @@ function AdminsSection() {
     <section className="space-y-3">
       <form onSubmit={add} className="p-4 rounded-xl bg-slate-900 border border-cyan-500/40 space-y-3">
         <div>
-          <label htmlFor="admin-who" className={label}>ADD AN ADMIN · OPTIMUS ID OR GOOGLE E-MAIL</label>
+          <label htmlFor="admin-who" className={label}>ADD AN ADMIN · COSMOS ID OR GOOGLE E-MAIL</label>
           <p className="text-xs text-slate-400 mb-2">
             Admins open this panel by signing in with that Google account. Someone with attendance-portal access must have it removed first.
           </p>
@@ -1098,7 +1099,7 @@ function AdminsSection() {
             id="admin-who"
             value={who}
             onChange={(e) => setWho(asIdOrEmail(e.target.value))}
-            placeholder="OPT27-0000 or name@gmail.com"
+            placeholder="COS27-0000 or name@gmail.com"
             spellCheck={false}
             autoCapitalize="none"
             className={`${input} font-mono`}
@@ -1115,7 +1116,7 @@ function AdminsSection() {
         <table className="w-full text-sm">
           <thead>
             <tr className="text-left border-b border-slate-800">
-              {['GOOGLE ACCOUNT', 'NAME', 'OPTIMUS ID', ''].map((h) => <th key={h} className="px-4 py-3 text-[10px] font-mono tracking-widest text-slate-400 font-normal whitespace-nowrap">{h}</th>)}
+              {['GOOGLE ACCOUNT', 'NAME', 'COSMOS ID', ''].map((h) => <th key={h} className="px-4 py-3 text-[10px] font-mono tracking-widest text-slate-400 font-normal whitespace-nowrap">{h}</th>)}
             </tr>
           </thead>
           <tbody>
@@ -1158,7 +1159,7 @@ function PermissionsTab() {
   );
 }
 
-// Who may open the attendance portal (/#scan), by Optimus ID. These people can never open this panel.
+// Who may open the attendance portal (/#scan), by Cosmos ID. These people can never open this panel.
 function ScannerAccess() {
   const [rows, setRows] = useState<ScannerGrant[]>([]);
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
@@ -1175,7 +1176,7 @@ function ScannerAccess() {
   const grant = async (e: React.FormEvent) => {
     e.preventDefault();
     const v = id.trim().toUpperCase();
-    if (!/^OPT27-\d{4,5}$/.test(v)) { setMsg({ ok: false, text: 'Enter a valid Optimus ID (for example OPT27-4821).' }); return; }
+    if (!/^COS27-\d{4,5}$/.test(v)) { setMsg({ ok: false, text: 'Enter a valid Cosmos ID (for example COS27-4821).' }); return; }
     setBusy(true);
     setMsg(null);
     try {
@@ -1205,9 +1206,9 @@ function ScannerAccess() {
     <div className="space-y-5 max-w-3xl">
       <form onSubmit={grant} className="p-4 rounded-xl bg-slate-900 border border-amber-500/40 space-y-3">
         <div>
-          <label htmlFor="perm-id" className={label}>GIVE ATTENDANCE-PORTAL ACCESS · OPTIMUS ID</label>
+          <label htmlFor="perm-id" className={label}>GIVE ATTENDANCE-PORTAL ACCESS · COSMOS ID</label>
           <p className="text-xs text-slate-400 mb-2">
-            The person signs in at <span className="font-mono text-slate-300">/#scan</span> with the Google account their Optimus ID belongs to.
+            The person signs in at <span className="font-mono text-slate-300">/#scan</span> with the Google account their Cosmos ID belongs to.
             They can mark gate entry and every event, but cannot open this admin panel.
           </p>
         </div>
@@ -1216,7 +1217,7 @@ function ScannerAccess() {
             id="perm-id"
             value={id}
             onChange={(e) => setId(e.target.value.toUpperCase())}
-            placeholder="OPT27-0000"
+            placeholder="COS27-0000"
             spellCheck={false}
             autoCapitalize="characters"
             className={`${input} font-mono`}
@@ -1235,7 +1236,7 @@ function ScannerAccess() {
         <table className="w-full text-sm">
           <thead>
             <tr className="text-left border-b border-slate-800">
-              {['OPTIMUS ID', 'NAME', 'GOOGLE ACCOUNT', 'ADDED', ''].map((h) => <th key={h} className="px-4 py-3 text-[10px] font-mono tracking-widest text-slate-400 font-normal whitespace-nowrap">{h}</th>)}
+              {['COSMOS ID', 'NAME', 'GOOGLE ACCOUNT', 'ADDED', ''].map((h) => <th key={h} className="px-4 py-3 text-[10px] font-mono tracking-widest text-slate-400 font-normal whitespace-nowrap">{h}</th>)}
             </tr>
           </thead>
           <tbody>
@@ -1262,7 +1263,7 @@ function ScannerAccess() {
   );
 }
 
-// One event's certificate design: upload an image, place the name / event / Optimus ID on it, preview, save.
+// One event's certificate design: upload an image, place the name / event / Cosmos ID on it, preview, save.
 // Participants' certificates are drawn on it with the same code (certificate.ts).
 function CertificateTemplateEditor({ eventId, eventTitle, initialImage, onChanged, onClose }: {
   eventId: string; eventTitle: string; initialImage?: string; onChanged: () => void; onClose: () => void;
@@ -1328,7 +1329,7 @@ function CertificateTemplateEditor({ eventId, eventTitle, initialImage, onChange
     }
   };
   const remove = async () => {
-    if (!confirm(`Remove the ${eventTitle} certificate? This event goes back to the built-in OPTIMUS '27 design.`)) return;
+    if (!confirm(`Remove the ${eventTitle} certificate? This event goes back to the built-in COSMOS'27 design.`)) return;
     setBusy(true);
     try {
       await adminDeleteCertificateTemplate(eventId);
@@ -1464,7 +1465,7 @@ function CertificatesTab() {
           <h2 className="text-2xl font-black tracking-wide uppercase text-slate-100">Event certificates</h2>
           <p className="text-xs text-slate-400 mt-1 max-w-3xl">
             Upload one certificate design per event. After a participant sends the feedback form, they get a PDF certificate for every
-            event of their pass, drawn on that event's design. An event with no upload uses the built-in OPTIMUS '27 design.
+            event of their pass, drawn on that event's design. An event with no upload uses the built-in COSMOS'27 design.
           </p>
         </div>
         <div className="p-3 rounded-xl bg-slate-900 border border-slate-800 text-right">
@@ -1546,7 +1547,7 @@ function FeedbackTab() {
   const counts = [5, 4, 3, 2, 1].map((n) => ({ n, c: rows.filter((r) => r.rating === n).length }));
 
   const exportCsv = () => {
-    const head = ['Sent at', 'Optimus ID', 'Name', 'Email', 'College', 'Passes', 'Events', 'Rating', 'Favourite event', 'Liked', 'Improve', 'Recommend'];
+    const head = ['Sent at', 'Cosmos ID', 'Name', 'Email', 'College', 'Passes', 'Events', 'Rating', 'Favourite event', 'Liked', 'Improve', 'Recommend'];
     const lines = shown.map((r) => [
       new Date(r.created_at).toLocaleString('en-IN'), r.optimus_id, r.name, r.email, r.college, r.passes.map(passName).join('; '),
       r.events.map(eventName).join('; '), r.rating, eventName(r.best_event), r.liked, r.improve, RECOMMEND_LABEL[r.recommend]
@@ -1554,14 +1555,14 @@ function FeedbackTab() {
     const blob = new Blob([[head.map(csvCell).join(','), ...lines].join('\n')], { type: 'text/csv' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = `optimus27-feedback-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.download = `cosmos27-feedback-${new Date().toISOString().slice(0, 10)}.csv`;
     a.click();
     URL.revokeObjectURL(a.href);
   };
 
   return (
     <div className="space-y-5">
-      <p className="text-xs text-slate-400">Participants send this form before they get their certificates. Their Optimus ID, name and pass are checked first.</p>
+      <p className="text-xs text-slate-400">Participants send this form before they get their certificates. Their Cosmos ID, name and pass are checked first.</p>
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <div className="p-4 rounded-xl bg-slate-900 border border-slate-800">
           <div className={label}>RESPONSES</div>
@@ -1650,20 +1651,20 @@ function FoodSurveyPanel() {
   const needHack = need.filter((r) => r.passes.includes('hackathon'));
   const shown = onlyNeed ? need : rows;
   const exportCsv = () => {
-    const head = ['Answered at', 'Optimus ID', 'Name', 'Phone', 'Email', 'College', 'Passes', 'Needs food'];
+    const head = ['Answered at', 'Cosmos ID', 'Name', 'Phone', 'Email', 'College', 'Passes', 'Needs food'];
     const lines = shown.map((r) => [new Date(r.updated_at).toLocaleString('en-IN'), r.optimus_id, r.name, r.phone, r.email, r.college,
       r.passes.map(passName).join('; '), r.need ? 'Yes' : 'No'].map(csvCell).join(','));
     const blob = new Blob([[head.map(csvCell).join(','), ...lines].join('\n')], { type: 'text/csv' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = `optimus27-food-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.download = `cosmos27-food-${new Date().toISOString().slice(0, 10)}.csv`;
     a.click();
     URL.revokeObjectURL(a.href);
   };
   return (
     <div className="space-y-4">
       <h2 className="text-2xl font-black tracking-wide uppercase text-slate-100">Food survey</h2>
-      <p className="text-xs text-slate-400">Counts who will take the hackathon food token (₹100, paid at the hackathon venue). Participants answer on the site's Food &amp; Stay page with their Optimus ID and name, and can change it.</p>
+      <p className="text-xs text-slate-400">Counts who will take the hackathon food token (₹100, paid at the hackathon venue). Participants answer on the site's Food &amp; Stay page with their Cosmos ID and name, and can change it.</p>
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <div className="p-4 rounded-xl bg-slate-900 border border-slate-800"><div className={label}>ANSWERS</div><div className="text-2xl font-black">{rows.length}</div></div>
         <div className="p-4 rounded-xl bg-slate-900 border border-slate-800"><div className={label}>NEED FOOD</div><div className="text-2xl font-black text-amber-400">{need.length}</div></div>
@@ -1682,7 +1683,7 @@ function FoodSurveyPanel() {
         <div className="rounded-2xl bg-slate-900 border border-slate-800 overflow-x-auto">
           <table className="w-full text-sm">
             <thead><tr className="text-left text-[10px] font-mono tracking-widest">
-              <th className="px-4 py-2.5">OPTIMUS ID</th><th className="px-4 py-2.5">NAME</th><th className="px-4 py-2.5">PHONE</th><th className="px-4 py-2.5">COLLEGE</th>
+              <th className="px-4 py-2.5">COSMOS ID</th><th className="px-4 py-2.5">NAME</th><th className="px-4 py-2.5">PHONE</th><th className="px-4 py-2.5">COLLEGE</th>
               <th className="px-4 py-2.5">PASS</th><th className="px-4 py-2.5">FOOD?</th><th className="px-4 py-2.5">ANSWERED</th>
             </tr></thead>
             <tbody>
@@ -1707,7 +1708,7 @@ function FoodSurveyPanel() {
 }
 
 /* ========================= ACCOMMODATION ========================= */
-// Answers to the Food & Stay page's accommodation survey: who needs a room for the night of Feb 5, men's or women's.
+// Answers to the Food & Stay page's accommodation survey: who needs a room for the night of Feb 11, men's or women's.
 function StayTab() {
   const [rows, setRows] = useState<StayRow[]>([]);
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
@@ -1724,7 +1725,7 @@ function StayTab() {
   const need = rows.filter((r) => r.need);
 
   const exportCsv = () => {
-    const head = ['Answered at', 'Optimus ID', 'Name', 'Phone', 'Email', 'College', 'Passes', 'Needs a room (Feb 5 night)', 'Room'];
+    const head = ['Answered at', 'Cosmos ID', 'Name', 'Phone', 'Email', 'College', 'Passes', 'Needs a room (Feb 11 night)', 'Room'];
     const lines = shown.map((r) => [
       new Date(r.updated_at).toLocaleString('en-IN'), r.optimus_id, r.name, r.phone, r.email, r.college, r.passes.map(passName).join('; '),
       r.need ? 'Yes' : 'No', r.room === 'women' ? "Women's" : r.room === 'men' ? "Men's" : ''
@@ -1732,7 +1733,7 @@ function StayTab() {
     const blob = new Blob([[head.map(csvCell).join(','), ...lines].join('\n')], { type: 'text/csv' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = `optimus27-accommodation-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.download = `cosmos27-accommodation-${new Date().toISOString().slice(0, 10)}.csv`;
     a.click();
     URL.revokeObjectURL(a.href);
   };
@@ -1740,14 +1741,14 @@ function StayTab() {
   return (
     <div className="space-y-5">
       <h2 className="text-2xl font-black tracking-wide uppercase text-slate-100">Accommodation survey</h2>
-      <p className="text-xs text-slate-400">Answers to the accommodation survey on the site's Food &amp; Stay page (rooms for the night of Feb 5 only). Participants answer with their Optimus ID and name, and can change their answer; this list shows the latest one.</p>
+      <p className="text-xs text-slate-400">Answers to the accommodation survey on the site's Food &amp; Stay page (rooms for the night of Feb 11 only). Participants answer with their Cosmos ID and name, and can change their answer; this list shows the latest one.</p>
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <div className="p-4 rounded-xl bg-slate-900 border border-slate-800">
           <div className={label}>ANSWERS</div>
           <div className="text-2xl font-black">{rows.length}</div>
         </div>
         <div className="p-4 rounded-xl bg-slate-900 border border-slate-800">
-          <div className={label}>NEED A ROOM · FEB 5</div>
+          <div className={label}>NEED A ROOM · FEB 11</div>
           <div className="text-2xl font-black text-amber-400">{need.length}</div>
         </div>
         <div className="p-4 rounded-xl bg-slate-900 border border-slate-800">
@@ -1774,7 +1775,7 @@ function StayTab() {
         <div className="rounded-2xl bg-slate-900 border border-slate-800 overflow-x-auto">
           <table className="w-full text-sm">
             <thead><tr className="text-left text-[10px] font-mono tracking-widest">
-              <th className="px-4 py-2.5">OPTIMUS ID</th><th className="px-4 py-2.5">NAME</th><th className="px-4 py-2.5">PHONE</th><th className="px-4 py-2.5">COLLEGE</th>
+              <th className="px-4 py-2.5">COSMOS ID</th><th className="px-4 py-2.5">NAME</th><th className="px-4 py-2.5">PHONE</th><th className="px-4 py-2.5">COLLEGE</th>
               <th className="px-4 py-2.5">ROOM?</th><th className="px-4 py-2.5">TYPE</th><th className="px-4 py-2.5">ANSWERED</th>
             </tr></thead>
             <tbody>
@@ -1883,7 +1884,7 @@ export default function AdminPage() {
   const [tab, setTab] = useState<(typeof TABS)[number]['id']>('registrations');
 
   useEffect(() => {
-    document.title = "Admin · OPTIMUS '27";
+    document.title = "Admin · COSMOS'27";
     document.getElementById('splash')?.remove();
     markEntered();   // later loads in this tab show the short loading cover
   }, []);

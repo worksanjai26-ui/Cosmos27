@@ -2,7 +2,7 @@
  *  Backend calls (Google sign-in, profiles, registration, QR, attendance, admin data).
  *
  *  Anything that must be trustworthy is a Postgres function in supabase/schema.sql: issuing
- *  an Optimus ID, checking teammates, creating a registration, signing a QR, recording a scan.
+ *  an Cosmos ID, checking teammates, creating a registration, signing a QR, recording a scan.
  *  The browser can only read its own rows; everything else is refused by row-level security.
  *  The admin list below is just a hint for the UI: the database checks the signed-in Google
  *  account again on every request.
@@ -109,7 +109,7 @@ export const fetchMyProfile = async (uid: string): Promise<Profile | null> => {
   return row ? toProfile(row) : null;
 };
 
-/** First sign-in: the server issues the Optimus ID (nobody can pick or forge one). */
+/** First sign-in: the server issues the Cosmos ID (nobody can pick or forge one). */
 export const createMyProfile = async (data: { name: string; phone: string; college: string }): Promise<Profile> =>
   toProfile(await rpc<RemoteProfile>('issue_optimus_id', { p_name: data.name, p_phone: data.phone, p_college: data.college }));
 
@@ -143,7 +143,7 @@ export const fetchMyPass = async (): Promise<MyPassData> => {
 export const fetchQrToken = () => rpc<string>('qr_token');
 
 /* -------------------------------- scanning ----------------------------- */
-// 'scanner' = a participant an admin allowed into the attendance portal by Optimus ID (every event, never the admin panel).
+// 'scanner' = a participant an admin allowed into the attendance portal by Cosmos ID (every event, never the admin panel).
 export type StaffInfo = { role: 'admin' | 'coordinator' | 'gate' | 'scanner'; eventIds: string[] };
 export type MyAccess = { admin: boolean; superAdmin: boolean; scanner: boolean; staff: StaffInfo | null };
 /** What the signed-in person may open, decided on the server. */
@@ -173,7 +173,7 @@ export const adminGrantScanner = (optimusId: string) => rpc<{ optimus_id: string
 export const adminRevokeScanner = (optimusId: string) => rpc<{ ok: true }>('admin_revoke_scanner', { p_optimus_id: optimusId });
 
 /* ------------------------------ certificates --------------------------- */
-// No sign-in needed: the server checks that the Optimus ID and name belong to the same person, then
+// No sign-in needed: the server checks that the Cosmos ID and name belong to the same person, then
 // lists the events of the passes they hold (exclusive: all but the hackathon; hackathon: the hackathon;
 // one-day / two-day: the events they chose). The events come only once the feedback form is sent.
 export type CertificateClaim = {
@@ -199,7 +199,7 @@ export type FeedbackRow = {
 export const adminListFeedback = () => rpc<FeedbackRow[]>('admin_list_feedback');
 
 /* -------------------------- accommodation survey ------------------------ */
-// No sign-in: the Optimus ID and name are checked like for certificates. One answer per participant; sending it
+// No sign-in: the Cosmos ID and name are checked like for certificates. One answer per participant; sending it
 // again changes it.
 export type StayNight = 'feb4' | 'feb5' | 'feb6';
 export type StayAnswer = { need: boolean; nights: StayNight[]; room: 'men' | 'women' | null; updated_at: string };
@@ -256,7 +256,7 @@ export const adminDeleteCertificateTemplate = (eventId: string) =>
 /* ------------------------------ admins (admin) ------------------------- */
 export type AdminEntry = { email: string; optimus_id: string | null; name: string | null; me: boolean; super: boolean };
 export const adminListAdmins = () => rpc<AdminEntry[]>('admin_list_admins');
-/** `who` is an Optimus ID or a Google e-mail. */
+/** `who` is an Cosmos ID or a Google e-mail. */
 export const adminAddAdmin = (who: string) => rpc<{ email: string; optimus_id: string | null; name: string | null }>('admin_add_admin', { p_who: who });
 export const adminRemoveAdmin = (email: string) => rpc<{ ok: true }>('admin_remove_admin', { p_email: email });
 

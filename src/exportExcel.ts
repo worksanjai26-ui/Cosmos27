@@ -16,18 +16,18 @@ const PASS_TABS: { pass: string; tab: string }[] = [
   { pass: 'twoday', tab: 'Two-Day Pass' },
   { pass: 'exclusive', tab: 'Exclusive Pass' }
 ];
-const FEST_DAYS = ['FEB 5', 'FEB 6'];
+const FEST_DAYS = ['FEB 11', 'FEB 12'];
 
 const head = (labels: string[]): Cell[] => labels.map((value) => ({ value, fontWeight: 'bold' as const }));
 const dayLabel = (r: Registration) =>
-  r.pass === 'oneday' ? (r.day == null ? '' : FEST_DAYS[r.day] ?? '') : r.pass === 'hackathon' ? 'FEB 5-6 (24 HOURS)' : 'FEB 5 & 6';
+  r.pass === 'oneday' ? (r.day == null ? '' : FEST_DAYS[r.day] ?? '') : r.pass === 'hackathon' ? 'FEB 11-12 (24 HOURS)' : 'FEB 11 & 12';
 const when = (iso: string) => new Date(iso).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' });
 
 export const buildSheets = (registrations: Registration[], profiles: Profile[], attendance: AttendanceRow[]): SheetSpec[] => {
   const sheets: SheetSpec[] = [{
     sheet: 'Participants',
     data: [
-      head(['Optimus ID', 'Name', 'Email', 'Phone', 'College', 'Joined']),
+      head(['Cosmos ID', 'Name', 'Email', 'Phone', 'College', 'Joined']),
       ...profiles.map((p): Cell[] => [p.id, p.name, p.email, p.phone, p.college, when(p.created_at)])
     ],
     columns: [{ width: 14 }, { width: 26 }, { width: 30 }, { width: 16 }, { width: 34 }, { width: 20 }],
@@ -57,13 +57,13 @@ export const buildSheets = (registrations: Registration[], profiles: Profile[], 
   const scanRow = (a: AttendanceRow): Cell[] => [a.optimusId, a.name, a.college, FEST_DAYS[a.day] ?? '', when(a.at), a.by, a.manual ? 'YES' : ''];
   sheets.push({
     sheet: 'Gate Entry',
-    data: [head(['Optimus ID', 'Name', 'College', 'Day', 'Scanned at', 'Scanned by', 'Manual']), ...attendance.filter((a) => a.kind === 'entry').map(scanRow)],
+    data: [head(['Cosmos ID', 'Name', 'College', 'Day', 'Scanned at', 'Scanned by', 'Manual']), ...attendance.filter((a) => a.kind === 'entry').map(scanRow)],
     columns: scanCols, stickyRowsCount: 1
   });
   sheets.push({
     sheet: 'Event Attendance',
     data: [
-      head(['Optimus ID', 'Name', 'College', 'Day', 'Scanned at', 'Scanned by', 'Manual', 'Event']),
+      head(['Cosmos ID', 'Name', 'College', 'Day', 'Scanned at', 'Scanned by', 'Manual', 'Event']),
       ...attendance.filter((a) => a.kind === 'event').map((a): Cell[] => [...scanRow(a), title(a.eventId)])
     ],
     columns: [...scanCols, { width: 28 }], stickyRowsCount: 1
@@ -75,5 +75,5 @@ export const buildSheets = (registrations: Registration[], profiles: Profile[], 
 export const downloadWorkbook = async (registrations: Registration[], profiles: Profile[], attendance: AttendanceRow[]) => {
   const { default: writeXlsxFile } = await import('write-excel-file/browser');
   const stamp = new Date().toISOString().slice(0, 10);
-  await writeXlsxFile(buildSheets(registrations, profiles, attendance) as Parameters<typeof writeXlsxFile>[0]).toFile(`optimus27-registrations-${stamp}.xlsx`);
+  await writeXlsxFile(buildSheets(registrations, profiles, attendance) as Parameters<typeof writeXlsxFile>[0]).toFile(`cosmos27-registrations-${stamp}.xlsx`);
 };

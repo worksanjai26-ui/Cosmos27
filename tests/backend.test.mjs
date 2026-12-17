@@ -72,10 +72,10 @@ before(async () => {
 
 const idOf = async (k) => (await as('admin', 'select optimus_id from public.profiles where user_id = $1', [users[k].id]))[0].optimus_id;
 
-test('Optimus IDs are random 1001-9999, issued once, never shared, and names must be capitals', async () => {
+test('Cosmos IDs are random 1001-9999, issued once, never shared, and names must be capitals', async () => {
   const ids = await Promise.all(['asha', 'ben', 'cara', 'dev', 'eli'].map(idOf));
   for (const id of ids) {
-    assert.match(id, /^OPT27-\d{4}$/);
+    assert.match(id, /^COS27-\d{4}$/);
     const n = Number(id.slice(6));
     assert.ok(n >= 1001 && n <= 9999, id);
   }
@@ -94,15 +94,15 @@ test('a number is reused only after its participant is deleted; when all are tak
     insert into auth.users (id) select gen_random_uuid() from generate_series(1, 9000);
     with free as (
       select n, row_number() over () as r from generate_series(1001, 9999) n
-      where n <> 5000 and not exists (select 1 from public.profiles where optimus_id = 'OPT27-' || n)),
+      where n <> 5000 and not exists (select 1 from public.profiles where optimus_id = 'COS27-' || n)),
     spare as (
       select u.id, row_number() over () as r from auth.users u where not exists (select 1 from public.profiles p where p.user_id = u.id))
     insert into public.profiles (user_id, optimus_id, name, email, phone, college)
-    select s.id, 'OPT27-' || f.n, 'FILLER', 'filler@x.test', '0000000', 'X' from free f join spare s using (r);`);
+    select s.id, 'COS27-' || f.n, 'FILLER', 'filler@x.test', '0000000', 'X' from free f join spare s using (r);`);
   await addUser('last', 'last@x.test');
-  assert.equal((await rpc('last', 'issue_optimus_id', 'LAST ONE', '9876543210', 'KPR')).optimus_id, 'OPT27-5000');
+  assert.equal((await rpc('last', 'issue_optimus_id', 'LAST ONE', '9876543210', 'KPR')).optimus_id, 'COS27-5000');
   await addUser('late', 'late@x.test');
-  await fails(rpc('late', 'issue_optimus_id', 'TOO LATE', '9876543210', 'KPR'), /All Optimus IDs are taken/);
+  await fails(rpc('late', 'issue_optimus_id', 'TOO LATE', '9876543210', 'KPR'), /All Cosmos IDs are taken/);
 
   // deleting a participant frees their number for the next person
   const freed = (await db.query(`select optimus_id from public.profiles where name = 'FILLER' limit 1`)).rows[0].optimus_id;
@@ -164,7 +164,7 @@ test('one-day pass: pick events on your day, one of each kind', async () => {
 
 test('two-day pass: two of each kind; exclusive: everything but the hackathon', async () => {
   await fails(rpc('eli', 'submit_registration', 'twoday', null, null, null, ['poster', 'presentation-4', 'paper']), /at most 2 presentation/);
-  // two-day: one of each kind per day (poster and presentation-4 are both on Feb 5; photography and quiz-fun too)
+  // two-day: one of each kind per day (poster and presentation-4 are both on Feb 11; photography and quiz-fun too)
   await fails(rpc('eli', 'submit_registration', 'twoday', null, null, null, ['poster', 'presentation-4']), /one presentation event on each day/);
   await fails(rpc('eli', 'submit_registration', 'twoday', null, null, null, ['paper', 'photography', 'quiz-fun']), /one non-technical event on each day/);
   const two = await rpc('eli', 'submit_registration', 'twoday', null, null, null, ['poster', 'paper', 'gaming', 'quiz-fun', 'workshop-core', 'workshop-track-2']);
@@ -189,12 +189,12 @@ test('QR tokens: one permanent signed code, and the scan rules hold', async () =
   const token = await rpc('dev', 'qr_token');
   const devId = await idOf('dev');
   // readable text: the pass, ID, name, college, passes and events, then a signature
-  assert.match(token, new RegExp(`^OPTIMUS '27 PASS\\nID: ${devId}\\nNAME: DEV P\\nCOLLEGE: KPR\\nPASS: ONE-DAY PASS \\(FEB 5\\)\\nEVENTS: [^\\n]+\\nSIG: [0-9a-f]{20}$`));
+  assert.match(token, new RegExp(`^COSMOS'27 PASS\\nID: ${devId}\\nNAME: DEV P\\nCOLLEGE: KPR\\nPASS: ONE-DAY PASS \\(FEB 11\\)\\nEVENTS: [^\\n]+\\nSIG: [0-9a-f]{20}$`));
   // the same QR every time: it never changes
   assert.equal(await rpc('dev', 'qr_token'), token);
-  // it lists the events of the pass (dev booked Poster, AugmentX Workshop, IPL Auction)
+  // it lists the events of the pass (dev booked Poster, CyberMotion Workshop, IPL Auction)
   const evLine = token.split('\n').find((l) => l.startsWith('EVENTS: '));
-  for (const title of ['Poster Presentation', 'AugmentX Workshop', 'IPL Auction']) assert.ok(evLine.includes(title), evLine);
+  for (const title of ['Poster Presentation', 'CyberMotion Workshop', 'IPL Auction']) assert.ok(evLine.includes(title), evLine);
   assert.match(await rpc('ben', 'qr_token'), /\nPASS: HACKATHON PASS\n/);
   // a camera may add carriage returns: still reads
   assert.equal((await rpc('gate', 'lookup_participant', token.replace(/\n/g, '\r\n'))).optimus_id, devId);
@@ -207,9 +207,9 @@ test('QR tokens: one permanent signed code, and the scan rules hold', async () =
   // forged and expired codes are refused
   const swap = (from, to) => token.replace(from, to);
   await fails(rpc('gate', 'scan', token.replace(/SIG: [0-9a-f]{20}$/, 'SIG: ' + '0'.repeat(20)), 'entry', null, 0), /not valid/);
-  await fails(rpc('gate', 'scan', swap(`ID: ${devId}`, 'ID: OPT27-1000'), 'entry', null, 0), /not valid/);
+  await fails(rpc('gate', 'scan', swap(`ID: ${devId}`, 'ID: COS27-1000'), 'entry', null, 0), /not valid/);
   await fails(rpc('gate', 'scan', swap('NAME: DEV P', 'NAME: SOMEONE ELSE'), 'entry', null, 0), /not valid/);
-  await fails(rpc('gate', 'scan', swap('EVENTS: ', 'EVENTS: Gaming Arena, '), 'entry', null, 0), /not valid/);
+  await fails(rpc('gate', 'scan', swap('EVENTS: ', 'EVENTS: Free Fire, '), 'entry', null, 0), /not valid/);
   await fails(rpc('gate', 'scan', token.replace(/\nSIG: .*$/, ''), 'entry', null, 0), /Unreadable/);
   // QRs in the older format still scan (a saved copy on a phone)
   const v1 = (await db.query(`select 'OPTIMUS27|' || $1 || '|0|IP|' ||
@@ -218,7 +218,7 @@ test('QR tokens: one permanent signed code, and the scan rules hold', async () =
   assert.equal((await rpc('gate', 'lookup_participant', v1)).optimus_id, devId);
   const parts = v1.split('|');
   await fails(rpc('gate', 'scan', `${parts[0]}|${parts[1]}|${parts[2]}|${parts[3]}|${'0'.repeat(20)}`, 'entry', null, 0), /not valid/);
-  await fails(rpc('gate', 'scan', `${parts[0]}|OPT27-1000|${parts[2]}|${parts[3]}|${parts[4]}`, 'entry', null, 0), /not valid/);
+  await fails(rpc('gate', 'scan', `${parts[0]}|COS27-1000|${parts[2]}|${parts[3]}|${parts[4]}`, 'entry', null, 0), /not valid/);
   // adding an event to the QR by hand breaks the signature
   await fails(rpc('gate', 'scan', `${parts[0]}|${parts[1]}|${parts[2]}|${parts[3]},GM|${parts[4]}`, 'entry', null, 0), /not valid/);
   const old = (await db.query(`select 'OPTIMUS27|' || $1 || '|' || (extract(epoch from now())::bigint - 5) || '||' ||
@@ -241,11 +241,11 @@ test('QR tokens: one permanent signed code, and the scan rules hold', async () =
   // an event the person never booked, and the wrong day
   assert.equal((await rpc('admin', 'scan', token, 'event', 'gaming', 0)).status, 'not-registered');
   const nr = await rpc('admin', 'scan', token, 'event', 'gaming', 0);
-  assert.deepEqual(nr.registered.sort(), ['AugmentX Workshop', 'IPL Auction', 'Poster Presentation']);
+  assert.deepEqual(nr.registered.sort(), ['CyberMotion Workshop', 'IPL Auction', 'Poster Presentation']);
   assert.equal((await rpc('admin', 'scan', token, 'event', 'poster', 1)).status, 'wrong-day');
   assert.equal((await rpc('admin', 'scan', token, 'event', 'poster', 0)).status, 'marked');
 
-  // manual fallback by Optimus ID, flagged as manual
+  // manual fallback by Cosmos ID, flagged as manual
   const manual = await rpc('gate', 'scan', await idOf('asha'), 'entry', null, 0);
   assert.equal(manual.status, 'marked');
   assert.equal(manual.manual, true);
@@ -283,7 +283,7 @@ test('attendance shows on My Pass, undo works, and certificates follow attendanc
   assert.equal((await as('admin', `select count(*)::int as c from public.attendance where event_id = 'poster'`))[0].c, 2);
 });
 
-test('attendance-portal access by Optimus ID: admin adds and removes it, and it never opens the admin panel', async () => {
+test('attendance-portal access by Cosmos ID: admin adds and removes it, and it never opens the admin panel', async () => {
   const eli = await idOf('eli');
   const t = await rpc('dev', 'qr_token');
   await fails(rpc('eli', 'lookup_participant', t), /not on the staff list/);
@@ -292,8 +292,8 @@ test('attendance-portal access by Optimus ID: admin adds and removes it, and it 
   // only admins can manage it; bad and unknown IDs, admins and duplicates are refused
   await fails(rpc('asha', 'admin_grant_scanner', eli), /Not allowed/);
   await fails(rpc('gate', 'admin_list_scanners'), /Not allowed/);
-  await fails(rpc('admin', 'admin_grant_scanner', 'nope'), /valid Optimus ID/);
-  await fails(rpc('admin', 'admin_grant_scanner', 'OPT27-99999'), /No participant/);
+  await fails(rpc('admin', 'admin_grant_scanner', 'nope'), /valid Cosmos ID/);
+  await fails(rpc('admin', 'admin_grant_scanner', 'COS27-99999'), /No participant/);
   await rpc('admin', 'issue_optimus_id', 'SANTHOSH S', '9876543210', 'KPR');
   await fails(rpc('admin', 'admin_grant_scanner', await idOf('admin')), /belongs to an admin/);
   assert.equal((await rpc('admin', 'admin_grant_scanner', eli.toLowerCase())).name, 'ELI M');
@@ -333,9 +333,9 @@ test('admins add and remove admins; portal access and admin never mix', async ()
   assert.deepEqual((await rpc('admin', 'admin_list_admins')).map((a) => [a.email, a.me]),
     [['work.sanjai26@gmail.com', false], ['srsanthosh7117@gmail.com', true]]);
 
-  // by Optimus ID: ben becomes an admin and can manage admins himself
-  await fails(rpc('admin', 'admin_add_admin', 'hello'), /Optimus ID .* or a Google e-mail/);
-  await fails(rpc('admin', 'admin_add_admin', 'OPT27-99999'), /No participant/);
+  // by Cosmos ID: ben becomes an admin and can manage admins himself
+  await fails(rpc('admin', 'admin_add_admin', 'hello'), /Cosmos ID .* or a Google e-mail/);
+  await fails(rpc('admin', 'admin_add_admin', 'COS27-99999'), /No participant/);
   assert.equal((await rpc('admin', 'admin_add_admin', ben)).email, 'ben@x.test');
   await fails(rpc('admin', 'admin_add_admin', 'BEN@x.test'), /already an admin/);
   assert.equal((await rpc('ben', 'my_access')).admin, true);
@@ -429,20 +429,20 @@ test('certificates: ID and name must match, feedback comes first, and the events
   const feedback = (id, name, who = null, best = 'paper') => rpc(who, 'submit_feedback', id, name, 5, best, 'The workshops', 'More food stalls', 'yes');
   const ids = (r) => r.events.map((e) => e.event_id).sort();
 
-  // closed until Feb 7, 2027 (India time) for participants; admins can try it early
-  assert.equal((await db.query(`select value from public.settings where key = 'certificates_open_at'`)).rows[0].value, '2027-02-07 00:00:00+05:30');
-  await fails(claim(await idOf('dev'), 'DEV P'), /open after the fest, on Feb 7/);
-  await fails(claim(await idOf('dev'), 'DEV P', 'dev'), /open after the fest, on Feb 7/);
-  await fails(feedback(await idOf('dev'), 'DEV P'), /open after the fest, on Feb 7/);
+  // closed until Feb 13, 2027 (India time) for participants; admins can try it early
+  assert.equal((await db.query(`select value from public.settings where key = 'certificates_open_at'`)).rows[0].value, '2027-02-13 00:00:00+05:30');
+  await fails(claim(await idOf('dev'), 'DEV P'), /open after the fest, on Feb 13/);
+  await fails(claim(await idOf('dev'), 'DEV P', 'dev'), /open after the fest, on Feb 13/);
+  await fails(feedback(await idOf('dev'), 'DEV P'), /open after the fest, on Feb 13/);
   assert.equal((await claim(await idOf('dev'), 'DEV P', 'admin')).name, 'DEV P');
   // the rest of this test runs as if it were after the fest
   await db.exec(`update public.settings set value = '2020-01-01 00:00:00+05:30' where key = 'certificates_open_at'`);
 
   // anyone can claim without signing in, but the ID and name must belong to the same person
-  await fails(claim('nope', 'DEV P'), /valid Optimus ID/);
+  await fails(claim('nope', 'DEV P'), /valid Cosmos ID/);
   await fails(claim(await idOf('dev'), 'dev p'), /CAPITAL/);
   await fails(claim(await idOf('dev'), 'BEN K'), /do not belong to the same participant/);
-  await fails(claim('OPT27-0999', 'DEV P'), /do not belong to the same participant/);
+  await fails(claim('COS27-0999', 'DEV P'), /do not belong to the same participant/);
   await fails(feedback(await idOf('dev'), 'BEN K'), /do not belong to the same participant/);
 
   // details verified, but no certificates until the feedback form is sent
@@ -618,7 +618,7 @@ test('accommodation survey: ID and name checked, one answer per person that can 
   await fails(send(true, ['feb5'], 'women', 'CARA X'), /do not belong to the same participant/);
   await fails(send(null, [], null), /need accommodation/);
   await fails(send(true, ['feb5'], 'mixed'), /men's or women's/);
-  // rooms are for the night of Feb 5 only, whatever nights are sent
+  // rooms are for the night of Feb 11 only, whatever nights are sent
   let r = await send(true, ['feb4', 'feb6'], 'women');
   assert.deepEqual(r.answer.nights, ['feb5']);
   assert.equal(r.answer.room, 'women');

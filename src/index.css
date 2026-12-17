@@ -3,75 +3,1652 @@
 @tailwind utilities;
 
 /* ------------------------------------------------------------------ *
+ *  COSMOS'27 design foundation (direction E · Celestial Orbit).
+ *  Black space, chrome silver from the logo, one colour per arena; circles and soft rounded panels, never
+ *  chamfered boxes. Manrope for text, Oxanium for titles, Michroma for small spaced labels. The shared pieces in src/cosmos.tsx use these.
+ * ------------------------------------------------------------------ */
+:root {
+  --cz-bg: #04050b; --cz-bg-2: #0a0c16; --cz-panel: rgba(10,12,22,.85);
+  --cz-line: rgba(255,255,255,.16); --cz-line-2: rgba(255,255,255,.3); --cz-line-3: rgba(255,255,255,.5);
+  --cz-text: #eef1f8; --cz-muted: #c3c9d6; --cz-faint: #8e96a6;
+  --cz-chrome: linear-gradient(180deg,#ffffff 0%,#dfe3ea 40%,#8e96a6 64%,#f1f3f8 100%);
+  --cz-supernova: #f5b942; --cz-supernova-l: #ffd98a;
+  --cz-nebula: #e0529c;    --cz-nebula-l: #ffa8d3;
+  --cz-bigbang: #a874ff;   --cz-bigbang-l: #d2bcff;
+  --cz-orbit: #4ea8ff;     --cz-orbit-l: #a9d4ff;
+  --cz-radius: 28px;
+  --cz-display: 'Manrope', ui-sans-serif, system-ui, sans-serif;
+  --cz-body: 'Manrope', ui-sans-serif, system-ui, sans-serif;
+  --cz-head: 'Oxanium', 'Manrope', ui-sans-serif, system-ui, sans-serif;
+  /* titles, names and big figures: Oxanium, a squared, space-age face (the body is Manrope) */
+  --cz-title: 'Oxanium', 'Manrope', ui-sans-serif, system-ui, sans-serif;
+}
+.cz-space { background:
+    radial-gradient(1100px 700px at 50% 22%, rgba(190,210,255,.10), transparent 70%),
+    radial-gradient(1px 1px at 12% 18%, #fff, transparent), radial-gradient(1px 1px at 82% 9%, #fff, transparent),
+    radial-gradient(1.5px 1.5px at 68% 34%, #dfe7ff, transparent), radial-gradient(1px 1px at 28% 46%, #fff, transparent),
+    radial-gradient(1px 1px at 90% 58%, #fff, transparent), radial-gradient(1.5px 1.5px at 6% 72%, #dfe7ff, transparent),
+    radial-gradient(1px 1px at 44% 88%, #fff, transparent), var(--cz-bg);
+  color: var(--cz-text); font-family: var(--cz-body); }
+.cz-display { font-family: var(--cz-display) !important; font-weight: 700; }   /* numbers and dates */
+.cz-head { font-family: var(--cz-head) !important; font-weight: 700; }
+.cz-chrome { background: var(--cz-chrome); -webkit-background-clip: text; background-clip: text; color: transparent; }
+/* the small spaced label over a section heading */
+.cz-eyebrow { margin: 0; font-family: 'Michroma', sans-serif; font-size: 12px; letter-spacing: .5em; margin-right: -.5em; color: #c9d1e2; text-transform: uppercase; }
+/* buttons: pills. Primary is a chrome pill with dark text, ghost is a thin white ring */
+.cz-btn { display: inline-flex; align-items: center; justify-content: center; gap: .5rem; min-height: 48px; padding: 0 28px; border-radius: 999px;
+  font-family: var(--cz-body); font-weight: 600; font-size: 16px; text-decoration: none; cursor: pointer; border: 0;
+  transition: transform .2s ease, box-shadow .2s ease, background-color .2s ease, border-color .2s ease; }
+.cz-btn:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+.cz-btn:disabled { opacity: .5; cursor: not-allowed; }
+.cz-btn-primary { color: var(--cz-bg); background: linear-gradient(180deg,#ffffff,#c9ced8); }
+.cz-btn-ghost { color: #fff; background: transparent; box-shadow: inset 0 0 0 1px rgba(255,255,255,.45); font-weight: 500; }
+
+.cz-btn-lg { min-height: 54px; padding: 0 34px; }
+.cz-btn-sm { min-height: 40px; padding: 0 18px; font-size: 14px; }
+/* panels: soft rounded glass on space; --a tints the top edge with an arena colour */
+.cz-panel { position: relative; border-radius: var(--cz-radius); border: 1px solid var(--cz-line); background: var(--cz-panel); }
+.cz-panel-arena { border-color: color-mix(in srgb, var(--a) 35%, transparent);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--a) 10%, transparent), rgba(10,12,22,.9) 45%); }
+.cz-panel-lit { border-color: var(--cz-line-3); background: radial-gradient(90% 60% at 50% 0%, rgba(200,215,255,.14), rgba(10,12,22,.9) 70%); }
+/* round badges (countdown, prices) */
+.cz-badge { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; border-radius: 50%;
+  border: 1px solid var(--cz-line-2); box-shadow: inset 0 0 24px rgba(200,215,255,.12); }
+.cz-badge-lit { border: 2px solid rgba(255,255,255,.75); box-shadow: 0 0 30px rgba(200,215,255,.25), inset 0 0 24px rgba(200,215,255,.12); }
+/* a planet: a lit sphere in its arena colour */
+.cz-planet { display: inline-block; border-radius: 50%;
+  background: radial-gradient(circle at 38% 35%, #fff 0, var(--l) 35%, var(--a) 100%); box-shadow: 0 0 0 calc(var(--s, 40px) * .3) color-mix(in srgb, var(--a) 16%, transparent); }
+/* orbit labels and hover */
+.cz-orbits .cz-pl-name { font-family: var(--cz-head); font-weight: 600; font-size: 17px; letter-spacing: .02em; paint-order: stroke; stroke: rgba(4,5,11,.85); stroke-width: 5px; }
+.cz-orbits .cz-pl-sub { font-family: var(--cz-body); font-weight: 500; font-size: 13px; letter-spacing: .08em; paint-order: stroke; stroke: rgba(4,5,11,.85); stroke-width: 4px; }
+.cz-orbits .cz-pl { transform: scale(var(--pls, 1)); transition: transform .25s ease; }
+.cz-orbits .cz-planet-g:hover .cz-pl, .cz-orbits .cz-planet-g:focus-visible .cz-pl { transform: scale(calc(var(--pls, 1) * 1.18)); }
+.cz-orbits .cz-planet-g:focus { outline: none; }
+.cz-orbits .cz-planet-g:focus-visible .cz-pl-name { fill: #fff; text-decoration: underline; }
+/* phones: the picture is small, so the planets and their names grow to stay readable and tappable */
+@media (max-width: 639px) { .cz-orbits { --pls: 1.35; } .cz-orbits .cz-pl-sub { display: none; } }
+@media (min-width: 640px) and (max-width: 1023px) { .cz-orbits { --pls: 1.1; } }
+/* pause every orbit and twinkle on low-spec devices and for anyone who asks for less motion */
+@media (prefers-reduced-motion: reduce) { .cz-orbits * { animation: none !important; } }
+.tier-low .cz-orbits *:not(.cz-spin) { animation: none !important; }   /* the planets still turn on their axes */
+.tier-low .cz-orbits .cz-trail { display: none; }
+
+/* ------------------------------------------------------------------ *
  *  Admin panel and scanner in the site's theme (scoped to .adm).
  *  The panel's markup keeps its utility classes; this layer turns its rounded grey cards into the site's
  *  chamfered dark-steel plates, its amber buttons into gold keys, its headings into the condensed gold type,
  *  and its tabs and inputs into the same family, so the control room looks like the rest of OPTIMUS '27.
  * ------------------------------------------------------------------ */
 .adm { background:
-    radial-gradient(ellipse 80% 50% at 50% -10%, rgba(250,204,21,.07), transparent 60%),
+    radial-gradient(ellipse 80% 50% at 50% -10%, rgba(200,215,255,.07), transparent 60%),
     linear-gradient(180deg, #060a14, #03050b 40%);
   background-attachment: fixed; }
-.adm-head { background: rgba(3,5,11,.92); border-bottom: 1px solid rgba(250,204,21,.25);
-  box-shadow: 0 1px 0 rgba(250,204,21,.08), 0 10px 30px -18px rgba(250,204,21,.35); }
-.adm-brand { font-family: 'Archivo', sans-serif; font-stretch: 62%; font-weight: 900; letter-spacing: .14em; font-size: 1.35rem; text-transform: uppercase; }
+.adm-head { background: rgba(3,5,11,.92); border-bottom: 1px solid rgba(200,215,255,.25);
+  box-shadow: 0 1px 0 rgba(200,215,255,.08), 0 10px 30px -18px rgba(200,215,255,.35); }
+.adm-brand { font-family: var(--cz-title); font-weight: 900; letter-spacing: .14em; font-size: 1.35rem; text-transform: uppercase; }
 /* the header's title: the site's section-label look (gold hazard stripes either side of wide gold lettering) */
-.adm-hatch { width: 54px; height: 11px; flex-shrink: 0; background: repeating-linear-gradient(115deg, #facc15 0 3px, transparent 3px 7px); opacity: .9; }
+.adm-hatch { width: 54px; height: 11px; flex-shrink: 0; background: repeating-linear-gradient(115deg, #c2cce3 0 3px, transparent 3px 7px); opacity: .9; }
 .adm-hatch-r { transform: scaleX(-1); }
-.adm-title-text { font-family: 'Archivo', sans-serif; font-weight: 800; font-stretch: 125%; text-transform: uppercase; letter-spacing: .32em; font-size: .85rem;
-  padding-left: .32em; background: linear-gradient(90deg, #fde68a, #facc15 50%, #f59e0b); -webkit-background-clip: text; background-clip: text; color: transparent;
-  filter: drop-shadow(0 0 10px rgba(250,204,21,.35)); white-space: nowrap; }
+.adm-title-text { font-family: 'Manrope', sans-serif; font-weight: 800; font-stretch: 125%; text-transform: uppercase; letter-spacing: .32em; font-size: .85rem;
+  padding-left: .32em; background: linear-gradient(90deg, #e2e8f4, #c2cce3 50%, #a6b2cf); -webkit-background-clip: text; background-clip: text; color: transparent;
+  filter: drop-shadow(0 0 10px rgba(200,215,255,.35)); white-space: nowrap; }
 
 /* cards and panels: chamfered dark steel with a thin edge */
 .adm main .rounded-2xl, .adm main .rounded-xl, .adm main .rounded-3xl {
-  border-radius: 0 !important;
-  clip-path: polygon(14px 0, 100% 0, 100% calc(100% - 14px), calc(100% - 14px) 100%, 0 100%, 0 14px); }
+  border-radius: 14px !important;
+  border-radius: 22px; overflow: hidden; }
 .adm main .rounded-2xl.bg-slate-900, .adm main .rounded-xl.bg-slate-900 {
   background: linear-gradient(180deg, rgba(148,163,184,.08) 0 1px, transparent 1px), linear-gradient(180deg, #0d1422, #090e19) !important; }
 .adm main .rounded-xl.bg-slate-950, .adm main .rounded-2xl.bg-slate-950 { background: #060a14 !important; }
 
 /* small controls: crisp corners, a smaller chamfer */
-.adm .rounded-lg { border-radius: 0 !important;
-  clip-path: polygon(7px 0, 100% 0, 100% calc(100% - 7px), calc(100% - 7px) 100%, 0 100%, 0 7px); }
+.adm .rounded-lg { border-radius: 14px !important;
+  border-radius: 15px; overflow: hidden; }
 .adm input.rounded-lg, .adm select.rounded-lg, .adm textarea.rounded-lg { clip-path: none; }
-.adm input, .adm select, .adm textarea { border-radius: 0 !important; }
-.adm input:focus, .adm select:focus, .adm textarea:focus { border-color: rgba(250,204,21,.7) !important; box-shadow: 0 0 0 1px rgba(250,204,21,.25); }
+.adm input, .adm select, .adm textarea { border-radius: 14px !important; }
+.adm input:focus, .adm select:focus, .adm textarea:focus { border-color: rgba(200,215,255,.7) !important; box-shadow: 0 0 0 1px rgba(200,215,255,.25); }
 
 /* the gold action buttons: the site's gold key with a lit top edge */
-.adm .bg-amber-400 { color: #1a1200 !important;
-  background: linear-gradient(180deg, rgba(255,255,255,.55) 0 1px, transparent 1px), linear-gradient(180deg, #fde047, #fbbf24 55%, #f59e0b) !important;
+.adm .bg-amber-400 { color: #04050b !important;
+  background: linear-gradient(180deg, rgba(255,255,255,.55) 0 1px, transparent 1px), linear-gradient(180deg, #eef2fa, #c2cce3 55%, #a6b2cf) !important;
   transition: filter .2s ease, transform .2s ease; }
 .adm button.bg-amber-400:hover:not(:disabled) { filter: brightness(1.08); transform: translateY(-1px); }
 /* the grey secondary buttons: steel */
 .adm .bg-slate-800 { background: linear-gradient(180deg, rgba(148,163,184,.14) 0 1px, transparent 1px), linear-gradient(180deg, #1e293b, #111a2c) !important; }
 
 /* section titles inside panels: the condensed gold type of the site's headings */
-.adm main h2.text-2xl, .adm main h1.text-lg { font-family: 'Archivo', sans-serif; font-stretch: 62%; font-weight: 900; letter-spacing: .03em;
+.adm main h2.text-2xl, .adm main h1.text-lg { font-family: var(--cz-title); font-weight: 900; letter-spacing: .03em;
   font-size: 1.85rem; line-height: 1;
-  background: linear-gradient(180deg, #fde68a 0%, #f59e0b 60%, #ea580c 100%); -webkit-background-clip: text; background-clip: text; color: transparent !important; }
+  background: linear-gradient(180deg, #e2e8f4 0%, #a6b2cf 60%, #8591b2 100%); -webkit-background-clip: text; background-clip: text; color: transparent !important; }
 
 /* tabs: chamfered keys; the open one lit gold */
-.adm-tabs button { border-radius: 0 !important; clip-path: polygon(9px 0, 100% 0, 100% calc(100% - 9px), calc(100% - 9px) 100%, 0 100%, 0 9px);
+.adm-tabs button { border-radius: 14px !important; border-radius: 20px; overflow: hidden;
   background: linear-gradient(180deg, rgba(148,163,184,.1) 0 1px, transparent 1px), #0a101c; }
-.adm-tabs button[aria-pressed="true"], .adm-tabs button[aria-pressed="true"] svg { color: #1a1200 !important; border-color: transparent !important;
-  background: linear-gradient(180deg, rgba(255,255,255,.5) 0 1px, transparent 1px), linear-gradient(180deg, #fde047, #fbbf24 55%, #f59e0b) !important; }
+.adm-tabs button[aria-pressed="true"], .adm-tabs button[aria-pressed="true"] svg { color: #04050b !important; border-color: transparent !important;
+  background: linear-gradient(180deg, rgba(255,255,255,.5) 0 1px, transparent 1px), linear-gradient(180deg, #eef2fa, #c2cce3 55%, #a6b2cf) !important; }
 
 /* tables: gold header rule */
-.adm thead { box-shadow: inset 0 -1px 0 rgba(250,204,21,.3); }
-.adm table th { color: #fbbf24 !important; }
+.adm thead { box-shadow: inset 0 -1px 0 rgba(200,215,255,.3); }
+.adm table th { color: #c2cce3 !important; }
 /* the scrollbar's space is always reserved, so switching between short and long tabs never shifts the panel sideways */
-html:has(.adm) { scrollbar-gutter: stable; }
+html.adm-on { scrollbar-gutter: stable; }
 
-/* Scanner: today's fest day as a fixed readout (no choice on Feb 5 / 6), and the type-the-ID panel beside the camera */
+/* Scanner: today's fest day as a fixed readout (no choice on Feb 11 / 6), and the type-the-ID panel beside the camera */
 /* the day readout and the chosen mode (GATE ENTRY / EVENT): the gold plate of START SCANNING */
-.scan-today { display: flex; align-items: center; justify-content: space-between; gap: .75rem; padding: .85rem 1.1rem; color: #1a1200;
-  background: linear-gradient(180deg, rgba(255,255,255,.5) 0 1px, transparent 1px), linear-gradient(90deg, #fbbf24, #fde047 50%, #f59e0b);
-  clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px); }
+.scan-today { display: flex; align-items: center; justify-content: space-between; gap: .75rem; padding: .85rem 1.1rem; color: #04050b;
+  background: linear-gradient(180deg, rgba(255,255,255,.5) 0 1px, transparent 1px), linear-gradient(90deg, #c2cce3, #eef2fa 50%, #a6b2cf);
+  border-radius: 22px; overflow: hidden; }
 .scan-today-label { font-size: .75rem; font-weight: 900; letter-spacing: .1em; color: #000; }   /* the START SCANNING lettering */
-.scan-today-day { font-family: 'Archivo', sans-serif; font-stretch: 70%; font-weight: 900; font-size: 1.35rem; letter-spacing: .08em; color: #1a1200; }
+.scan-today-day { font-family: var(--cz-title); font-weight: 900; font-size: 1.35rem; letter-spacing: .08em; color: #04050b; }
 .scan-seg { padding: .75rem; font-size: .75rem; font-weight: 900; letter-spacing: .1em; transition: filter .2s, color .2s;   /* the START SCANNING lettering */
-  clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px); }
-.scan-seg-on { color: #000; background: linear-gradient(180deg, rgba(255,255,255,.5) 0 1px, transparent 1px), linear-gradient(90deg, #fbbf24, #fde047 50%, #f59e0b); }
+  border-radius: 18px; overflow: hidden; }
+.scan-seg-on { color: #000; background: linear-gradient(180deg, rgba(255,255,255,.5) 0 1px, transparent 1px), linear-gradient(90deg, #c2cce3, #eef2fa 50%, #a6b2cf); }
 .scan-seg-off { color: #94a3b8; background: #050913; box-shadow: inset 0 0 0 1px rgba(51,65,85,.9); }
 .scan-seg-off:hover { color: #e2e8f0; box-shadow: inset 0 0 0 1px rgba(148,163,184,.6); }
 .scan-type { padding: 1rem; border: 1px dashed rgba(148,163,184,.3); border-radius: .75rem; background: #050913; }
+
+/* ------------------------------------------------------------------ *
+ *  COSMOS backgrounds: stars and a planet horizon instead of the old city, hex grids and glyph patterns.
+ * ------------------------------------------------------------------ */
+.cz-stars { pointer-events: none;
+  background-image:
+    radial-gradient(1px 1px at 20px 30px, rgba(255,255,255,.85), transparent),
+    radial-gradient(1px 1px at 140px 80px, rgba(255,255,255,.6), transparent),
+    radial-gradient(1.5px 1.5px at 260px 190px, rgba(223,231,255,.9), transparent),
+    radial-gradient(1px 1px at 330px 40px, rgba(255,255,255,.5), transparent),
+    radial-gradient(1px 1px at 90px 250px, rgba(255,255,255,.7), transparent),
+    radial-gradient(1px 1px at 380px 300px, rgba(255,255,255,.45), transparent),
+    radial-gradient(1.5px 1.5px at 200px 360px, rgba(210,188,255,.8), transparent);
+  background-size: 400px 400px; opacity: .7; }
+.cz-stars-2 { background-size: 640px 520px; background-position: 120px 60px; opacity: .45; animation: czTwinkle 6s ease-in-out infinite alternate; }
+@keyframes czTwinkle { from { opacity: .25; } to { opacity: .6; } }
+.cz-horizon { top: calc(100% - 13vh); width: 240vw; height: 240vw; border-radius: 50%;
+  background: radial-gradient(closest-side, #05060d 98.6%, rgba(169,194,255,.55) 99.4%, transparent 100%);
+  box-shadow: 0 -18px 70px rgba(120,150,255,.22), 0 -4px 18px rgba(200,215,255,.18); }
+.tf-hex, .cyb-hex, .pv-glyphs, .fs-cubes { display: none !important; }
+.pv-floor { background: radial-gradient(ellipse 60% 100% at 50% 100%, rgba(169,194,255,.10), transparent 70%) !important; }
+@media (prefers-reduced-motion: reduce) { .cz-stars-2 { animation: none; } }
+.tier-low .cz-stars-2 { animation: none; }
+
+/* ------------------------------------------------------------------ *
+ *  COSMOS skin over the older section styles (prefixed with `html` so it wins over the in-app stylesheet).
+ *  Panels: dark glass with a soft starlight edge (or the arena colour, --c), rounded; on hover they lift on a
+ *  spring and glow. Buttons: pills with a springy press. Corner brackets and cut-corner lines are gone.
+ * ------------------------------------------------------------------ */
+html .tf-plate::before, html .tf-plate::after, html .lc-corner { display: none; }
+/* the panel shells (1px gradient edge around an inner face) */
+html .hud-box, html .tf-stat, html .guest-frame, html .fs-card {
+  background: linear-gradient(160deg, rgba(255,255,255,.30), rgba(255,255,255,.07) 38%, rgba(255,255,255,.04) 62%, rgba(255,255,255,.20)); }
+html .hud-box[style*="--c"], html .leader-card {
+  background: linear-gradient(160deg, color-mix(in srgb, var(--c) 75%, white), color-mix(in srgb, var(--c) 14%, transparent) 40%, rgba(255,255,255,.05) 62%, color-mix(in srgb, var(--c) 45%, transparent)); }
+html .hud-box-in, html .tf-stat-in, html .fs-card-in, html .pass-in {
+  background: radial-gradient(120% 80% at 50% 0%, rgba(160,180,255,.07), transparent 60%), linear-gradient(180deg, rgba(14,16,32,.95), rgba(6,7,16,.97)); }
+html .sp-card, html .dos-card, html .faq-item, html .intel-plate, html .mp-plate {
+  background: linear-gradient(180deg, rgba(18,20,38,.82), rgba(8,9,20,.88)); box-shadow: inset 0 0 0 1px rgba(255,255,255,.12); }
+/* hover: only the arena cards and the passes react; information panels (events, contact, food & stay, guests)
+   stay still */
+html .leader-card { transition: transform .55s cubic-bezier(.34,1.56,.64,1), box-shadow .35s ease; }
+html .leader-card:hover { box-shadow: 0 18px 50px -18px color-mix(in srgb, var(--c, #a9c2ff) 70%, transparent); }
+html .guest-card:hover, html .brief-tab:hover { translate: none; }
+html .guest-frame:hover .guest-photo, html .guest-card:hover .guest-photo { transform: none; }
+html .intel-plate:hover { translate: none; }
+
+/* buttons: pills, chrome for the main action, a thin ring for the second */
+html .tfb, html .tfb-c, html .tfb-id, html .tfb-lead, html .tfb-steel { border-radius: 999px; }
+html .tfb-in { border-radius: 999px; font-stretch: normal; font-weight: 700; letter-spacing: .08em; }
+html .tfb-gold { color: #04050b; background: linear-gradient(180deg, #ffffff, #c9ced8); box-shadow: 0 0 0 1px rgba(255,255,255,.4); }
+html .tfb-blue { color: #ffffff; background: rgba(255,255,255,.04); box-shadow: inset 0 0 0 1px rgba(255,255,255,.5); }
+html .tfb-sweep { display: none; }
+/* buttons: no hover motion; a springy squash when pressed */
+html .cz-btn, html .tfb, html .tfb-c, html .tfb-id, html .tfb-lead, html .soc-key, html .guest-arrow, html .tl-tab, html .pass-book, html .reg-close, html .scan-seg {
+  transition: scale .45s cubic-bezier(.34,1.56,.64,1), filter .2s ease, background-color .2s ease, color .2s ease; }
+html :is(.cz-btn, .tfb, .tfb-c, .tfb-id, .tfb-lead, .soc-key, .guest-arrow, .tl-tab, .reg-close, .scan-seg):hover { transform: none; translate: none; scale: none; box-shadow: none; filter: none; }
+html :is(.cz-btn, .tfb, .tfb-c, .tfb-id, .tfb-lead, .soc-key, .guest-arrow, .tl-tab, .reg-close, .scan-seg):active:not(:disabled) { scale: .94; transition-duration: .1s; }
+html .cz-btn-primary:hover { transform: none; box-shadow: none; }
+html .cz-btn-ghost:hover { box-shadow: inset 0 0 0 1px rgba(255,255,255,.45); }
+@media (prefers-reduced-motion: reduce) {
+  html :is(.cz-btn, .tfb, .tfb-c, .tfb-id, .tfb-lead, .soc-key, .guest-arrow, .tl-tab, .reg-close, .scan-seg) { transition: none; }
+}
+html .tfb-steel { background: linear-gradient(160deg, rgba(255,255,255,.55), rgba(255,255,255,.12) 50%, rgba(255,255,255,.4)); }
+html .tfb-steel .tfb-in, html .tfb-lead .tfb-in, html .tfb-id .tfb-in { background: linear-gradient(180deg, #151831, #0a0b18); color: #eef1f8; }
+/* guests: a soft glass frame, the eclipse figure, a quiet "arriving soon" pill */
+html .guest-frame::before { background: none; }
+.guest-soon { position: absolute; left: 50%; top: 12px; translate: -50% 0; z-index: 2; display: inline-flex; align-items: center; gap: .35rem;
+  padding: .3rem .7rem; border-radius: 999px; font-size: .68rem; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; white-space: nowrap;
+  color: #e6ecfa; background: rgba(8,9,20,.6); box-shadow: inset 0 0 0 1px rgba(255,255,255,.22); backdrop-filter: blur(4px); }
+.guest-soon span { color: #cfe0ff; }
+html .guest-card .guest-card-name { letter-spacing: 0; }
+/* the small diamond before labels becomes a four-point sparkle */
+html .hud-dia { width: 9px !important; height: 9px !important; transform: none !important; border-radius: 0 !important; background: currentColor !important;
+  clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%); box-shadow: none !important; }
+/* hazard stripes and the tilted hazard tape are gone: thin starlight lines and a level glass ticker instead */
+html .pass-hatch, html .adm-hatch { width: 46px; height: 1px; background: linear-gradient(90deg, transparent, var(--c, #c2cce3)); opacity: .9; }
+html .pass-hatch.lead-hatch-r, html .adm-hatch-r { background: linear-gradient(270deg, transparent, var(--c, #c2cce3)); transform: none; }
+html .pass-hatch::before, html .pass-hatch::after { display: none; }
+html .tape { transform: none; width: 100%; margin-left: 0; border: 0; border-image: none;
+  background: linear-gradient(90deg, rgba(224,82,156,.12), rgba(168,116,255,.12) 50%, rgba(78,168,255,.12)), rgba(8,9,20,.85);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.14), inset 0 -1px 0 rgba(255,255,255,.14); }
+html .tape-run span { color: #e6ecfa; font-weight: 600; font-stretch: normal; letter-spacing: .14em; font-size: clamp(.85rem, 1.3vw, 1.05rem); }
+html .tape-run span::after { background: #cfe0ff; transform: none; clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%); }
+html .lead-label { letter-spacing: .32em; }
+/* progress and segment bars: smooth rounded tracks, no slanted segments */
+html .hud-track { transform: none; height: 6px; border-radius: 999px; background: rgba(255,255,255,.1); overflow: hidden; }
+html .hud-fill { border-radius: 999px; background: linear-gradient(90deg, color-mix(in srgb, var(--c) 60%, white), var(--c)); }
+html .hud-seg span { border-radius: 999px; }
+/* entry screen: deep space behind the logo and the mark */
+html .gate-bg { background: radial-gradient(ellipse 70% 55% at 50% 42%, #17143d 0%, #090a1b 50%, #04050b 100%) !important; }
+html .gate-halo { background: radial-gradient(circle, rgba(169,194,255,.32) 0%, rgba(168,116,255,.12) 42%, transparent 68%); }
+.gate-hint { animation: czHint 2.4s ease-in-out infinite; }
+@keyframes czHint { 50% { opacity: .45; } }
+@media (prefers-reduced-motion: reduce) { .gate-hint { animation: none; } }
+/* home hero: exactly one screen under the header (and above the phone bottom bar), no scroll */
+.cz-hero { height: calc(100svh - 5rem); overflow: hidden; padding-top: 1.2vh; padding-bottom: .5vh; }
+.cz-hero-stage { container-type: size; }
+.cz-count { width: clamp(54px, 10vh, 96px); height: clamp(54px, 10vh, 96px); }
+.cz-count-n { font-size: clamp(16px, 2.9vh, 28px); }
+.cz-count-l { font-size: clamp(8px, 1.15vh, 11px); }
+@media (max-width: 639px) {
+  .cz-hero { height: calc(100svh - 5rem - 4.75rem - env(safe-area-inset-bottom, 0px)); }
+  .cz-hero .cz-hero-btns .cz-btn { min-height: 42px; padding: 0 20px; font-size: 14px; }
+}
+@media (max-height: 640px) { .cz-hero .cz-hero-btns .cz-btn { min-height: 40px; padding: 0 20px; font-size: 14px; } }
+
+/* ---- prize money in real metals: gold, silver, bronze ---- */
+html .pz-gold, html .gold-text { background: linear-gradient(180deg, #fff4c2 0%, #ffd35a 40%, #e0a21f 72%, #b97910 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+html .gold-text { filter: drop-shadow(0 2px 0 rgba(0,0,0,.5)) drop-shadow(0 0 22px rgba(255,190,60,.35)); }
+html .pz-silver { background: linear-gradient(180deg, #ffffff 0%, #e3e7ef 40%, #a9b1c2 72%, #d6dbe5 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+html .pz-bronze { background: linear-gradient(180deg, #ffd9b8 0%, #e9a066 40%, #b8682c 72%, #8a4b1c 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+html .prize-amount { font-weight: 700; letter-spacing: -.01em; }
+
+/* ---- the prize star: spins in on a spring, the rings draw, then it idles ---- */
+html .cz-medal { filter: drop-shadow(0 0 24px rgba(255,200,80,.35)); }
+.cz-medal-star { transform-box: view-box; transform-origin: 110px 105px; }
+.cz-medal-ring { transform-box: view-box; transform-origin: 110px 105px; }
+.cz-medal-ring ellipse { stroke-dasharray: 100; stroke-dashoffset: 100; }
+.prize-pre .cz-medal-star { opacity: 0; transform: scale(.2) rotate(-200deg); }
+.prize-in .cz-medal-star { animation: czStarIn 1.1s cubic-bezier(.34,1.56,.64,1) .15s both, czStarBreathe 4s ease-in-out 1.4s infinite; }
+.prize-in .cz-medal-ring ellipse { animation: czRingDraw 1.2s ease-out .5s forwards; }
+.prize-in .cz-medal-ring-a { animation: czSpin 18s linear 1.6s infinite; }
+.prize-in .cz-medal-ring-b { animation: czSpin 12s linear 1.6s infinite reverse; }
+.cz-medal-ring circle { opacity: 0; }
+.prize-in .cz-medal-ring circle { animation: spFadeIn .4s ease 1.4s forwards; }
+.cz-medal-shine { transform: translateX(-60px); }
+.prize-in .cz-medal-shine { animation: czShine 3.6s ease-in-out 1.6s infinite; }
+.cz-medal-twinkle { opacity: 0; transform-box: fill-box; transform-origin: center; }
+.prize-in .cz-medal-twinkle { animation: czTw 2.4s ease-in-out 1.2s infinite; }
+@keyframes czStarIn { from { opacity: 0; transform: scale(.2) rotate(-200deg); } to { opacity: 1; transform: none; } }
+@keyframes czStarBreathe { 50% { transform: scale(1.05); } }
+@keyframes czRingDraw { to { stroke-dashoffset: 0; } }
+@keyframes czSpin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+@keyframes spFadeIn { to { opacity: 1; } }
+@keyframes czShine { 0%, 55% { transform: translateX(-60px); } 100% { transform: translateX(180px); } }
+@keyframes czTw { 0%, 100% { opacity: 0; transform: scale(.4); } 50% { opacity: 1; transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) {
+  .cz-medal-star, .cz-medal-ring, .cz-medal-ring ellipse, .cz-medal-ring circle, .cz-medal-shine, .cz-medal-twinkle { animation: none !important; opacity: 1 !important; transform: none !important; stroke-dashoffset: 0 !important; }
+}
+.tier-low .prize-in .cz-medal-ring-a, .tier-low .prize-in .cz-medal-ring-b, .tier-low .prize-in .cz-medal-shine, .tier-low .prize-in .cz-medal-twinkle { animation: none; }
+
+/* ------------------------------------------------------------------ *
+ *  The universe (CosmosSky): nebula, drifting stars, shooting stars, a galaxy, a ringed planet and a moon.
+ * ------------------------------------------------------------------ */
+.cz-sky { background: #04050b; }
+.cz-nebula { background:
+  radial-gradient(ellipse 45% 35% at 14% 24%, rgba(224,82,156,.13), transparent 70%),
+  radial-gradient(ellipse 40% 40% at 86% 18%, rgba(168,116,255,.14), transparent 70%),
+  radial-gradient(ellipse 60% 35% at 62% 78%, rgba(78,168,255,.10), transparent 72%),
+  radial-gradient(ellipse 30% 25% at 30% 70%, rgba(245,185,66,.05), transparent 70%),
+  linear-gradient(180deg, #04050b 0%, #07081a 50%, #05060f 100%); }
+/* star layers: twice the screen tall, drifting up slowly (one transform each), so the sky never looks frozen */
+.cz-starfield { position: absolute; left: 0; right: 0; top: 0; height: 200%; will-change: transform; animation: czDrift 240s linear infinite; }
+.cz-sf-1 { background-image:
+  radial-gradient(1px 1px at 30px 40px, #fff, transparent), radial-gradient(1px 1px at 180px 120px, rgba(255,255,255,.7), transparent),
+  radial-gradient(1px 1px at 320px 260px, rgba(255,255,255,.8), transparent), radial-gradient(1px 1px at 90px 330px, rgba(255,255,255,.55), transparent),
+  radial-gradient(1px 1px at 260px 60px, rgba(223,231,255,.8), transparent), radial-gradient(1px 1px at 370px 180px, rgba(255,255,255,.5), transparent);
+  background-size: 400px 400px; opacity: .8; }
+.cz-sf-2 { background-image:
+  radial-gradient(1.5px 1.5px at 60px 90px, #fff, transparent), radial-gradient(1.5px 1.5px at 420px 300px, rgba(210,188,255,.9), transparent),
+  radial-gradient(1.5px 1.5px at 260px 470px, rgba(169,194,255,.9), transparent), radial-gradient(1.2px 1.2px at 520px 140px, #fff, transparent);
+  background-size: 620px 560px; animation-duration: 170s; opacity: .7; }
+.cz-sf-3 { background-image:
+  radial-gradient(2px 2px at 120px 200px, #fff, transparent), radial-gradient(2px 2px at 700px 520px, rgba(255,233,190,.95), transparent),
+  radial-gradient(2.2px 2.2px at 420px 80px, rgba(207,224,255,.95), transparent);
+  background-size: 900px 760px; animation: czDrift 120s linear infinite, czTwinkleL 5s ease-in-out infinite alternate; }
+@keyframes czDrift { from { transform: translateY(0); } to { transform: translateY(-50%); } }
+@keyframes czTwinkleL { from { opacity: .35; } to { opacity: 1; } }
+/* a far spiral galaxy, tilted, turning very slowly */
+.cz-galaxy { position: absolute; left: 6%; top: 58%; width: min(30vw, 340px); aspect-ratio: 1; transform: rotate(-24deg) scaleY(.42); opacity: .55; }
+.cz-galaxy i { position: absolute; inset: 0; border-radius: 50%; animation: czSpinBg 160s linear infinite;
+  background: radial-gradient(circle, rgba(255,244,225,.85) 0, rgba(225,205,255,.35) 7%, transparent 26%),
+    conic-gradient(from 0deg, transparent 0, rgba(168,116,255,.30) 8%, transparent 22%, rgba(78,168,255,.24) 33%, transparent 47%,
+      rgba(224,82,156,.24) 58%, transparent 72%, rgba(169,194,255,.22) 84%, transparent 96%);
+  -webkit-mask-image: radial-gradient(circle, #000 20%, transparent 70%); mask-image: radial-gradient(circle, #000 20%, transparent 70%); }
+@keyframes czSpinBg { to { transform: rotate(360deg); } }
+/* a ringed planet, high on the right, bobbing gently */
+.cz-ringed { position: absolute; right: 7%; top: 16%; width: clamp(54px, 7vw, 110px); aspect-ratio: 1; border-radius: 50%; opacity: .75;
+  background: radial-gradient(circle at 34% 30%, #d9e4ff 0, #7f93e8 30%, #3b3a8f 65%, #14123a 100%);
+  box-shadow: inset -10px -8px 22px rgba(4,5,11,.8), 0 0 40px rgba(120,140,255,.25); animation: czBob 14s ease-in-out infinite; }
+.cz-ringed i { position: absolute; left: -45%; right: -45%; top: 42%; height: 16%; border-radius: 50%; transform: rotate(-16deg);
+  border: 2px solid rgba(210,220,255,.55); border-top-color: transparent; }
+.cz-moon { position: absolute; left: 12%; top: 12%; width: clamp(16px, 2vw, 30px); aspect-ratio: 1; border-radius: 50%; opacity: .7;
+  background: radial-gradient(circle at 35% 30%, #fff4dc, #d8b27a 55%, #6b4f2a 100%); box-shadow: 0 0 18px rgba(255,210,140,.25);
+  animation: czBob 11s ease-in-out -4s infinite; }
+@keyframes czBob { 50% { transform: translateY(-10px); } }
+/* shooting stars: a bright head with a fading tail, crossing now and then */
+.cz-shoot i { position: absolute; width: clamp(90px, 12vw, 180px); height: 1.6px; opacity: 0; transform-origin: 100% 50%;
+  background: linear-gradient(90deg, transparent, rgba(207,224,255,.4) 60%, #fff); border-radius: 2px;
+  filter: drop-shadow(0 0 4px rgba(207,224,255,.9)); animation: czShoot 11s linear infinite; }
+.cz-shoot i:nth-child(1) { top: 12%; left: 18%; animation-delay: 1s; }
+.cz-shoot i:nth-child(2) { top: 30%; left: 62%; animation-delay: 4.5s; animation-duration: 13s; }
+.cz-shoot i:nth-child(3) { top: 8%; left: 78%; animation-delay: 8s; animation-duration: 15s; }
+.cz-shoot i:nth-child(4) { top: 46%; left: 36%; animation-delay: 6s; animation-duration: 17s; }
+.cz-shoot i:nth-child(5) { top: 22%; left: 4%; animation-delay: 11s; animation-duration: 19s; }
+@keyframes czShoot { 0% { opacity: 0; transform: rotate(28deg) translateX(0); } 1% { opacity: 1; }
+  7% { opacity: 0; transform: rotate(28deg) translateX(clamp(240px, 32vw, 520px)); } 100% { opacity: 0; transform: rotate(28deg) translateX(clamp(240px, 32vw, 520px)); } }
+.tier-low .cz-starfield, .tier-low .cz-galaxy i, .tier-low .cz-ringed, .tier-low .cz-moon { animation: none; }
+.tier-low .cz-shoot { display: none; }
+@media (prefers-reduced-motion: reduce) { .cz-starfield, .cz-galaxy i, .cz-ringed, .cz-moon { animation: none; } .cz-shoot { display: none; } }
+/* the old flat star layers are replaced by the universe */
+html .cyb-world-bg > .cz-stars { display: none; }
+.ft-logo img { -webkit-mask-image: linear-gradient(180deg, #000 55%, rgba(0,0,0,.25) 100%); mask-image: linear-gradient(180deg, #000 55%, rgba(0,0,0,.25) 100%); opacity: .9; }
+
+/* ------------------------------------------------------------------ *
+ *  The facts ticker as a rocket's smoke trail. The lane is tilted (top left to bottom right) and spans the page;
+ *  the rocket crosses it right to left on a 14 s timeline and the trail is uncovered just behind its nozzle on the
+ *  same timeline, then thins away. The facts run inside the smoke. Transforms, clip and opacity only.
+ * ------------------------------------------------------------------ */
+html .tape-wrap.rk { padding: 0; margin: 0; background: transparent; }
+.rk { --rw: clamp(120px, 11vw, 190px); position: relative; height: clamp(200px, 17vw, 300px); overflow: hidden; }
+.rk-lane { position: absolute; left: -4%; right: -4%; top: 50%; height: clamp(64px, 5.4vw, 88px); margin-top: calc(clamp(64px, 5.4vw, 88px) / -2);
+  transform: rotate(3.2deg); }
+/* the trail: billowing smoke, not a band. It is only soft puffs (no solid fill), blurred together; the edge behind the
+   nozzle is feathered by a moving mask (--rkx, animated on the same timeline as the rocket) and the trail thins
+   out towards the far end and along its top and bottom. */
+/* The lane is a size container, so 100cqw is its width inside transforms. The window (.rk-win) starts at the nozzle
+   and runs past the right edge; its feathered left edge is a static mask. It slides left with the rocket while its
+   inside (.rk-win-in) slides right by the same amount, so the trail looks fixed and is simply uncovered. */
+.rk-lane { container-type: inline-size; }
+.rk-win { position: absolute; top: -40%; bottom: -40%; left: 0; width: calc(100cqw + var(--rw) * 2); overflow: hidden;
+  -webkit-mask-image: linear-gradient(90deg, transparent 4px, #000 calc(var(--rw) * .9 + 4px)); mask-image: linear-gradient(90deg, transparent 4px, #000 calc(var(--rw) * .9 + 4px));
+  will-change: transform, opacity; animation: rkWin 18s linear infinite, rkFade 18s linear infinite; }
+.rk-win-in { position: absolute; top: 0; bottom: 0; left: 0; width: 100cqw; will-change: transform; animation: rkWinIn 18s linear infinite; }
+.rk-trail { position: absolute; inset: 0;
+  -webkit-mask-image: radial-gradient(ellipse 100% 34% at 50% 50%, #000 40%, transparent 100%); mask-image: radial-gradient(ellipse 100% 34% at 50% 50%, #000 40%, transparent 100%); }
+@keyframes rkWin { 0% { transform: translateX(calc(100cqw + var(--rw) * .8)); } 55%, 100% { transform: translateX(calc(var(--rw) * -.4)); } }
+@keyframes rkWinIn { 0% { transform: translateX(calc(-100cqw - var(--rw) * .8)); } 55%, 100% { transform: translateX(calc(var(--rw) * .4)); } }
+@keyframes rkFade { 0%, 90% { opacity: 1; } 99.9%, 100% { opacity: 0; } }
+.rk-smoke { position: absolute; inset: 0; }
+.rk-smoke i { position: absolute; top: 18%; bottom: 18%; left: -100%; width: 300%; will-change: transform; background-repeat: repeat-x;
+  background-image:
+    radial-gradient(closest-side, rgba(236,239,248,.42), rgba(236,239,248,.16) 60%, transparent),
+    radial-gradient(closest-side, rgba(214,220,240,.34), rgba(214,220,240,.1) 60%, transparent),
+    radial-gradient(closest-side, rgba(245,240,236,.30), transparent);
+  background-size: 120px 92%, 170px 70%, 90px 56%; background-position: 0 50%, 50px 20%, 20px 85%;
+  animation: rkRoll 16s linear infinite; }
+.rk-smoke i:nth-child(2) { top: 8%; bottom: 8%; background-size: 210px 100%, 140px 62%, 110px 80%; background-position: 70px 60%, 10px 15%, 40px 90%; animation-duration: 23s; opacity: .85; }
+.rk-smoke i:nth-child(3) { top: 26%; bottom: 26%; background-size: 95px 90%, 150px 100%, 70px 60%; background-position: 30px 40%, 90px 55%, 0 20%; animation-duration: 11s; opacity: .7; }
+@keyframes rkRoll { from { transform: translateX(0); } to { transform: translateX(33.333%); } }
+html .rk .tape { position: absolute; inset: 0; display: flex; align-items: center; background: none; box-shadow: none; overflow: hidden; }
+html .rk .tape-run span { color: #ffffff; font-weight: 700; letter-spacing: .16em; text-shadow: 0 0 10px rgba(4,5,11,.85), 0 1px 2px rgba(4,5,11,.9); }
+/* the rocket: flies the lane from beyond the right edge to beyond the left, with a slight bob and engine shake */
+.rk-track { position: absolute; inset: 0; will-change: transform; animation: rkFly 18s linear infinite; }
+.rk-rocket { position: absolute; top: 50%; left: 0; width: var(--rw); margin-top: calc(var(--rw) * -.2);
+  filter: drop-shadow(0 6px 14px rgba(0,0,0,.5)) drop-shadow(0 0 22px rgba(255,160,70,.3)); }
+/* left (not a transform) so the rocket and the trail's edge share the lane's units and never drift apart:
+   the nozzle sits 0.7 of the rocket's width from its nose, exactly where the trail is uncovered */
+@keyframes rkFly { 0% { transform: translateX(calc(100cqw + var(--rw) * .1)); } 55%, 100% { transform: translateX(calc(var(--rw) * -1.1)); } }
+.rk-ship { animation: rkShake .18s ease-in-out infinite alternate; }
+@keyframes rkShake { from { translate: 0 -.6px; } to { translate: 0 .6px; } }
+.rk-fire { transform-box: fill-box; transform-origin: 0 50%; animation: rkFlicker .12s ease-in-out infinite alternate; }
+.rk-fire-core { transform-box: fill-box; transform-origin: 0 50%; animation: rkFlicker .08s ease-in-out infinite alternate-reverse; }
+.rk-glow { animation: rkGlowP .2s ease-in-out infinite alternate; }
+@keyframes rkFlicker { from { transform: scaleX(.8) scaleY(.9); opacity: .85; } to { transform: scaleX(1.15) scaleY(1.05); opacity: 1; } }
+@keyframes rkGlowP { from { opacity: .6; } to { opacity: 1; } }
+/* exhaust puffs: born at the nozzle, they grow, drift back and fade into the trail */
+.rk-puffs { position: absolute; left: 70%; top: 50%; width: 0; height: 0; pointer-events: none; }
+.rk-puffs i { position: absolute; left: 0; top: 0; width: calc(var(--rw) * .34); height: calc(var(--rw) * .34); margin: calc(var(--rw) * -.17) 0 0 calc(var(--rw) * -.17);
+  border-radius: 50%; background: radial-gradient(circle, rgba(250,244,238,.62), rgba(220,222,236,.22) 50%, transparent 72%); opacity: 0;
+  animation: rkPuff 1.4s ease-out infinite; }
+.rk-puffs i:nth-child(2) { animation-delay: .2s; } .rk-puffs i:nth-child(3) { animation-delay: .4s; }
+.rk-puffs i:nth-child(4) { animation-delay: .6s; } .rk-puffs i:nth-child(5) { animation-delay: .8s; } .rk-puffs i:nth-child(6) { animation-delay: 1s; }
+@keyframes rkPuff { 0% { opacity: .95; transform: translate(calc(var(--rw) * .3), 0) scale(.35); }
+  60% { opacity: .55; }
+  100% { opacity: 0; transform: translate(calc(var(--rw) * 1.3), calc(var(--rw) * .05)) scale(2.8); } }
+@media (max-width: 639px) { .rk { --rw: 96px; height: 150px; } }
+/* before the strip is on screen the rocket waits beyond the right edge and no trail is drawn; adding .rk-go starts
+   both timelines from the beginning, so the launch is seen */
+@media (prefers-reduced-motion: no-preference) {
+  .rk:not(.rk-go) .rk-track { animation: none; transform: translateX(calc(100cqw + var(--rw) * .1)); }
+  .rk:not(.rk-go) .rk-win { animation: none; transform: translateX(calc(100cqw + var(--rw) * .8)); }
+  .rk:not(.rk-go) .rk-win-in { animation: none; transform: translateX(calc(-100cqw - var(--rw) * .8)); }
+}
+/* low tier and reduced motion: the rocket parks at the left with its trail laid out, no movement */
+.tier-low .rk-smoke i, .tier-low .rk-puffs, .tier-low .rk-ship { animation: none; }
+.tier-low .rk-puffs { display: none; }
+@media (prefers-reduced-motion: reduce) {
+  .rk-track { animation: none; transform: translateX(4vw); }
+  .rk-win { animation: none; transform: translateX(calc(4vw + var(--rw) * .7)); }
+  .rk-win-in { animation: none; transform: translateX(calc(-4vw - var(--rw) * .7)); }
+  .rk-smoke i, .rk-ship, .rk-fire, .rk-fire-core, .rk-glow { animation: none; }
+  .rk-puffs { display: none; }
+}
+/* the old vertical "energon conduit" lines between sections are gone */
+html .pv-conduit { display: none; }
+
+/* ---- section joins: no opaque section backgrounds, so the universe runs through without a line ---- */
+html .prize-sec { background: transparent; }
+html .tf-stat { display: flex; flex-direction: column; }
+html .tf-stat > .tf-stat-in { flex: 1 1 auto; }
+
+/* ---- the techno-fest headline ---- */
+.cz-divider { display: flex; align-items: center; gap: 14px; width: min(46vh, 80vw); }
+.cz-divider i { flex: 1; height: 1px; background: linear-gradient(90deg, transparent, rgba(207,224,255,.8)); }
+.cz-divider i:last-child { background: linear-gradient(270deg, transparent, rgba(207,224,255,.8)); }
+.cz-divider b { width: 14px; height: 14px; background: #fff; clip-path: polygon(50% 0, 60% 40%, 100% 50%, 60% 60%, 50% 100%, 40% 60%, 0 50%, 40% 40%);
+  filter: drop-shadow(0 0 8px #cfe0ff); animation: czStarPulse 3s ease-in-out infinite; }
+@keyframes czStarPulse { 50% { transform: scale(1.25) rotate(45deg); } }
+.cz-grad-arenas { background: linear-gradient(90deg, #f5b942, #e0529c 35%, #a874ff 65%, #4ea8ff); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.cz-grad-nebula { background: linear-gradient(90deg, #ffa8d3, #e0529c 40%, #a874ff); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.cz-grad-star { background: linear-gradient(180deg, #fff6cf, #ffd35a 55%, #e0a21f); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.cz-headline .tf-word { filter: drop-shadow(0 6px 24px rgba(4,5,11,.6)); }
+@media (prefers-reduced-motion: reduce) { .cz-divider b { animation: none; } }
+/* ---- buttons: a spring wobble left and right when pressed (the translate property, so it adds to any transform) ---- */
+.cz-wobble { animation: czWobble 1s cubic-bezier(.36,.07,.19,.97) both; }
+@keyframes czWobble { 0% { translate: 0 0; } 14% { translate: -8px 0; } 30% { translate: 7px 0; } 46% { translate: -5px 0; }
+  62% { translate: 3px 0; } 78% { translate: -1.5px 0; } 100% { translate: 0 0; } }
+@media (prefers-reduced-motion: reduce) { .cz-wobble { animation: none; } }
+/* ---- chief guests: no glow spilling outside the cards; round arrows ---- */
+html .guest-card-lead .guest-frame { box-shadow: none; }
+html .guest-arrow { border-radius: 50%; transform: translateY(-50%); }
+html .guest-arrow > * { transform: none; }
+/* ---- contact: a tighter dossier with compact cards ---- */
+html .dossier { padding: 1.5rem 1.25rem 1.25rem; background: linear-gradient(180deg, rgba(18,20,38,.82), rgba(8,9,20,.88)); box-shadow: inset 0 0 0 1px rgba(255,255,255,.12); }
+@media (min-width: 640px) { html .dossier { padding: 1.75rem 2rem 1.5rem; } }
+html .dos-rule { margin: 1.1rem 0; }
+html .dos-grid { gap: .6rem; }
+html .dos-card { padding: .7rem 1rem; }
+html .dos-name { font-size: 1.05rem; font-weight: 700; font-stretch: normal; }
+html .dos-role { font-size: .62rem; }
+html .dos-group { margin-bottom: .6rem; font-size: .72rem; }
+/* ---- FAQ numbers: room for two digits in the new font, never clipped ---- */
+html .faq-num { width: auto; min-width: 2.6rem; font-stretch: normal; font-weight: 700; font-size: 1.7rem; line-height: 1; letter-spacing: 0;
+  background: linear-gradient(180deg, #7d88a3 0%, #4f5874 100%); -webkit-background-clip: text; background-clip: text; }
+/* the footer fits on one screen: when the screen is short, the gaps and the logo shrink with it */
+@media (min-width: 640px) and (max-height: 820px) { .cz-footer { padding-top: 1.5rem; } .cz-footer ul { gap: 0; } .cz-footer ul > li + li { margin-top: .3rem; } }
+
+/* ---- entry: the LAUNCH button, then a black screen with the logo before the site opens ---- */
+.gate-launch { position: relative; display: inline-flex; align-items: center; gap: .7rem; min-height: 58px; padding: 0 2.3rem; border-radius: 999px;
+  font-weight: 700; font-size: 1.05rem; letter-spacing: .32em; text-transform: uppercase; color: #04050b; isolation: isolate;
+  background: linear-gradient(180deg, #ffffff, #c9ced8); box-shadow: 0 0 0 1px rgba(255,255,255,.5), 0 10px 40px -10px rgba(200,215,255,.6); }
+.gate-launch span:last-child { margin-right: -.32em; }
+.gate-launch-glow { display: none; }
+.gate-launch:focus-visible { outline: 3px solid #e0f2fe; outline-offset: 6px; }
+.gate-launch:active { scale: .95; }
+html .gate-leave .gate-bg { background: #000 !important; transition: background .35s ease; }
+html .gate-leave .gate-stage > * { opacity: 0; transition: opacity .35s ease; }
+html .gate-leave .gate-stage { animation: gateBgOut .9s ease 1.4s forwards; }
+html .gate-leave .gate-launch { animation: gateFadeQuick .25s ease forwards; }
+@media (prefers-reduced-motion: reduce) { .gate-launch-glow { animation: none; } }
+/* ---- one sky for the whole page: no opaque section backgrounds or dimmers that would draw a seam ---- */
+html .ann-sec, html .prize-sec, html .roster-sec { background: transparent; }
+html .scene-dim, html .cyb-world-in { display: none; }
+.cz-fade-y { -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 22%, #000 78%, transparent 100%); mask-image: linear-gradient(180deg, transparent 0, #000 22%, #000 78%, transparent 100%); }
+html .prize-glow { -webkit-mask-image: radial-gradient(closest-side, #000 60%, transparent); mask-image: radial-gradient(closest-side, #000 60%, transparent); }
+html .cyb-footer { background: linear-gradient(180deg, transparent, rgba(4,5,11,.55)); }
+/* ---- timeline: a dotted orbit track that fills with arena-coloured light; the stops are planets ---- */
+html .tl-rail::before { width: 2px; background: repeating-linear-gradient(180deg, rgba(169,194,255,.35) 0 3px, transparent 3px 9px); }
+html .tl-rail::after { width: 2px; border-radius: 2px; background: linear-gradient(180deg, #f5b942, #e0529c 35%, #a874ff 70%, #4ea8ff);
+  box-shadow: 0 0 10px rgba(168,116,255,.6), 0 0 22px rgba(78,168,255,.35); }
+html .tl-node { width: 16px; height: 16px; border-radius: 50%; transform: scale(.75); border: 1.5px solid rgba(169,194,255,.55);
+  background: radial-gradient(circle at 35% 30%, #2a2f4d, #0b0c1c); }
+html .tl-item.is-on .tl-node { transform: scale(1); border-color: #ffffff;
+  background: radial-gradient(circle at 35% 30%, #ffffff, #cfe0ff 40%, #8aa9ff 100%);
+  box-shadow: 0 0 0 5px rgba(169,194,255,.14), 0 0 16px rgba(207,224,255,.8); }
+html .tl-item.is-on .tl-node::after { content: ''; position: absolute; inset: -7px; border-radius: 50%; border: 1px solid rgba(207,224,255,.35);
+  animation: czNodeRing 2.6s ease-out infinite; }
+@keyframes czNodeRing { from { transform: scale(.6); opacity: 1; } to { transform: scale(1.5); opacity: 0; } }
+html .tl-name::before { transform: none; border-radius: 50%; }
+@media (prefers-reduced-motion: reduce) { html .tl-item.is-on .tl-node::after { animation: none; } }
+/* FAQ: the open question stays lit whether or not the pointer is on it; closed ones don't react to hover */
+html .faq-item:not(.is-open):hover { box-shadow: inset 0 0 0 1px rgba(255,255,255,.12); }
+html .faq-item.is-open, html .faq-item.is-open:hover {
+  box-shadow: inset 0 0 0 1px rgba(138,169,255,.55), inset 3px 0 0 0 #cfe0ff, inset 0 0 40px -12px rgba(138,169,255,.35); }
+html .faq-item:not(.is-open):hover .faq-num { background-image: linear-gradient(180deg, #7d88a3 0%, #4f5874 100%); }
+/* chief guests: the portrait sits flush in the card, so no second rounded edge shows inside it */
+html .guest-frame { background: transparent; padding: 0; }
+html .guest-frame::before { inset: 0; }
+html .guest-photo { inset: 0; width: 100%; height: 100%; }
+/* contact: wide and short, the two groups side by side on big screens */
+.cz-dos-groups { display: grid; gap: 1.25rem 2rem; }
+@media (min-width: 1024px) { .cz-dos-groups { grid-template-columns: 2fr 3fr; } }
+@media (min-width: 640px) { html .cz-dos-groups .dos-grid { grid-template-columns: repeat(var(--n, 2), minmax(0, 1fr)); } }
+html .cz-dos-groups .dos-grid > :last-child:nth-child(odd) { grid-column: auto; width: auto; justify-self: stretch; }
+/* ---- the sky moves: travelling stars, twinkling bright stars, a breathing nebula, quicker drift ---- */
+.cz-travel, .cz-twinkle { position: absolute; inset: 0; pointer-events: none; }
+.cz-travel i { position: absolute; left: 0; border-radius: 50%; will-change: transform; animation: czTravel 40s linear infinite; }
+@keyframes czTravel { from { transform: translate(104vw, 0); } to { transform: translate(-4vw, 6vh); } }
+.cz-twinkle i { position: absolute; background: #fff; opacity: 0; filter: drop-shadow(0 0 6px #cfe0ff);
+  clip-path: polygon(50% 0, 58% 42%, 100% 50%, 58% 58%, 50% 100%, 42% 58%, 0 50%, 42% 42%); animation: czStarTw 5s ease-in-out infinite; }
+@keyframes czStarTw { 0%, 100% { opacity: 0; transform: scale(.3) rotate(0deg); } 45%, 55% { opacity: .95; transform: scale(1) rotate(45deg); } }
+.cz-nebula { animation: czNebula 60s ease-in-out infinite alternate; transform-origin: 50% 50%; }
+@keyframes czNebula { from { transform: scale(1) translate(0, 0); } to { transform: scale(1.12) translate(-2%, 1.5%); } }
+html .cz-starfield { animation-duration: 140s; }
+html .cz-sf-2 { animation-duration: 95s; }
+.tier-low .cz-travel i:nth-child(n+13) { display: none; }
+.tier-low .cz-travel i, .tier-low .cz-nebula { animation-duration: 90s; }
+.tier-low .cz-twinkle { display: none; }
+@media (prefers-reduced-motion: reduce) { .cz-travel, .cz-twinkle { display: none; } .cz-nebula { animation: none; } }
+html .cz-sf-3 { animation-duration: 80s, 5s; }
+
+/* ---- arena ("world") cards: calm glass, a glow of the world's colour in one corner, a planet, a clean title ---- */
+html .leader-card.hud-box, html .leader-card.hud-box:hover, html .leader-card.hud-box:focus-visible {
+  background: linear-gradient(160deg, color-mix(in srgb, var(--c) 45%, transparent), rgba(255,255,255,.06) 35%, rgba(255,255,255,.04) 65%, color-mix(in srgb, var(--c) 25%, transparent)); }
+html .leader-card .cz-world { background: linear-gradient(180deg, rgba(14,16,32,.94), rgba(7,8,18,.96)); }
+.cz-world-glow { position: absolute; top: -30%; width: 60%; height: 90%; pointer-events: none; border-radius: 50%;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--c) 22%, transparent), transparent); }
+.cz-world-title { margin: 0; font-weight: 700; line-height: 1; letter-spacing: -.01em; font-size: clamp(2.6rem, 5vw, 4.2rem);
+  background: linear-gradient(180deg, #ffffff 10%, color-mix(in srgb, var(--c) 55%, white) 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.cz-world-chip { display: inline-flex; align-items: center; padding: .25rem .65rem; border-radius: 999px; font-size: .72rem; font-weight: 600; letter-spacing: .06em;
+  color: color-mix(in srgb, var(--c) 55%, white); background: color-mix(in srgb, var(--c) 12%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c) 40%, transparent); }
+/* "Enter world": plain text over a hairline in the world's colour, then a long thin arrow; on hover the line under
+   the words fills and the arrow stretches out */
+.cz-world-go { position: relative; display: inline-flex; align-items: center; gap: .9rem; padding-bottom: .45rem;
+  font-weight: 600; font-size: .95rem; letter-spacing: .04em; color: #eef1f8; }
+.cz-world-go::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 1px; transform-origin: 0 50%; transform: scaleX(.35);
+  background: linear-gradient(90deg, var(--c), color-mix(in srgb, var(--c) 30%, transparent)); transition: transform .5s cubic-bezier(.2,.8,.2,1); }
+.cz-world-arrow { width: 46px; height: 12px; overflow: visible; stroke: color-mix(in srgb, var(--c) 70%, white); stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round;
+  transition: translate .5s cubic-bezier(.2,.8,.2,1); }
+.cz-wa-line { transform-origin: 61px 6px; transition: transform .5s cubic-bezier(.2,.8,.2,1); }
+.leader-card:hover .cz-world-go::after { transform: scaleX(1); }
+.leader-card:hover .cz-world-arrow { translate: 6px 0; }
+.leader-card:hover .cz-wa-line { transform: scaleX(1.25); }
+html .leader-card .lc-sweep { display: none; }
+/* ---- event details: the whole briefing fits one screen under the header on laptops and desktops ---- */
+.brief-title { font-size: clamp(2rem, min(4.2vw, 6vh), 3.6rem); }
+@media (min-width: 1024px) {
+  html .brief-sec { min-height: calc(100svh - 5rem); }
+  html .brief-wrap { max-height: calc(100svh - 5rem); display: flex; flex-direction: column; }
+  html .brief-sec .hud-val.text-5xl { font-size: clamp(2rem, 5vh, 3rem); }
+  html .brief-sec .brief-tab .hud-box-in { padding-top: .6rem; padding-bottom: .6rem; }
+}
+@media (min-width: 1024px) and (max-height: 820px) {
+  html .brief-sec .hud-box-in p, html .brief-sec li { font-size: .85rem; }
+  html .brief-sec .brief-fact .hud-val { font-size: 1.25rem; }
+}
+/* prize section: the internship note is a small card, not a banner */
+html .intern-title { font-size: clamp(1.15rem, 2vw, 1.45rem); }
+html .intern-sub { font-size: clamp(.85rem, 1.4vw, 1rem); }
+/* sponsors: the presenters centred with three open slots either side (one row on wide screens; below that the
+   presenters come first and the slots wrap under them) */
+.sp-row { display: flex; flex-wrap: wrap; justify-content: center; align-items: stretch; gap: .75rem; }
+.sp-side, .sp-pres { display: flex; flex-wrap: wrap; justify-content: center; gap: .75rem; }
+.sp-pres { order: -1; flex-basis: 100%; }
+@media (min-width: 1280px) {
+  .sp-row { flex-wrap: nowrap; }
+  .sp-pres { order: 0; flex-basis: auto; flex-wrap: nowrap; }
+  .sp-side { flex: 1 1 0; flex-wrap: nowrap; }
+  .sp-side .sp-card-open { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; justify-content: center; padding-left: .5rem; padding-right: .5rem; }
+}
+/* both presenter logos sit on the same deep navy plate, with room around them (NEXORA's file runs to its edges) */
+html .sp-card .sp-plate.sp-plate-dark { padding: .7rem .9rem; box-shadow: inset 0 0 0 1px rgba(138,169,255,.25); }
+html .sp-pres .sp-item { width: 9.5rem; }
+/* food & stay backdrop: base camp in orbit (the page's own sky shows through) */
+html .fs-bg { background: transparent; }
+.fs-warm { background: radial-gradient(ellipse 50% 40% at 62% 38%, rgba(255,184,110,.07), transparent 70%), radial-gradient(ellipse 60% 50% at 20% 85%, rgba(78,168,255,.08), transparent 70%); }
+.fs-world { position: absolute; left: -22vmax; bottom: -38vmax; width: 62vmax; aspect-ratio: 1; border-radius: 50%;
+  background: radial-gradient(circle at 62% 28%, #4a6fa8 0%, #233a66 22%, #0f1a33 45%, #060a16 70%);
+  box-shadow: 0 0 60px 10px rgba(110,160,255,.16), inset -40px 30px 80px rgba(160,200,255,.12); opacity: .85; }
+.fs-station { position: absolute; right: 4vw; top: 12vh; width: clamp(170px, 20vw, 330px); height: auto; opacity: .55;
+  transform: rotate(-18deg) scaleY(.55); filter: drop-shadow(0 0 24px rgba(255,200,140,.18)); }
+.fs-spin { transform-origin: 200px 200px; animation: fsSpin 80s linear infinite; }
+@keyframes fsSpin { to { transform: rotate(360deg); } }
+.fs-beacon { animation: fsBlink 2.4s ease-in-out infinite; }
+@keyframes fsBlink { 0%, 70%, 100% { opacity: .2; } 80% { opacity: 1; } }
+@media (max-width: 767px) { .fs-station { right: -10vw; top: 6vh; opacity: .35; } }
+.tier-low .fs-spin { animation: none; }
+@media (prefers-reduced-motion: reduce) { .fs-spin, .fs-beacon { animation: none; } }
+/* FAQ: the spinning question-mark coin */
+.faq-coin { width: clamp(64px, 7vw, 92px); aspect-ratio: 1; margin: 0 auto .6rem; perspective: 600px; }
+.faq-coin-spin { position: relative; width: 100%; height: 100%; transform-style: preserve-3d; animation: faqSpin 4.2s cubic-bezier(.55,.05,.35,1) infinite; }
+.faq-coin-side, .faq-coin-rim { position: absolute; inset: 0; backface-visibility: hidden; }
+.faq-coin-side svg { display: block; width: 100%; height: 100%; }
+.faq-coin-rim { border-radius: 50%; border: 1.6px solid #f4f4f5; background: #121316; backface-visibility: visible; inset: 4%; }
+@keyframes faqSpin { 0%, 30% { transform: rotateY(0deg); } 50%, 62% { transform: rotateY(180deg); } 82%, 100% { transform: rotateY(360deg); } }
+@media (prefers-reduced-motion: reduce) { .faq-coin-spin { animation: none; } }
+/* planets turning on their own axis: their surface bands drift across them, one loop = one turn */
+.cz-spin { animation: czSpin 9s linear infinite; }
+.wp-spin { animation-duration: 26s; }
+@keyframes czSpin { from { transform: translateX(0); } to { transform: translateX(var(--w)); } }
+.wp-corona { transform-origin: center; animation: wpPulse 5s ease-in-out infinite; }
+.wp-shell { transform-origin: center; animation: wpTurn 40s linear infinite; }
+@keyframes wpPulse { 0%, 100% { opacity: .85; transform: scale(1); } 50% { opacity: 1; transform: scale(1.05); } }
+@keyframes wpTurn { to { transform: rotate(360deg); } }
+.wp-ghost { position: fixed; z-index: 60; border-radius: 50%; pointer-events: none; left: 0; top: 0; width: 0; height: 0; }
+@media (prefers-reduced-motion: reduce) { .cz-spin, .wp-corona, .wp-shell { animation: none; } }
+/* ---- event details, organised: one strip of essentials, then a few calm panels ---- */
+.bf-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: .9rem; margin: 0; }
+@media (min-width: 640px) { .bf-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (min-width: 1024px) { .bf-grid { grid-template-columns: repeat(var(--n), minmax(0, 1fr)); } }
+.bf-item { padding: 0 1.1rem; border-left: 1px solid rgba(255,255,255,.08); min-width: 0; }
+.bf-item:first-child { border-left: 0; }
+@media (max-width: 1023px) { .bf-item { border-left: 0; } }
+.bf-val { margin: .45rem 0 0; font-size: 1.15rem; font-weight: 700; line-height: 1.2; color: #fff; }
+.bf-sub { margin: .2rem 0 0; font-size: .78rem; color: #94a3b8; }
+.bf-sep { height: 1px; margin: 1rem 0 .9rem; background: linear-gradient(90deg, rgba(255,255,255,.12), transparent); }
+.bf-more { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .8rem 1.5rem; margin: .7rem 0 0; }
+@media (min-width: 1280px) { .bf-more { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.bf-more dd { margin: .3rem 0 0; }
+.bf-more-v { font-size: .9rem; font-weight: 600; color: #e2e8f0; line-height: 1.35; }
+/* the prize panel keeps its figures but drops the meter bars */
+.brief-org .hud-seg { display: none; }
+/* the chief guest (first) card: same flush portrait as the others, no lighter edge peeking out at its corners */
+html .guest-card-lead .guest-frame { background: transparent; box-shadow: none; }
+html .guest-frame-big::before { border-radius: inherit; }
+/* header ID button: a chrome pill like "Register now"; on a world's page a thin pill in that world's colour */
+.cz-hdr-id { gap: .55rem; letter-spacing: .03em; }
+/* "Enter world" on the world cards: a solid pill in the world's own colour (a soft top-to-bottom shade of it), white text */
+html .cz-world-btn.cz-btn-ghost, html .cz-world-btn.cz-btn-ghost:hover { letter-spacing: .03em; font-weight: 600; color: #fff;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--c) 88%, white), color-mix(in srgb, var(--c) 82%, black));
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.28), 0 6px 18px -8px var(--c); text-shadow: 0 1px 2px rgba(0,0,0,.35); }
+.cz-hdr-id.cz-btn-ghost { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c) 75%, transparent); background: color-mix(in srgb, var(--c) 10%, transparent); }
+.cz-grad-ice { background: linear-gradient(180deg, #ffffff 0%, #e6ecff 42%, #a9bcff 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.cz-headline .cz-grad-ice { filter: drop-shadow(0 0 22px rgba(169,188,255,.35)) drop-shadow(0 6px 24px rgba(4,5,11,.6)); }
+
+/* ------------------------------------------------------------------ *
+ *  Home satellites: the fest-data board (left) and the announcement board (right), floating beside the solar
+ *  system. Only where there is room for them next to the orbits (wide and tall enough screens).
+ * ------------------------------------------------------------------ */
+.sat { display: none; }
+/* shown whenever the screen is wide for its height (the solar system is sized by the height, so a wide screen leaves
+   room at both sides), e.g. 1920 × 1080 at any Windows scaling, 1536 × 864, 1366 × 768 */
+@media (min-width: 1200px) and (min-aspect-ratio: 3/2) and (min-height: 600px) {
+  .sat { display: block; position: absolute; z-index: 2; bottom: clamp(70px, 14vh, 150px); width: clamp(210px, 15vw, 280px); animation: satBob 8s ease-in-out infinite; }
+  .sat-l { left: clamp(16px, 2.2vw, 56px); rotate: 3deg; }
+  .sat-r { right: clamp(16px, 2.2vw, 56px); rotate: -3deg; animation-delay: -4s; }
+}
+@keyframes satBob { 0%, 100% { translate: 0 0; } 50% { translate: 0 -10px; } }
+/* mast: two little solar panels on a pole with a blinking beacon */
+.sat-mast { display: flex; align-items: flex-end; justify-content: center; gap: 0; height: 30px; margin-bottom: -1px; }
+.sat-panel { width: 58px; height: 16px; margin-bottom: 8px; border-radius: 3px;
+  background: repeating-linear-gradient(90deg, rgba(207,224,255,.32) 0 1px, transparent 1px 9px), linear-gradient(180deg, #2b3a7a, #141a3d);
+  box-shadow: inset 0 0 0 1px rgba(169,194,255,.5), 0 0 12px color-mix(in srgb, var(--c) 30%, transparent); }
+.sat-pole { position: relative; width: 2px; height: 30px; margin: 0 6px; background: linear-gradient(180deg, #cfe0ff, rgba(169,194,255,.35)); }
+.sat-pole::before { content: ''; position: absolute; left: -24px; right: -24px; bottom: 15px; height: 1px; background: rgba(169,194,255,.45); }
+.sat-pole i { position: absolute; left: 50%; top: -4px; width: 6px; height: 6px; margin-left: -3px; border-radius: 50%; background: var(--c);
+  box-shadow: 0 0 10px var(--c); animation: satBlink 1.6s steps(1) infinite; }
+@keyframes satBlink { 50% { opacity: .15; } }
+/* the screen */
+.sat-body { position: relative; padding: 1rem 1.1rem 1.05rem; border-radius: 18px; overflow: hidden;
+  background: linear-gradient(180deg, rgba(18,20,40,.86), rgba(8,9,20,.9));
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,.14), 0 0 0 1px color-mix(in srgb, var(--c) 25%, transparent), 0 20px 50px -24px color-mix(in srgb, var(--c) 70%, transparent);
+  backdrop-filter: blur(6px); }
+.sat-body::before { content: ''; position: absolute; inset: 0; pointer-events: none;
+  background: radial-gradient(120% 60% at 50% 0%, color-mix(in srgb, var(--c) 16%, transparent), transparent 70%); }
+.sat-head { position: relative; display: flex; align-items: center; gap: .5rem; margin: 0 0 .7rem; font-size: .7rem; font-weight: 600; letter-spacing: .24em;
+  text-transform: uppercase; color: color-mix(in srgb, var(--c) 45%, white); }
+.sat-head i { width: 7px; height: 7px; border-radius: 50%; background: var(--c); box-shadow: 0 0 8px var(--c); }
+.sat-facts { position: relative; display: grid; gap: .55rem; margin: 0; }
+.sat-facts div { display: grid; gap: .1rem; }
+.sat-facts dt { font-size: .66rem; letter-spacing: .14em; text-transform: uppercase; color: #8f9ab4; }
+.sat-facts dd { margin: 0; font-size: .98rem; font-weight: 600; color: #f4f6fb; }
+.sat-news { position: relative; display: grid; gap: .7rem; margin: 0; padding: 0; list-style: none; }
+.sat-news li { display: grid; gap: .2rem; padding-left: .7rem; border-left: 2px solid color-mix(in srgb, var(--c) 60%, transparent); }
+.sat-news time { font-size: .66rem; letter-spacing: .14em; text-transform: uppercase; color: #8f9ab4; }
+.sat-news span { font-size: .88rem; line-height: 1.45; color: #e6ecfa; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.sat-empty { position: relative; margin: 0; font-size: .86rem; line-height: 1.5; color: #aeb7cc; }
+.tier-low .sat { animation: none; } .tier-low .sat-body { backdrop-filter: none; }
+@media (prefers-reduced-motion: reduce) { .sat, .sat-pole i { animation: none; } }
+.sat-coord { color: inherit; text-decoration: none; font-variant-numeric: tabular-nums; border-bottom: 1px dashed color-mix(in srgb, var(--c) 60%, transparent); }
+.sat-coord:hover { color: #fff; border-bottom-style: solid; }
+.sat-facts dd { line-height: 1.35; }
+
+/* ------------------------------------------------------------------ *
+ *  Deep space, more real: the Milky Way, a dense fine starfield, a gas giant in shadow with rings, a cratered moon,
+ *  a far blue planet, satellites crossing and a comet. Transforms/opacity only; still on the low tier.
+ * ------------------------------------------------------------------ */
+/* the Milky Way band across the sky, top right to bottom left */
+.cz-milkyway { position: absolute; left: -30%; right: -30%; top: 30%; height: 46%; transform: rotate(-24deg); pointer-events: none; opacity: .75;
+  -webkit-mask-image: linear-gradient(180deg, transparent, #000 35%, #000 65%, transparent); mask-image: linear-gradient(180deg, transparent, #000 35%, #000 65%, transparent);
+  background:
+    radial-gradient(ellipse 50% 40% at 30% 50%, rgba(214,205,255,.10), transparent 70%),
+    radial-gradient(ellipse 40% 35% at 65% 48%, rgba(255,226,200,.08), transparent 70%),
+    linear-gradient(180deg, transparent 0, rgba(180,190,255,.06) 30%, rgba(225,215,255,.11) 50%, rgba(180,190,255,.06) 70%, transparent 100%); }
+/* thousands of faint stars packed into the band */
+.cz-milkyway::before { content: ''; position: absolute; inset: 0;
+  background-image: radial-gradient(.8px .8px at 7px 11px, rgba(255,255,255,.9), transparent), radial-gradient(.8px .8px at 23px 31px, rgba(255,255,255,.7), transparent),
+    radial-gradient(.7px .7px at 41px 7px, rgba(230,230,255,.8), transparent), radial-gradient(.9px .9px at 53px 44px, rgba(255,240,220,.8), transparent),
+    radial-gradient(.7px .7px at 15px 52px, rgba(255,255,255,.6), transparent);
+  background-size: 60px 60px; opacity: .7; }
+/* a fine, dense layer of very faint stars over the whole sky */
+.cz-dust-stars { position: absolute; inset: 0; pointer-events: none; opacity: .55;
+  background-image: radial-gradient(.6px .6px at 12px 18px, #fff, transparent), radial-gradient(.6px .6px at 71px 52px, rgba(220,228,255,.9), transparent),
+    radial-gradient(.5px .5px at 43px 93px, #fff, transparent), radial-gradient(.6px .6px at 101px 27px, rgba(255,236,214,.9), transparent),
+    radial-gradient(.5px .5px at 128px 110px, #fff, transparent);
+  background-size: 150px 130px; }
+
+/* the gas giant: banded, lit from the upper left, its night side fading into space, a thin atmosphere and rings */
+html .cz-ringed { display: none; }
+.cz-giant { position: absolute; right: -5vw; top: 9%; width: clamp(150px, 17vw, 300px); aspect-ratio: 1; pointer-events: none; animation: czBob 18s ease-in-out infinite; }
+.cz-giant i { position: absolute; inset: 0; border-radius: 50%; overflow: hidden;
+  background:
+    radial-gradient(circle at 30% 28%, rgba(255,255,255,.35), transparent 42%),
+    radial-gradient(circle at 72% 74%, rgba(4,5,11,.95) 18%, rgba(4,5,11,.6) 42%, transparent 66%),
+    repeating-linear-gradient(-14deg, #c9a27a 0 7%, #a97e5b 7% 11%, #e3c49d 11% 17%, #8f6a4e 17% 20%, #d7b28a 20% 27%);
+  box-shadow: inset -18px -14px 40px rgba(4,5,11,.9), 0 0 40px rgba(255,200,150,.12); }
+.cz-giant-ring { position: absolute; left: -38%; right: -38%; top: 40%; height: 22%; border-radius: 50%; transform: rotate(-14deg);
+  background: radial-gradient(closest-side, transparent 62%, rgba(232,214,190,.55) 66%, rgba(190,165,140,.25) 74%, rgba(232,214,190,.4) 80%, transparent 86%); }
+/* the back of the ring is hidden behind the planet; only its front half crosses in front */
+.cz-giant-ring-back { opacity: .55; }
+.cz-giant > .cz-giant-ring:last-child { -webkit-mask-image: linear-gradient(180deg, transparent 50%, #000 50%); mask-image: linear-gradient(180deg, transparent 50%, #000 50%); z-index: 1; }
+/* the moon: grey, with craters and its own shadow side */
+html .cz-moon { left: 9%; top: 11%; width: clamp(22px, 2.6vw, 44px); opacity: .9;
+  /* soft, uneven grey "seas" and a few tiny craters (no big round spots, which read as a face), lit from the
+     upper left with a wide shadowed side, like a waxing gibbous moon */
+  background:
+    radial-gradient(ellipse 30% 20% at 38% 34%, rgba(120,122,132,.32), transparent 70%),
+    radial-gradient(ellipse 18% 26% at 26% 56%, rgba(120,122,132,.26), transparent 70%),
+    radial-gradient(ellipse 24% 14% at 52% 52%, rgba(120,122,132,.22), transparent 70%),
+    radial-gradient(circle at 44% 76%, rgba(255,255,255,.5) 0 2.5%, transparent 4%),
+    radial-gradient(circle at 20% 38%, rgba(90,92,102,.35) 0 3%, transparent 4.5%),
+    radial-gradient(circle at 60% 24%, rgba(90,92,102,.3) 0 2.5%, transparent 4%),
+    radial-gradient(circle at 32% 30%, #f4f4f6, #c9ccd4 50%, #8d909b 100%);
+  box-shadow: inset -9px -4px 10px -2px rgba(4,5,11,.92), 0 0 18px rgba(220,225,240,.16); }
+/* a small, far blue planet low on the left */
+.cz-farplanet { position: absolute; left: 12%; bottom: 14%; width: clamp(10px, 1vw, 18px); aspect-ratio: 1; border-radius: 50%; pointer-events: none; opacity: .8;
+  background: radial-gradient(circle at 32% 30%, #dff0ff, #4ea8ff 50%, #13235c); box-shadow: 0 0 14px rgba(78,168,255,.45); }
+
+/* satellites: tiny, crossing the whole sky very slowly, panels catching the light, a red beacon blinking */
+.cz-sat { position: absolute; left: 0; width: clamp(34px, 3vw, 54px); pointer-events: none; opacity: .85; will-change: transform; }
+.cz-sat svg { display: block; width: 100%; height: auto; }
+.cz-sat-a { top: 22%; animation: czSatA 95s linear infinite; }
+.cz-sat-b { top: 68%; width: clamp(26px, 2.2vw, 40px); opacity: .7; animation: czSatB 140s linear -60s infinite; }
+@keyframes czSatA { from { transform: translate(-8vw, 0) rotate(8deg); } to { transform: translate(108vw, 12vh) rotate(28deg); } }
+@keyframes czSatB { from { transform: translate(108vw, 0) rotate(-12deg); } to { transform: translate(-8vw, -18vh) rotate(-40deg); } }
+.cz-sat-blink { animation: satBlink 1.4s steps(1) infinite; }
+/* a comet with a long soft tail, crossing high every so often */
+.cz-comet { position: absolute; left: 0; top: 6%; width: clamp(160px, 18vw, 320px); height: 3px; pointer-events: none; opacity: 0;
+  animation: czComet 34s linear 6s infinite; }
+.cz-comet i { position: absolute; inset: 0; border-radius: 3px; background: linear-gradient(90deg, transparent, rgba(169,210,255,.25) 50%, rgba(220,240,255,.9) 92%, #fff);
+  filter: drop-shadow(0 0 6px rgba(190,225,255,.9)); }
+.cz-comet i::after { content: ''; position: absolute; right: -3px; top: 50%; width: 7px; height: 7px; margin-top: -3.5px; border-radius: 50%; background: #fff; box-shadow: 0 0 12px 3px rgba(200,230,255,.9); }
+@keyframes czComet { 0% { opacity: 0; transform: translate(-25vw, 0) rotate(12deg); } 3% { opacity: 1; } 22% { opacity: 1; } 26% { opacity: 0; transform: translate(105vw, 22vh) rotate(12deg); }
+  100% { opacity: 0; transform: translate(105vw, 22vh) rotate(12deg); } }
+.tier-low .cz-giant { animation: none; } .tier-low .cz-sat-b { display: none; }
+
+@media (prefers-reduced-motion: reduce) { .cz-sat, .cz-giant, .cz-sat-blink { animation: none; } .cz-comet { display: none; } }
+
+/* ================================================================== *
+ *  Round 8: colour, rocket glow, smooth timeline, prize theme, satellites, FAQ, planets.
+ * ================================================================== */
+/* ---- colour: the cosmos tints the silver (warm star gold, nebula pink, violet, orbit blue) ---- */
+html .sec-title, html .tl-big {
+  background: linear-gradient(100deg, #ffe2a6 0%, #ffffff 26%, #f2c9ff 56%, #b4d6ff 100%); -webkit-background-clip: text; background-clip: text; color: transparent;
+  filter: drop-shadow(0 0 22px rgba(168,116,255,.28)); }
+html .lead-label { background: linear-gradient(90deg, #ffd98a, #ffa8d3 38%, #d2bcff 68%, #a9d4ff); -webkit-background-clip: text; background-clip: text; color: transparent;
+  filter: drop-shadow(0 0 10px rgba(224,82,156,.3)); }
+html .pass-hatch { background: linear-gradient(90deg, transparent, #a874ff 55%, #ffa8d3); }
+html .pass-hatch.lead-hatch-r { background: linear-gradient(270deg, transparent, #4ea8ff 55%, #a9d4ff); }
+html .hud-box, html .tf-stat, html .guest-frame, html .fs-card {
+  background: linear-gradient(160deg, rgba(214,188,255,.46), rgba(255,255,255,.07) 36%, rgba(255,255,255,.04) 62%, rgba(110,170,255,.36)); }
+html .hud-box-in, html .tf-stat-in, html .fs-card-in, html .pass-in {
+  background: radial-gradient(120% 80% at 50% 0%, rgba(168,116,255,.11), transparent 60%), radial-gradient(90% 70% at 100% 100%, rgba(78,168,255,.06), transparent 60%),
+    linear-gradient(180deg, rgba(14,14,34,.95), rgba(6,7,18,.97)); }
+/* the sky: deeper nebula colour, magenta and violet clouds, a teal wisp and a warm glow */
+html .cz-nebula { background:
+  radial-gradient(ellipse 48% 38% at 12% 22%, rgba(224,82,156,.22), transparent 70%),
+  radial-gradient(ellipse 42% 42% at 88% 16%, rgba(168,116,255,.24), transparent 70%),
+  radial-gradient(ellipse 62% 36% at 64% 80%, rgba(78,168,255,.17), transparent 72%),
+  radial-gradient(ellipse 34% 26% at 30% 72%, rgba(245,185,66,.08), transparent 70%),
+  radial-gradient(ellipse 30% 22% at 52% 46%, rgba(64,210,200,.06), transparent 70%),
+  linear-gradient(180deg, #05040f 0%, #0a0820 50%, #06051a 100%); }
+
+/* ---- the home solar system: a warm sun behind the logo and an asteroid belt ---- */
+.cz-sunglow { transform-box: fill-box; transform-origin: center; animation: czSun 7s ease-in-out infinite; }
+@keyframes czSun { 50% { transform: scale(1.06); opacity: .85; } }
+.wp-ghost { will-change: transform, opacity; transform-origin: 50% 50%; contain: strict; }
+/* the stand-in is drawn once and then only moved: its bands and corona hold still while it flies, so the
+   browser never has to redraw it (a redraw of a scaled layer every frame is what made the landing stutter) */
+.wp-ghost * { animation-play-state: paused !important; }
+
+/* ---- timeline: the light fills by one transform that follows the scroll exactly (no height animation) ---- */
+html .tl-rail::after { height: var(--tl-end, 0px); transform: scaleY(var(--tl-k, 0)); transform-origin: 50% 0; transition: none; will-change: transform; }
+/* the day boxes are given one height: the face fills the frame, so no second edge shows under a shorter box */
+html .tl-gbox { display: flex; flex-direction: column; }
+html .tl-gbox > .hud-box-in { flex: 1; }
+/* the schedule switch: quick */
+html .tl-tab-pill { transition: left .2s cubic-bezier(.3,.7,.2,1), top .2s cubic-bezier(.3,.7,.2,1), width .2s cubic-bezier(.3,.7,.2,1), opacity .15s ease; }
+
+/* ---- prizes: the internship as a mission ticket ---- */
+.ix-ticket { --cut: 11px; position: relative; display: flex; width: min(100%, 30rem); text-align: left; border-radius: 18px; padding: 1px;
+  background: linear-gradient(120deg, #ffd98a, #e0529c 45%, #a874ff 75%, #4ea8ff);
+  -webkit-mask: radial-gradient(circle var(--cut) at calc(100% - 6.2rem) 0, transparent 98%, #000) top / 100% 51% no-repeat,
+                radial-gradient(circle var(--cut) at calc(100% - 6.2rem) 100%, transparent 98%, #000) bottom / 100% 51% no-repeat;
+  mask: radial-gradient(circle var(--cut) at calc(100% - 6.2rem) 0, transparent 98%, #000) top / 100% 51% no-repeat,
+        radial-gradient(circle var(--cut) at calc(100% - 6.2rem) 100%, transparent 98%, #000) bottom / 100% 51% no-repeat; }
+.ix-main, .ix-stub { background: radial-gradient(120% 120% at 0% 0%, rgba(224,82,156,.16), transparent 55%), linear-gradient(180deg, #120f26, #08081a); }
+.ix-main { flex: 1; min-width: 0; padding: .85rem 1.2rem .9rem; border-radius: 17px 0 0 17px; }
+.ix-stub { position: relative; flex: none; width: 6.2rem; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .3rem;
+  border-radius: 0 17px 17px 0; color: #ffd98a; }
+.ix-stub::before { content: ''; position: absolute; left: 0; top: 12px; bottom: 12px; border-left: 2px dashed rgba(210,188,255,.35); }
+.ix-rocket { width: 26px; height: 26px; transform: rotate(35deg); }
+.ix-stub span { font-family: 'Michroma', sans-serif; font-size: 8px; letter-spacing: .3em; margin-right: -.3em; text-transform: uppercase; color: #ffd98a; }
+.ix-k { display: flex; align-items: center; gap: .45rem; margin: 0; font-family: 'Michroma', sans-serif; font-size: 9px; letter-spacing: .32em; text-transform: uppercase; color: #ffa8d3; }
+.ix-k svg { width: 10px; height: 10px; fill: #ffa8d3; }
+.ix-t { margin: .45rem 0 0; font-family: var(--cz-title); font-weight: 800; font-size: clamp(1.05rem, 2.4vw, 1.3rem); line-height: 1.1; text-transform: uppercase; letter-spacing: .04em;
+  background: linear-gradient(90deg, #fff, #ffe2a6); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.ix-s { margin: .2rem 0 0; font-size: .8rem; letter-spacing: .08em; text-transform: uppercase; color: #b9c0ce; }
+@media (max-width: 420px) { .ix-ticket { --cut: 9px; } .ix-stub { width: 4.6rem; } .ix-ticket { -webkit-mask: none; mask: none; } }
+
+/* ---- prizes: each event group a small orbit of three medal planets ---- */
+.pz-orbit { position: relative; padding: 1.25rem 1.4rem 1.35rem; border-radius: 24px; text-align: left; overflow: hidden;
+  background: radial-gradient(90% 70% at 50% 100%, color-mix(in srgb, var(--c) 16%, transparent), transparent 70%), linear-gradient(180deg, rgba(16,15,34,.92), rgba(7,7,18,.95));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c) 40%, transparent), 0 24px 60px -34px var(--c); }
+.pz-orbit-spark { color: var(--l); }
+.pz-orbit-title { margin: 0; font-family: var(--cz-title) !important; font-weight: 800; font-size: clamp(1rem, 2vw, 1.15rem); letter-spacing: .06em; text-transform: uppercase; color: var(--l); }
+.pz-medals { position: relative; display: grid; grid-template-columns: repeat(3, 1fr); align-items: end; gap: .5rem; margin: 1.1rem 0 0; padding: 0; list-style: none; }
+.pz-medal { position: relative; display: flex; flex-direction: column; align-items: center; text-align: center; }
+.pz-medal-1 { padding-bottom: .9rem; }
+.pz-ball { position: relative; display: grid; place-items: center; width: 42px; aspect-ratio: 1; border-radius: 50%;
+  background: radial-gradient(circle at 34% 30%, #fff, var(--m1) 32%, var(--m2) 80%, #1a1030); box-shadow: 0 0 18px color-mix(in srgb, var(--m1) 45%, transparent); }
+.pz-ball b { font-family: var(--cz-title); font-weight: 800; font-size: .95rem; color: rgba(20,14,30,.78); }
+.pz-medal-1 .pz-ball { --m1: #ffd35a; --m2: #b97910; width: 56px; }
+.pz-medal-2 .pz-ball { --m1: #e6ebf5; --m2: #7d879c; }
+.pz-medal-3 .pz-ball { --m1: #f0a66a; --m2: #8a4a22; width: 38px; }
+.pz-rank { margin-top: .55rem; font-family: 'Michroma', sans-serif; font-size: 8.5px; letter-spacing: .22em; margin-right: -.22em; text-transform: uppercase; color: #9aa3b8; }
+.pz-amt { margin-top: .2rem; font-family: var(--cz-title); font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; font-size: 1.15rem; }
+.pz-medal-1 .pz-amt { font-size: clamp(1.35rem, 2.6vw, 1.6rem); }
+html .pz-silver { background: linear-gradient(180deg, #ffffff, #c9d0de 55%, #8d96aa); -webkit-background-clip: text; background-clip: text; color: transparent; }
+html .pz-bronze { background: linear-gradient(180deg, #ffd2a8, #e9a066 50%, #a35d2c); -webkit-background-clip: text; background-clip: text; color: transparent; }
+
+/* ---- home satellites: a small satellite over each board, the board a telemetry screen in a metal bezel ---- */
+@media (min-width: 1200px) and (min-aspect-ratio: 3/2) and (min-height: 600px) {
+  html .sat-l, html .sat-r { rotate: none; }
+}
+html .sat-mast { display: block; width: 100%; height: auto; margin: 0 0 -2px; overflow: visible; filter: drop-shadow(0 0 10px color-mix(in srgb, var(--c) 30%, transparent)); }
+.sat-wing { fill: #16204a; stroke: rgba(169,194,255,.6); stroke-width: 1.2; }
+.sat-cell { stroke: rgba(169,194,255,.32); stroke-width: 1; fill: none; }
+.sat-strut { stroke: #aab6d4; stroke-width: 2; fill: none; stroke-linecap: round; }
+.sat-bus { fill: #c9a24a; stroke: #f4d98e; stroke-width: 1; }   /* gold foil, like a real satellite's body */
+.sat-dish { fill: none; stroke: #dfe6f5; stroke-width: 2; }
+.sat-beacon { fill: var(--c); animation: satBlink 1.6s steps(1) infinite; }
+html .sat-body { border-radius: 14px; padding: .8rem 1rem .75rem;
+  background: linear-gradient(180deg, rgba(10,12,28,.92), rgba(5,6,16,.94)), #05060f;
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,.08), 0 0 0 3px #11131f, 0 0 0 4px rgba(169,194,255,.22), 0 22px 50px -26px color-mix(in srgb, var(--c) 80%, transparent); }
+/* scan lines on the screen and a soft tint at its top */
+html .sat-body::before { background: repeating-linear-gradient(180deg, rgba(255,255,255,.025) 0 1px, transparent 1px 3px), radial-gradient(120% 55% at 50% 0%, color-mix(in srgb, var(--c) 18%, transparent), transparent 70%); }
+html .sat-head { display: flex; align-items: center; gap: .55rem; margin: 0 0 .65rem; padding-bottom: .55rem; border-bottom: 1px solid rgba(169,194,255,.14);
+  font-family: 'Michroma', sans-serif; font-size: 8.5px; font-weight: 400; letter-spacing: .26em; color: color-mix(in srgb, var(--c) 40%, white); }
+.sat-id { padding: .12rem .35rem; border-radius: 4px; background: color-mix(in srgb, var(--c) 22%, transparent); color: #fff; letter-spacing: .14em; }
+.sat-sig { margin-left: auto; display: inline-flex; align-items: flex-end; gap: 2px; height: 10px; }
+.sat-sig i { width: 2px; background: var(--c); border-radius: 1px; animation: satSig 2.4s ease-in-out infinite; }
+.sat-sig i:nth-child(1) { height: 30%; } .sat-sig i:nth-child(2) { height: 55%; animation-delay: .2s; } .sat-sig i:nth-child(3) { height: 80%; animation-delay: .4s; } .sat-sig i:nth-child(4) { height: 100%; animation-delay: .6s; }
+@keyframes satSig { 0%, 100% { opacity: 1; } 50% { opacity: .3; } }
+html .sat-facts dt { font-family: 'Michroma', sans-serif; font-size: 8px; letter-spacing: .24em; color: #8a93ab; }
+html .sat-facts dd { font-family: var(--cz-title); font-weight: 600; font-size: 1rem; letter-spacing: .02em; color: #f4f6fb; }
+.sat-foot { position: relative; display: flex; align-items: center; gap: .4rem; margin: .7rem 0 0; font-family: 'Michroma', sans-serif; font-size: 7.5px; letter-spacing: .26em; text-transform: uppercase; color: #6f7894; }
+.sat-foot i { width: 5px; height: 5px; border-radius: 50%; background: #3ee08f; box-shadow: 0 0 6px #3ee08f; animation: satBlink 2s steps(1) infinite; }
+@media (prefers-reduced-motion: reduce) { .sat-sig i, .sat-foot i, .sat-beacon { animation: none; } }
+
+/* ---- FAQ: the coin turns faster; the open question's number grows ---- */
+html .faq-coin-spin { animation-duration: 2.4s; }
+html .faq-num { transition: font-size .3s cubic-bezier(.3,.7,.2,1), filter .3s ease; }
+html .faq-item.is-open .faq-num { font-size: 2.6rem; }
+@media (min-width: 640px) { html .faq-item.is-open .faq-num { font-size: 3.2rem; } }
+
+/* ================================================================== *
+ *  Round 9
+ * ================================================================== */
+/* satellites: the header line fits (label shrinks, signal bars always shown) */
+html .sat-head { letter-spacing: .2em; }
+.sat-head-t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+html .sat-sig { flex: none; margin-left: .4rem; }
+/* the day boxes share one height: their rows sit in the middle, so no empty band collects under the shorter one */
+html .tl-gbox > .hud-box-in { display: flex; flex-direction: column; justify-content: center; }
+/* timeline details in capitals */
+html .tl-times li, html .tl-title { text-transform: uppercase; letter-spacing: .05em; }
+html .tl-times li { font-family: var(--cz-title); font-weight: 600; }
+/* passes: the term line as a quiet chip in the pass colour */
+.pass-term { display: flex; flex-wrap: wrap; align-items: center; gap: .2rem 0; margin: 0; font-size: 13px; line-height: 1.4; color: #b9c0ce; }
+.pass-term span { display: inline-flex; align-items: center; }
+.pass-term span:first-child { font-weight: 700; color: #fff; }
+.pass-term span + span::before { content: ''; width: 4px; height: 4px; margin: 0 .55rem; border-radius: 50%; background: var(--c); }
+/* the techno-fest headline: orbit blue that is actually blue */
+html .cz-headline .cz-grad-ice { background: linear-gradient(180deg, #eef6ff 0%, #a9d4ff 45%, #4ea8ff 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+/* the techno-fest read-outs: one world colour each, a small planet in the corner, no progress bars */
+html .tf-fact { background: linear-gradient(150deg, color-mix(in srgb, var(--c) 70%, white), color-mix(in srgb, var(--c) 18%, transparent) 40%, rgba(255,255,255,.04) 65%, color-mix(in srgb, var(--c) 40%, transparent)); }
+html .tf-fact .tf-stat-in { position: relative; overflow: hidden;
+  background: radial-gradient(90% 90% at 100% 0%, color-mix(in srgb, var(--c) 22%, transparent), transparent 60%), linear-gradient(180deg, rgba(12,11,28,.94), rgba(6,6,16,.97)); }
+.tf-fact-orb { position: absolute; right: 14px; top: 14px; width: 18px; height: 18px; border-radius: 50%;
+  background: radial-gradient(circle at 34% 30%, #fff, var(--l) 30%, var(--c) 78%, #1a1030); box-shadow: 0 0 14px color-mix(in srgb, var(--c) 70%, transparent); }
+.tf-fact-orb::after { content: ''; position: absolute; inset: -6px -9px; border-radius: 50%; border: 1px solid color-mix(in srgb, var(--l) 55%, transparent); transform: rotate(-18deg) scaleY(.35); }
+.tf-fact-k { font-family: 'Michroma', sans-serif; font-size: 10px; letter-spacing: .28em; text-transform: uppercase; color: var(--l); }
+.tf-fact-v { font-family: var(--cz-title); font-weight: 800; line-height: 1; color: #fff; letter-spacing: .01em; }
+.tf-fact-s { font-size: 11px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: color-mix(in srgb, var(--l) 70%, white); }
+
+/* ================================================================== *
+ *  Round 10
+ * ================================================================== */
+/* event briefing: both columns end level, the last panel of each growing to fill */
+html .brief-org .bf-fill { display: flex; flex-direction: column; }
+html .brief-org .bf-fill > .hud-box-in { flex: 1; }
+@media (min-width: 1024px) {
+  html .brief-card { display: flex; flex-direction: column; }
+  html .brief-card > .hud-box-in { flex: 1; display: flex; flex-direction: column; }
+  html .brief-card .brief-org { flex: 1; display: flex; flex-direction: column; }
+  html .brief-card .bf-cols { flex: 1; }
+}
+/* the world page's dark floor fades back into the sky at its foot, so no edge line shows */
+html .brief-sec { background: linear-gradient(180deg, rgba(3,5,11,0) 0, rgba(3,5,11,.88) 7rem, #03050b 16rem, #03050b calc(100% - 10rem), rgba(3,5,11,0) 100%); }
+/* "01 EVENT": a plain count, no pill */
+html .ev-count { padding: 0; background: none; box-shadow: none; border-radius: 0; align-items: baseline; gap: .45rem;
+  font-family: 'Michroma', sans-serif; font-size: 9px; letter-spacing: .3em; color: #9aa3b8; }
+html .ev-count b { font-family: var(--cz-title); font-size: 1.35rem; font-weight: 800; letter-spacing: 0; color: var(--c, #fff); }
+/* prize cards: no coloured glow */
+html .pz-orbit { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c) 32%, transparent); background: linear-gradient(180deg, rgba(16,15,34,.92), rgba(7,7,18,.95)); }
+html .pz-ball { box-shadow: none; }
+/* countdown: each digit is a drum that rolls to its next value */
+.cd-num { display: inline-flex; gap: .16em; }
+.cd-digit { display: inline-block; height: 1em; line-height: 1; overflow: hidden; }
+.cd-strip { display: flex; flex-direction: column; transition: transform .7s cubic-bezier(.7,0,.25,1); will-change: transform; }
+.cd-strip span { display: block; height: 1em; line-height: 1; text-align: center; }
+@media (prefers-reduced-motion: reduce) { .cd-strip { transition: none; } }
+
+/* ================================================================== *
+ *  Round 11: cosmos buttons
+ * ================================================================== */
+/* A window onto deep space in the world's colour: a dark glass pill, a thin rim of that colour, a soft
+   nebula glow rising from one corner and a few faint stars. White label in the title face. */
+.wb-supernova { --c: #f5b942; --l: #ffd98a; }
+.wb-nebula { --c: #e0529c; --l: #ffa8d3; }
+.wb-bigbang { --c: #a874ff; --l: #d2bcff; }
+.wb-orbit { --c: #4ea8ff; --l: #a9d4ff; }
+html body .cz-wbtn { --l: color-mix(in srgb, var(--c) 55%, white);
+  position: relative; isolation: isolate; overflow: hidden; border-radius: 999px !important;
+  color: #fff; font-family: var(--cz-title); font-weight: 700; letter-spacing: .14em; text-transform: uppercase;
+  background:
+    radial-gradient(1px 1px at 22% 30%, rgba(255,255,255,.7), transparent 60%),
+    radial-gradient(1px 1px at 68% 72%, rgba(255,255,255,.5), transparent 60%),
+    radial-gradient(1.2px 1.2px at 86% 26%, rgba(255,255,255,.6), transparent 60%),
+    radial-gradient(120% 160% at 0% 0%, color-mix(in srgb, var(--c) 42%, transparent), transparent 58%),
+    radial-gradient(90% 140% at 100% 100%, color-mix(in srgb, var(--c) 18%, transparent), transparent 60%),
+    linear-gradient(180deg, #121733, #070915);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c) 65%, transparent), inset 0 1px 0 rgba(255,255,255,.14);
+  text-shadow: none; filter: none;
+  transition: box-shadow .25s ease, background-position .25s ease, scale .45s cubic-bezier(.34,1.56,.64,1); }
+html body .cz-wbtn svg { color: var(--l); }
+html body .cz-wbtn:hover, html body .cz-wbtn.is-on {
+  box-shadow: inset 0 0 0 1px var(--l), inset 0 1px 0 rgba(255,255,255,.2), 0 0 22px -6px var(--c); }
+html body .cz-wbtn:focus-visible { outline: 2px solid var(--l); outline-offset: 3px; }
+/* header ID: the QR sits in a small round badge of the world's colour */
+html body .cz-hdr-id.cz-wbtn { gap: .6rem; padding-left: 8px; padding-right: 18px; font-size: 12px; }
+.cz-id-ico { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 50%;
+  background: color-mix(in srgb, var(--c) 22%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c) 55%, transparent); }
+
+/* ================================================================== *
+ *  Round 12: Food & Stay
+ * ================================================================== */
+/* no planet in the corner; a cool glow behind the stay card and a warm one behind the food card */
+html .fs-world { display: none; }
+html .fs-warm { background: radial-gradient(ellipse 40% 45% at 28% 55%, rgba(78,168,255,.10), transparent 70%),
+  radial-gradient(ellipse 40% 45% at 72% 55%, rgba(245,185,66,.09), transparent 70%); }
+/* each card has a colour of its own: the stay is night blue, the food is gold */
+html .fs-stay { --acc: #6cb8ff; --acc-l: #a9d4ff; --rgb: 78,168,255; }
+html .fs-food { --acc: #f5b942; --acc-l: #ffd98a; --rgb: 245,185,66; }
+html .fs-card.fs-stay, html .fs-card.fs-food {
+  background: linear-gradient(160deg, rgba(var(--rgb),.75), rgba(var(--rgb),.12) 34%, rgba(255,255,255,.04) 62%, rgba(var(--rgb),.4)); }
+html .fs-stay .fs-card-in, html .fs-food .fs-card-in { position: relative; isolation: isolate;
+  background: radial-gradient(90% 60% at 85% 0%, rgba(var(--rgb),.16), transparent 62%),
+    radial-gradient(70% 50% at 0% 100%, rgba(var(--rgb),.07), transparent 60%),
+    linear-gradient(180deg, rgba(13,15,34,.96), rgba(6,7,18,.97)); }
+/* a bright line of the card's colour along its top */
+html .fs-stay .fs-card-in::before, html .fs-food .fs-card-in::before { content: ''; position: absolute; left: 8%; right: 8%; top: 0; height: 1px; z-index: -1;
+  background: linear-gradient(90deg, transparent, var(--acc-l), transparent); }
+html .fs-page .fs-h { background: linear-gradient(180deg, #fff 30%, var(--acc-l)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+html .fs-page .fs-step { background: linear-gradient(180deg, var(--acc-l), var(--acc)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+html .fs-page .fs-kicker { color: var(--acc-l); }
+html .fs-page .fs-choice.is-on { color: #fff; border-color: var(--acc); background: rgba(var(--rgb),.16); box-shadow: inset 0 0 0 1px rgba(var(--rgb),.45), 0 0 18px -6px var(--acc); }
+html .fs-page .fs-input:focus { border-color: var(--acc); box-shadow: 0 0 0 3px rgba(var(--rgb),.15); }
+/* the moon */
+.fs-art { position: absolute; z-index: -1; pointer-events: none; }
+.fs-art-moon { right: 1.2rem; top: 1rem; width: clamp(84px, 9vw, 120px); opacity: .9; filter: drop-shadow(0 0 24px rgba(78,168,255,.35)); }
+.fs-twinkle { animation: fsTw 3.2s ease-in-out infinite; }
+@keyframes fsTw { 0%, 100% { opacity: .25; } 50% { opacity: 1; } }
+/* the stay facts */
+.fs-facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; }
+.fs-facts li { display: flex; align-items: flex-start; gap: .55rem; padding: .65rem .75rem; border-radius: 14px;
+  background: rgba(var(--rgb),.06); box-shadow: inset 0 0 0 1px rgba(var(--rgb),.22); }
+.fs-facts svg { flex: none; margin-top: 2px; color: var(--acc-l); }
+.fs-facts span { display: flex; flex-direction: column; font-size: 11px; line-height: 1.35; color: #94a3b8; }
+.fs-facts b { font-size: 13px; font-weight: 700; color: #fff; }
+@media (max-width: 520px) { .fs-facts { grid-template-columns: 1fr; } }
+/* the food price in gold, and its line under it */
+html .fs-page .fs-price { background: linear-gradient(180deg, #fff6dc 0%, #ffd98a 45%, #f5b942 75%, #c9801f 100%); -webkit-background-clip: text; background-clip: text; color: transparent;
+  filter: drop-shadow(0 0 24px rgba(245,185,66,.3)); }
+.fs-price-sub { font-family: 'Michroma', sans-serif; font-size: 9px; letter-spacing: .22em; text-transform: uppercase; color: #e9c98a; }
+html .fs-page .fs-only { color: #1a1206; background: linear-gradient(180deg, #ffe3a3, #f5b942); border-radius: 999px; }
+/* the fuel gauge */
+.fs-gauge { position: relative; flex: none; width: clamp(88px, 8vw, 112px); aspect-ratio: 1; }
+.fs-gauge svg { width: 100%; height: 100%; filter: drop-shadow(0 0 10px rgba(245,185,66,.35)); }
+.fs-gauge-seg { animation: fsSeg .7s cubic-bezier(.2,.8,.2,1) both; }
+@keyframes fsSeg { from { stroke-dasharray: 0 300; } }
+.fs-gauge-v { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  font-family: var(--cz-title); font-weight: 800; font-size: 1.9rem; line-height: 1; color: #fff; }
+.fs-gauge-v small { margin-top: .2rem; font-family: 'Michroma', sans-serif; font-size: 7.5px; font-weight: 400; letter-spacing: .25em; text-transform: uppercase; color: #e9c98a; }
+/* the meals: each with its icon */
+html .fs-page .fs-meal-row li { border-radius: 14px; background: linear-gradient(180deg, rgba(245,185,66,.09), rgba(245,185,66,.02)); box-shadow: inset 0 0 0 1px rgba(245,185,66,.25); }
+.fs-meal-ico { width: 18px; height: 18px; margin-bottom: .2rem; color: #ffd98a; }
+html .fs-page .fs-meal-row b { color: #ffd98a; }
+html .fs-page .fs-poll { border-radius: 16px; background: rgba(245,185,66,.04); box-shadow: inset 0 0 0 1px rgba(245,185,66,.25); }
+html .fs-page .fs-count-tag { border-radius: 999px; color: #ffd98a; box-shadow: inset 0 0 0 1px rgba(245,185,66,.5); }
+@media (prefers-reduced-motion: reduce) { .fs-twinkle, .fs-gauge-seg { animation: none; } }
+.tier-low .fs-twinkle { animation: none; opacity: .7; }
+
+/* ================================================================== *
+ *  Round 13: techno-fest line
+ * ================================================================== */
+/* the four facts as one spoken line under the headline, no panel: the figure in its world's colour,
+   the word after it in soft white, a tiny ringed planet between each */
+.tf-line { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .6rem 1.4rem; margin-left: auto; margin-right: auto;
+  font-family: var(--cz-title); font-weight: 500; font-size: clamp(.95rem, 1.6vw, 1.25rem); letter-spacing: .08em; text-transform: uppercase; color: #c9d0de; }
+.tf-line-i { white-space: nowrap; }
+.tf-line-i b { font-weight: 700; color: var(--c); }
+.tf-line-sep { position: relative; width: 5px; height: 5px; border-radius: 50%; background: rgba(255,255,255,.55); }
+.tf-line-sep::after { content: ''; position: absolute; inset: -3px -6px; border-radius: 50%; border: 1px solid rgba(255,255,255,.3); transform: rotate(-20deg) scaleY(.4); }
+
+/* the events under each prize card's title: small spaced capitals in the card's light colour, dots between */
+.pz-orbit-note { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem 0; margin-top: .45rem;
+  font-family: 'Michroma', sans-serif; font-size: 9.5px; letter-spacing: .22em; text-transform: uppercase; color: color-mix(in srgb, var(--l) 75%, #8a93a8); }
+.pz-orbit-note span { display: inline-flex; align-items: center; }
+.pz-orbit-note span + span::before { content: ''; width: 3px; height: 3px; margin: 0 .7rem; border-radius: 50%; background: var(--c); }
+
+/* ================================================================== *
+ *  Round 14: world page scroll stage
+ * ================================================================== */
+/* the dots' panel: a dark window onto space with a faint glow of the world's colour */
+.ev-swarm { border-radius: 24px; overflow: hidden;
+  background: radial-gradient(60% 50% at 50% 48%, color-mix(in srgb, var(--c) 10%, transparent), transparent 70%), rgba(5,6,16,.55);
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,.08); }
+.ev-swarm-top { position: absolute; left: 1.3rem; right: 1.3rem; top: 1.1rem; display: flex; align-items: center; justify-content: space-between; gap: 1rem; pointer-events: none; }
+.ev-live { display: inline-flex; align-items: center; gap: .5rem; font-family: 'Michroma', sans-serif; font-size: 9px; letter-spacing: .25em; text-transform: uppercase; color: #aab3c5; }
+.ev-live::before { content: ''; width: 5px; height: 5px; border-radius: 50%; background: var(--c); box-shadow: 0 0 8px var(--c); animation: evPulse 2s ease-in-out infinite; }
+@keyframes evPulse { 50% { opacity: .35; } }
+.ev-swarm-name { font-family: var(--cz-title); font-weight: 700; font-size: 12px; letter-spacing: .12em; text-transform: uppercase; color: #fff; text-align: right; animation: evName .4s ease both; }
+@keyframes evName { from { opacity: 0; transform: translateY(4px); } }
+/* the index of events, along the foot of the dots' panel */
+.ev-rail { position: absolute; left: 1rem; right: 1rem; bottom: 2.6rem; display: flex; flex-wrap: wrap; justify-content: center; gap: .35rem; }
+.ev-rail button { display: inline-flex; align-items: center; gap: .45rem; padding: .4rem .75rem; border-radius: 999px; font-size: 11.5px; font-weight: 600; color: #8b94a8;
+  background: rgba(8,10,22,.6); box-shadow: inset 0 0 0 1px rgba(255,255,255,.08); transition: color .2s ease, box-shadow .2s ease, background-color .2s ease; }
+.ev-rail button:hover { color: #fff; }
+.ev-rail button.is-on { color: #fff; background: color-mix(in srgb, var(--c) 16%, rgba(8,10,22,.7)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c) 60%, transparent); }
+.ev-rail-n { font-family: 'Michroma', sans-serif; font-size: 8.5px; letter-spacing: .1em; color: color-mix(in srgb, var(--c) 70%, white); }
+.ev-hint { position: absolute; left: 0; right: 0; bottom: .9rem; display: flex; align-items: center; justify-content: center; gap: .35rem;
+  font-size: 11px; color: #6f7890; pointer-events: none; }
+.ev-hint svg { animation: evHint 1.6s ease-in-out infinite; }
+@keyframes evHint { 50% { transform: rotate(90deg) translateX(3px); } }
+/* the box: fixed size, its inside fades from one event to the next; a scroll of its own only if a small screen needs it */
+html .ev-box { display: flex; flex-direction: column; }
+html .ev-box > .hud-box-in { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow-y: auto; scrollbar-width: none; }
+html .ev-box > .hud-box-in::-webkit-scrollbar { display: none; }
+.ev-swap { flex: 1; display: flex; flex-direction: column; animation: evSwap .38s cubic-bezier(.2,.8,.2,1) both; }
+.ev-swap > .brief-org { flex: 1; display: flex; flex-direction: column; }
+.ev-swap .bf-cols { flex: 1; }
+@keyframes evSwap { from { opacity: 0; transform: translateY(10px); } }
+html .ev-stage { background: linear-gradient(180deg, rgba(3,5,11,0) 0, rgba(3,5,11,.85) 7rem, #03050b 14rem, #03050b calc(100% - 8rem), rgba(3,5,11,0) 100%); }
+@media (prefers-reduced-motion: reduce) { .ev-swap, .ev-swarm-name, .ev-live::before, .ev-hint svg { animation: none; } }
+
+/* the top line's rocket launching as the techno-fest page opens: in from off the left edge, engine at full burn */
+.site-sb.sb-launch .site-sb-rocket svg { animation: sbLaunch 1.2s cubic-bezier(.16,.84,.3,1) both; }
+.site-sb.sb-launch .sb-flame { animation: sbBoost .09s ease-in-out infinite alternate; }
+.site-sb.sb-launch .site-sb-thumb { animation: sbTrail 1.2s cubic-bezier(.16,.84,.3,1) both; }
+@keyframes sbLaunch { 0% { transform: translateX(-70px); } 100% { transform: none; } }
+@keyframes sbBoost { from { transform: scaleX(1.5); } to { transform: scaleX(2.1) scaleY(1.15); } }
+@keyframes sbTrail { from { transform: scaleX(0); } }
+@media (prefers-reduced-motion: reduce) { .site-sb.sb-launch .site-sb-rocket svg, .site-sb.sb-launch .sb-flame, .site-sb.sb-launch .site-sb-thumb { animation: none; } }
+
+/* ================================================================== *
+ *  Round 15: home worlds stage (dots left, one board right)
+ * ================================================================== */
+.rs-count { position: absolute; left: 50%; top: .4rem; translate: -50% 0; display: inline-flex; align-items: center; gap: .5rem; white-space: nowrap;
+  font-family: 'Michroma', sans-serif; font-size: 9px; letter-spacing: .25em; text-transform: uppercase; color: #aab3c5; }
+.rs-count::before { content: ''; width: 5px; height: 5px; border-radius: 50%; background: var(--c); box-shadow: 0 0 8px var(--c); transition: background-color .4s ease; }
+.rs-rail { position: absolute; left: 8%; right: 8%; bottom: .9rem; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .6rem; }
+/* a track in four segments: the worlds passed and the current one are lit in their colour, the name under it */
+.rs-rail button { display: flex; flex-direction: column; align-items: flex-start; gap: .55rem; width: 100%; padding: .4rem 0; text-align: left;
+  font-family: 'Michroma', sans-serif; font-size: 8.5px; letter-spacing: .22em; text-transform: uppercase; color: #5f6880; transition: color .3s ease; }
+.rs-rail button::before { content: ''; display: block; width: 100%; height: 2px; border-radius: 2px; background: rgba(255,255,255,.12);
+  transition: background-color .4s ease, box-shadow .4s ease; }
+.rs-rail button:hover { color: #c9d0de; }
+.rs-rail li:has(~ li .is-on) button::before { background: color-mix(in srgb, var(--c) 55%, transparent); }
+.rs-rail button.is-on { color: #fff; }
+.rs-rail button.is-on::before { background: var(--c); box-shadow: 0 0 10px var(--c); }
+/* the board stays; its contents fade from one world to the next */
+.rs-swap { animation: rsSwap .4s cubic-bezier(.2,.8,.2,1) both; }
+@keyframes rsSwap { from { opacity: 0; transform: translateY(10px); } }
+html .rs-stage .leader-card, html .rs-stage .leader-card:hover { transform: none; }
+@media (prefers-reduced-motion: reduce) { .rs-swap { animation: none; } }
+
+/* ================================================================== *
+ *  Round 16: the COSMOS hull plate
+ * ================================================================== */
+/* The site's own panel shape, as OPTIMUS had its chamfered keys: a plate with two cut corners (top left and
+   bottom right), a 1px rim that runs bright in its colour from the cut corner and fades, a dark face with a soft
+   glow of that colour from the same corner, and a short bright tick beside the cut. Used for the fest figures,
+   the satellites' panels and every themed button. */
+html body .cz-plate, html body .cz-wbtn {
+  --r: 20px; --l: color-mix(in srgb, var(--c) 55%, white);
+  position: relative; isolation: isolate; box-shadow: none !important; overflow: visible; clip-path: none;
+  border-radius: var(--r) 5px var(--r) 5px !important;
+  background: linear-gradient(150deg, color-mix(in srgb, var(--l) 80%, transparent) 0%, color-mix(in srgb, var(--c) 22%, transparent) 30%, rgba(255,255,255,.06) 60%, color-mix(in srgb, var(--c) 40%, transparent) 100%) !important;
+  backdrop-filter: none; }
+html body .cz-plate::before, html body .cz-wbtn::before {
+  content: ''; position: absolute; inset: 1px; z-index: -1; pointer-events: none; clip-path: none;
+  border-radius: calc(var(--r) - 1px) 4px calc(var(--r) - 1px) 4px;
+  background: radial-gradient(90% 120% at 100% 0%, color-mix(in srgb, var(--c) 16%, transparent), transparent 60%),
+    linear-gradient(180deg, #0f1430, #070914); transition: background-color .25s ease; }
+html body .cz-plate::after, html body .cz-wbtn::after { content: none; }
+/* buttons on the plate: the title face, spaced capitals; pointing lights the face a little */
+html body .cz-wbtn { --r: 16px; color: #fff; font-family: var(--cz-title); font-weight: 700; letter-spacing: .16em; text-transform: uppercase; text-shadow: none; filter: none;
+  transition: scale .45s cubic-bezier(.34,1.56,.64,1); }
+html body .cz-wbtn:hover::before, html body .cz-wbtn.is-on::before {
+  background: radial-gradient(120% 160% at 0% 0%, color-mix(in srgb, var(--c) 34%, transparent), transparent 60%), linear-gradient(180deg, #151b3a, #0a0d1d); }
+html body .cz-wbtn:hover, html body .cz-wbtn.is-on { box-shadow: none !important; }
+html body .cz-wbtn svg { color: var(--l); }
+/* the header ID: the QR in a small cut-corner chip of its colour */
+html body .cz-hdr-id.cz-wbtn { gap: .6rem; padding-left: 10px; padding-right: 18px; font-size: 12px; }
+html .cz-id-ico { border-radius: 9px 3px 9px 3px; width: 24px; height: 24px; background: color-mix(in srgb, var(--c) 26%, transparent); box-shadow: none; clip-path: none; }
+
+/* the fest figures: four plates in a row */
+.tf-plates { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .8rem; margin-left: auto; margin-right: auto; }
+@media (max-width: 767px) { .tf-plates { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem; } }
+.tf-pl { display: flex; flex-direction: column; align-items: flex-start; padding: 1rem 1.1rem 1.05rem; text-align: left; }
+.tf-pl-k { display: flex; align-items: baseline; gap: .55rem; font-family: 'Michroma', sans-serif; font-size: 8.5px; letter-spacing: .26em; text-transform: uppercase; color: #9aa3b8; }
+.tf-pl-k b { font-family: var(--cz-title); font-size: 11px; font-weight: 700; letter-spacing: .04em; color: var(--l); }
+.tf-pl-v { margin-top: .6rem; font-family: var(--cz-title); font-weight: 800; line-height: 1; white-space: nowrap; font-size: clamp(1.35rem, 2.4vw, 1.95rem); color: #fff; }
+.tf-pl-s { margin-top: .4rem; font-size: 12px; font-weight: 500; color: #8590a8; }
+
+/* the satellites: a plate each, no satellite drawing, no meters */
+html .sat-body.cz-plate { --r: 22px; padding: .95rem 1.1rem 1rem; }
+html .sat-body.cz-plate::before { background: radial-gradient(110% 120% at 0% 0%, color-mix(in srgb, var(--c) 18%, transparent), transparent 55%), linear-gradient(180deg, rgba(16,21,47,.94), rgba(7,9,20,.96)); }
+html .sat-head { display: flex; align-items: baseline; gap: .6rem; margin: 0 0 .75rem; padding: 0 0 .6rem; border-bottom: 1px solid rgba(255,255,255,.08);
+  font-family: 'Michroma', sans-serif; font-size: 8.5px; font-weight: 400; letter-spacing: .26em; text-transform: uppercase; color: #c9d0de; }
+html .sat-head b { font-family: var(--cz-title); font-size: 11px; font-weight: 700; letter-spacing: .04em; color: color-mix(in srgb, var(--c) 55%, white); }
+html .sat-news li { border-left: 0; padding-left: 0; }
+html .sat-news time { font-family: 'Michroma', sans-serif; font-size: 8px; letter-spacing: .2em; color: color-mix(in srgb, var(--c) 55%, white); }
+html .sat-empty { font-size: .85rem; color: #9aa3b8; }
+
+/* the home solar system: moons circling two worlds; the words above and below sit over the outer orbits */
+.hero-col > :not(.cz-hero-stage) { position: relative; z-index: 2; }
+/* the countdown drums: the digit rolling out and the one rolling in fade at the drum's edges, so a turn never
+   shows two cut-off figures */
+.cd-digit { -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 12%, #000 88%, transparent 100%); mask-image: linear-gradient(180deg, transparent 0, #000 12%, #000 88%, transparent 100%);
+  height: 1.2em; padding: .1em 0; box-sizing: border-box; }
+
+/* the satellite above each home board */
+.sat-craft { display: block; width: 116%; margin: 0 -8% -2px; height: auto; overflow: visible; filter: drop-shadow(0 6px 14px rgba(0,0,0,.5)); }
+html .sat-beacon { fill: var(--c); }
+/* "Good to know" in the narrow right column: two across */
+@media (min-width: 1280px) { .bf-more.bf-more-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* ================================================================== *
+ *  Round 17: food meals and survey
+ * ================================================================== */
+/* the meals: three stops on one gold line, no boxes */
+.fs-tl { position: relative; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.fs-tl::before { content: ''; position: absolute; left: 16px; right: 16%; top: 16px; height: 1px;
+  background: linear-gradient(90deg, #f5b942, rgba(245,185,66,.25)); }
+.fs-tl li { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: .2rem; }
+.fs-tl-dot { display: grid; place-items: center; width: 32px; height: 32px; margin-bottom: .45rem; border-radius: 50%; color: #1a1206;
+  background: radial-gradient(circle at 35% 30%, #fff1c9, #f5b942 60%, #c07a1c); box-shadow: 0 0 0 4px rgba(245,185,66,.12), 0 0 16px rgba(245,185,66,.35); }
+.fs-tl-name { font-family: var(--cz-title); font-weight: 700; font-size: 1rem; letter-spacing: .1em; text-transform: uppercase; color: #fff; }
+.fs-tl-when { font-size: 12px; color: #8f98ad; }
+.fs-tl-when b { font-weight: 700; color: #ffd98a; }
+/* the survey: a question with a hairline above it, a two-way switch and a send link-button */
+.fs-q { padding-top: 1rem; border-top: 1px solid rgba(245,185,66,.18); }
+.fs-q-t { margin: 0; font-family: var(--cz-title); font-weight: 600; font-size: 1.02rem; letter-spacing: .02em; color: #fff; }
+.fs-q-k { font-family: 'Michroma', sans-serif; font-size: 8px; letter-spacing: .24em; text-transform: uppercase; color: #a89670; white-space: nowrap; }
+.fs-seg { flex: 1; display: grid; grid-template-columns: 1.4fr 1fr; padding: 3px; border-radius: 12px; background: rgba(255,255,255,.04); box-shadow: inset 0 0 0 1px rgba(255,255,255,.1); }
+.fs-seg button { padding: .62rem .5rem; border-radius: 9px; font-size: 13px; font-weight: 600; color: #9aa3b8; transition: background-color .2s ease, color .2s ease; }
+.fs-seg button:hover { color: #fff; }
+.fs-seg button.is-on { color: #1a1206; background: linear-gradient(180deg, #ffe3a3, #f5b942); }
+.fs-send { display: inline-flex; align-items: center; gap: .25rem; padding: .6rem .2rem .6rem .6rem; font-family: var(--cz-title); font-weight: 700; font-size: 13px;
+  letter-spacing: .14em; text-transform: uppercase; color: #ffd98a; }
+.fs-send:hover { color: #fff; }
+.fs-q-link { font-size: 12px; font-weight: 600; color: #ffd98a; text-decoration: underline; text-underline-offset: 4px; }
+/* the internship ticket, plainer: a quiet kicker with a serial number, a solid title, a barcode on the stub */
+html .ix-k { justify-content: space-between; font-family: 'Manrope', sans-serif; font-size: 11px; font-weight: 600; letter-spacing: .16em; color: #9aa3b8; }
+.ix-no { font-family: 'Michroma', sans-serif; font-size: 8px; letter-spacing: .2em; color: #6f7890; }
+html .ix-t { background: none; -webkit-text-fill-color: #fff; color: #fff; }
+html .ix-s { text-transform: none; letter-spacing: .01em; font-size: .85rem; color: #aab3c5; }
+.ix-code { width: 40px; height: 26px; color: #d8dce6; opacity: .85; }
+html .ix-stub span { font-family: var(--cz-title); font-size: 11px; font-weight: 700; letter-spacing: .18em; color: #ffd98a; }
+html .ix-ticket { background: linear-gradient(120deg, #ffd98a, rgba(255,217,138,.35) 40%, rgba(255,255,255,.12) 75%, rgba(255,217,138,.4)); }
+html .ix-main, html .ix-stub { background: radial-gradient(120% 120% at 0% 0%, rgba(245,185,66,.12), transparent 55%), linear-gradient(180deg, #111228, #08081a); }
+html .ix-stub::before { border-left-color: rgba(255,217,138,.3); }
+
+/* ================================================================== *
+ *  Round 18: home world board (no box)
+ * ================================================================== */
+.rs-board { display: block; padding: 1.6rem 1.5rem 1.7rem 2rem; border-radius: 0; overflow: hidden;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--c) 9%, transparent), transparent 75%); }
+.rs-board::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 2px;
+  background: linear-gradient(180deg, transparent, var(--c) 18%, var(--c) 70%, transparent); box-shadow: 0 0 14px var(--c); transition: background-color .4s ease; }
+.rs-board-n { position: absolute; right: .5rem; top: -.6rem; font-family: var(--cz-title); font-weight: 800; font-size: clamp(6rem, 11vw, 10rem); line-height: 1;
+  color: transparent; -webkit-text-stroke: 1px color-mix(in srgb, var(--c) 30%, transparent); pointer-events: none; }
+.rs-board-k { margin: 0; font-family: 'Michroma', sans-serif; font-size: 9px; letter-spacing: .26em; text-transform: uppercase; color: color-mix(in srgb, var(--c) 55%, white); }
+.rs-board-k span { margin: 0 .5rem; color: #5f6880; }
+.rs-board-stats { display: flex; gap: 2.8rem; margin: 1.6rem 0 0; }
+.rs-board-stats dt { font-family: 'Michroma', sans-serif; font-size: 8.5px; letter-spacing: .24em; text-transform: uppercase; color: #8590a8; }
+.rs-board-stats dd { margin: .45rem 0 0; font-family: var(--cz-title); font-weight: 700; font-size: clamp(1.6rem, 2.6vw, 2.2rem); line-height: 1; color: #fff; }
+.rs-board-go { position: relative; display: inline-flex; align-items: center; gap: .35rem; margin-top: 1.6rem; padding-bottom: .35rem;
+  font-family: var(--cz-title); font-weight: 700; font-size: 13px; letter-spacing: .18em; text-transform: uppercase; color: #fff; }
+.rs-board-go::after { content: ''; position: absolute; left: 0; bottom: 0; width: 2.2rem; height: 2px; background: var(--c); transition: width .35s cubic-bezier(.2,.8,.2,1); }
+.rs-board:hover .rs-board-go::after, .rs-board:focus-visible .rs-board-go::after { width: 100%; }
+.rs-board-go svg { color: var(--c); transition: translate .3s ease; }
+.rs-board:hover .rs-board-go svg { translate: 4px 0; }
+.rs-board:focus-visible { outline: 2px solid var(--c); outline-offset: 4px; }
+
+/* the music button: round, a sound wave inside that runs while music plays and lies flat when it is off */
+.snd-btn { place-items: center; width: 48px; height: 48px; border-radius: 50%; color: #8b94a8;
+  background: radial-gradient(circle at 35% 30%, rgba(255,255,255,.08), transparent 60%), rgba(7,9,20,.85);
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,.14); transition: color .3s ease, box-shadow .3s ease; }
+.snd-btn:hover { color: #fff; box-shadow: inset 0 0 0 1px rgba(255,255,255,.3); }
+.snd-btn.is-on { color: #ffd98a; box-shadow: inset 0 0 0 1px rgba(255,217,138,.45), 0 0 18px -6px rgba(245,185,66,.7); }
+.snd-wave { width: 26px; height: 13px; overflow: hidden; }
+.snd-wave path { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
+.snd-wave-g { opacity: 0; transition: opacity .3s ease; }
+.snd-flat { transition: opacity .3s ease; }
+.snd-btn.is-on .snd-wave-g { opacity: 1; animation: sndRun 1.1s linear infinite; }
+.snd-btn.is-on .snd-flat { opacity: 0; }
+@keyframes sndRun { to { transform: translateX(20px); } }
+.snd-tip { position: absolute; right: calc(100% + 10px); top: 50%; translate: 4px -50%; opacity: 0; pointer-events: none; white-space: nowrap;
+  font-family: 'Michroma', sans-serif; font-size: 8.5px; letter-spacing: .22em; text-transform: uppercase; color: #c9d0de; transition: opacity .2s ease, translate .2s ease; }
+.snd-btn:hover .snd-tip, .snd-btn:focus-visible .snd-tip { opacity: 1; translate: 0 -50%; }
+@media (prefers-reduced-motion: reduce) { .snd-btn.is-on .snd-wave-g { animation: none; } }
+/* while the page glides between home and the fest page, the hero's looping animations (planet surfaces, the
+   satellites' beacons, the starfield) hold still, so nothing on it repaints while it moves */
+html.cz-glide .hero-band *, html.cz-glide .hero-band *::before, html.cz-glide .hero-band *::after,
+html.cz-glide .cz-starfield, html.cz-glide .cz-galaxy i, html.cz-glide .cz-ringed, html.cz-glide .cz-moon { animation-play-state: paused !important; }
+/* the world count beside the home stage: the number in the title face, the total quieter */
+html .rs-count { font-family: var(--cz-title); font-size: 12px; font-weight: 600; letter-spacing: .14em; color: #8f98ad; }
+html .rs-count b { font-weight: 700; font-size: 15px; letter-spacing: .06em; color: #fff; font-variant-numeric: tabular-nums; }
+html .rs-count i { font-style: normal; color: #6b7389; letter-spacing: .06em; }
+/* the music waveform: three layers sliding at their own speeds */
+html .snd-wave { width: 30px; height: 15px; }
+html .snd-wave path { stroke-width: 1.5; }
+html .snd-btn.is-on .snd-wave-g { animation: none; }
+html .snd-btn.is-on .snd-l { animation: sndRun 1.15s linear infinite; }
+html .snd-btn.is-on .snd-lb { animation: sndRunB .8s linear infinite; }
+html .snd-btn.is-on .snd-lc { animation: sndRunC .62s linear infinite reverse; }
+@keyframes sndRunB { to { transform: translateX(13.333px); } }
+@keyframes sndRunC { to { transform: translateX(10px); } }
+@media (prefers-reduced-motion: reduce) { html .snd-btn.is-on .snd-l, html .snd-btn.is-on .snd-lb, html .snd-btn.is-on .snd-lc { animation: none; } }
+/* While a switch glides the section's fade mask is off (too costly per frame). The hex pattern then fades in over
+   its own top (its mask was already there, so this costs nothing more), and the bright haze that sat right on the
+   section's top edge is gone: together they drew a hard line across the sky. */
+html .tf-sec .tf-hex-fade.tf-topfade { -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 24vh, #000 60%, transparent); mask-image: linear-gradient(180deg, transparent 0, #000 24vh, #000 60%, transparent); }
+
+/* ================================================================== *
+ *  Round 19: passes as ID badges on lanyards
+ * ================================================================== */
+html .pass-strap, html .pass-rail { display: none !important; }
+html .pass-slot { --strap: 7.5rem; }
+html .pass-slot::before { display: none; }
+.pass-lan { position: absolute; z-index: 2; left: 50%; top: 0; width: 5.2rem; height: calc(var(--strap) + 14px); translate: -50% 0; pointer-events: none; }
+.pass-lan svg { position: absolute; inset: 0 0 26px; width: 100%; height: calc(100% - 26px); filter: drop-shadow(0 4px 6px rgba(0,0,0,.45)); }
+/* crimp (metal sleeve), ring and hook, top to bottom, ending in the card's slot */
+.pass-clip { position: absolute; left: 50%; bottom: 0; translate: -50% 0; width: 18px; height: 40px; }
+.pass-clip::before { content: ''; position: absolute; left: 1px; right: 1px; top: 0; height: 11px; border-radius: 3px;
+  background: linear-gradient(90deg, #6b7488, #eef2f8 40%, #a6afc0 70%, #5b6375); box-shadow: 0 2px 4px rgba(0,0,0,.5); }
+.pass-clip b { position: absolute; left: 50%; top: 10px; width: 12px; height: 12px; translate: -50% 0; border-radius: 50%;
+  border: 2.5px solid #c9d0dc; box-shadow: inset 0 1px 0 rgba(255,255,255,.6), 0 1px 2px rgba(0,0,0,.6); }
+.pass-clip u { position: absolute; left: 50%; top: 21px; width: 8px; height: 19px; translate: -50% 0; border-radius: 0 0 5px 5px;
+  border: 2.5px solid #dfe4ec; border-top: none; background: none; box-shadow: 0 2px 3px rgba(0,0,0,.45); }
+/* the punched slot near the top of the card, with a little shadow inside */
+.pass-hole { position: absolute; z-index: 3; left: 50%; top: 9px; width: 44px; height: 9px; translate: -50% 0; border-radius: 5px;
+  background: #02030a; box-shadow: inset 0 2px 3px rgba(0,0,0,.9), 0 1px 0 rgba(255,255,255,.12); pointer-events: none; }
+/* card corners like a real badge, the name pushed below the slot */
+html .pass-card, html .pass-in { border-radius: 18px; }
+html .pass-head { padding-top: 1.6rem; }
+/* each badge hangs from its clip and sways a little, out of step with the others; still while one is pointed at */
+@media (min-width: 1024px) {
+  html .pass-slot { --strap: 8.5rem; }
+  html .pass-deck { padding-top: 0; }
+}
+.pass-slot > .pass-card, .pass-slot > .pass-lan { transform-origin: 50% 0; }
+.pass-deck.is-rest .pass-slot { animation: passSway 5.5s ease-in-out infinite; transform-origin: 50% 0; }
+.pass-deck.is-rest .pass-slot:nth-child(2) { animation-duration: 6.2s; animation-delay: -1.7s; }
+.pass-deck.is-rest .pass-slot:nth-child(3) { animation-duration: 5.1s; animation-delay: -3.1s; }
+.pass-deck.is-rest .pass-slot:nth-child(4) { animation-duration: 6.6s; animation-delay: -.9s; }
+@keyframes passSway { 0%, 100% { rotate: -.9deg; } 50% { rotate: .9deg; } }
+@media (prefers-reduced-motion: reduce) { .pass-deck.is-rest .pass-slot { animation: none; } }
+html.cz-glide .pass-slot { animation-play-state: paused; }
+/* "Good to know" as a full-width strip: as many across as fit */
+.bf-more.bf-more-wide { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (min-width: 768px) { .bf-more.bf-more-wide { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+
+/* ================================================================== *
+ *  Round 20
+ * ================================================================== */
+/* the satellite boards as the craft's own display: a machined metal bezel with four small screws round a dark
+   glass screen (a faint reflection across its top); the content is unchanged */
+html body .sat-body.cz-plate { --r: 12px; border-radius: 12px !important; padding: 1rem 1.15rem 1.05rem;
+  background: linear-gradient(160deg, #6d7589 0%, #2a3040 22%, #3b4253 50%, #1b202c 78%, #4a5266 100%) !important;
+  box-shadow: 0 14px 30px -10px rgba(0,0,0,.7), inset 0 1px 0 rgba(255,255,255,.35) !important; }
+html body .sat-body.cz-plate::before { inset: 4px; border-radius: 9px;
+  background: linear-gradient(172deg, rgba(255,255,255,.07) 0%, rgba(255,255,255,0) 26%),
+    radial-gradient(120% 80% at 50% 0%, color-mix(in srgb, var(--c) 14%, transparent), transparent 60%),
+    linear-gradient(180deg, #0c1022, #060812);
+  box-shadow: inset 0 0 0 1px rgba(0,0,0,.8), inset 0 2px 8px rgba(0,0,0,.7); }
+html body .sat-body.cz-plate::after { content: ''; position: absolute; inset: 0; pointer-events: none; z-index: 0;
+  background:
+    radial-gradient(circle at 7px 7px, #c9d0dc 0 1.3px, #3a4150 1.4px 2.1px, transparent 2.2px),
+    radial-gradient(circle at calc(100% - 7px) 7px, #c9d0dc 0 1.3px, #3a4150 1.4px 2.1px, transparent 2.2px),
+    radial-gradient(circle at 7px calc(100% - 7px), #c9d0dc 0 1.3px, #3a4150 1.4px 2.1px, transparent 2.2px),
+    radial-gradient(circle at calc(100% - 7px) calc(100% - 7px), #c9d0dc 0 1.3px, #3a4150 1.4px 2.1px, transparent 2.2px); }
+html body .sat-body.cz-plate > * { position: relative; z-index: 1; }
+/* the music button without the glow round it */
+html .snd-btn.is-on { box-shadow: inset 0 0 0 1px rgba(255,217,138,.45); }
+/* the survey's label, readable */
+html .fs-q-k { font-family: var(--cz-title); font-size: 11.5px; font-weight: 700; letter-spacing: .16em; color: #d8c08a; }
+/* an action button: a solid key in the accent colour with a lit top edge and a short shadow under it; no pill,
+   no outline, no gradient sweep */
+.cz-act { --a: #f5b942; --a2: #d8952a; display: inline-flex; align-items: center; justify-content: center; gap: .4rem;
+  padding: .7rem 1.35rem; border-radius: 10px; font-family: var(--cz-title); font-weight: 700; font-size: 13px; letter-spacing: .08em;
+  color: #14100a; background: linear-gradient(180deg, color-mix(in srgb, var(--a) 70%, white), var(--a) 45%, var(--a2));
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.55), inset 0 -2px 0 rgba(0,0,0,.18), 0 3px 0 color-mix(in srgb, var(--a2) 55%, #000), 0 8px 16px -6px rgba(0,0,0,.6);
+  transition: transform .15s ease, filter .2s ease, box-shadow .15s ease; white-space: nowrap; }
+.cz-act:hover { filter: brightness(1.07); }
+.cz-act:active { transform: translateY(2px); box-shadow: inset 0 1px 0 rgba(255,255,255,.45), inset 0 -1px 0 rgba(0,0,0,.18), 0 1px 0 color-mix(in srgb, var(--a2) 55%, #000), 0 4px 10px -6px rgba(0,0,0,.6); }
+.cz-act:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+.cz-act-blue { --a: #6fb6ff; --a2: #2f7fd6; color: #06121f; }
+
+/* ================================================================== *
+ *  Round 21: passes hang side-on, like ID cards on a rack; the one pointed at turns to face you
+ * ================================================================== */
+@media (min-width: 1024px) {
+  html .pass-deck { perspective: 1600px; perspective-origin: 50% 30%; padding-left: 2rem; padding-right: 2rem; }
+  html .pass-slot { flex: 0 0 min(25.5rem, 31vw); transform-style: preserve-3d; transform-origin: 50% 0;
+    transform: rotateY(-58deg); filter: brightness(.72) saturate(.85);
+    transition: transform .6s cubic-bezier(.2,.8,.2,1), filter .4s ease; }
+  html .pass-slot + .pass-slot { margin-left: -14.5rem; }
+  /* the lit edge of a card seen from the side */
+  html .pass-slot .pass-card { box-shadow: -10px 0 24px -12px rgba(0,0,0,.8); }
+  html .pass-deck.is-rest .pass-slot { transform: rotateY(-58deg); filter: brightness(.82) saturate(.9); }
+  html .pass-slot.pass-on, html .pass-deck .pass-slot.pass-on { transform: translateY(-4px) rotateY(0deg) scale(1.04); filter: none; }
+  /* the others turn away from the one facing you: those before it to the left, those after it to the right */
+  html .pass-deck:not(.is-rest) .pass-slot:has(~ .pass-on) { transform: rotateY(62deg); }
+  html .pass-deck:not(.is-rest) .pass-slot.pass-on ~ .pass-slot { transform: rotateY(-62deg); }
+}
+@media (min-width: 1024px) and (prefers-reduced-motion: reduce) { html .pass-slot { transition: none; } }
+/* the painted deep sky and the meteors' canvas, full screen behind everything else in the sky */
+.cz-deepsky, .cz-meteors { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.cz-meteors { z-index: 1; }
+/* the mobile number field: +91 fixed at the front, the 10 digits after it, a note under it when something is off */
+.ph-field { position: relative; }
+.ph-cc { position: absolute; left: 1rem; top: 50%; translate: 0 -50%; z-index: 1; padding-right: .7rem; border-right: 1px solid rgba(255,255,255,.14);
+  font-weight: 700; font-size: 14px; color: #cfd6e4; pointer-events: none; }
+html .ph-input { padding-left: 4.1rem !important; letter-spacing: .06em; }
+.ph-field.is-bad .ph-input { border-color: rgba(251,113,133,.75) !important; }
+.ph-err { margin: .4rem 0 0; font-size: 12px; color: #fda4af; }
+/* the bar the ID badges hang from (laptops) */
+.pass-bar { display: none; }
+@media (min-width: 1024px) {
+  html .pass-deck { padding-top: 1.1rem; }
+  .pass-bar { display: block; position: absolute; z-index: 40; left: 3%; right: 3%; top: .55rem; height: 12px; border-radius: 6px; pointer-events: none;
+    background: linear-gradient(180deg, #f3f6fb 0%, #b9c2d3 30%, #6b7488 62%, #3a4152 85%, #262b38 100%);
+    box-shadow: 0 8px 16px -4px rgba(0,0,0,.7), inset 0 1px 0 rgba(255,255,255,.8); }
+  /* end caps and the two rods it hangs from */
+  .pass-bar::before, .pass-bar::after { content: ''; position: absolute; top: -2px; width: 14px; height: 16px; border-radius: 4px;
+    background: linear-gradient(90deg, #4a5264, #dfe4ec 45%, #8a93a6 75%, #3d4454); box-shadow: 0 2px 4px rgba(0,0,0,.6); }
+  .pass-bar::before { left: -6px; } .pass-bar::after { right: -6px; }
+  .pass-bar i { position: absolute; bottom: 100%; width: 4px; height: 40vh;
+    background: linear-gradient(0deg, #8a93a6, rgba(138,147,166,0)); }
+  .pass-bar i:first-child { left: 9%; } .pass-bar i:last-child { right: 9%; }
+  /* the lanyards come down from the bar itself (no fade at the top); a dark shade where each loops over it */
+  html .pass-lan svg g { mask: none; }
+  html .pass-lan::before { content: ''; position: absolute; left: 4%; right: 4%; top: -.65rem; height: .9rem; border-radius: 4px;
+    background: color-mix(in srgb, var(--c) 70%, #000); }
+}
+/* the rocket launches quicker: the line fades up fast and the rocket flies in in about half a second */
+html .site-sb { transition: opacity .12s ease; }
+html .site-sb.sb-launch .site-sb-rocket svg { animation-duration: .6s; }
+html .site-sb.sb-launch .site-sb-thumb { animation-duration: .6s; }
+/* pass corners: a card turned in 3D did not clip its rounded corners cleanly (overflow clipping breaks on a turned,
+   composited layer), so the corners flickered and the edge line ran past them. A clip-path rounds every layer the
+   same way, and the inner panel's radius is the outer one less the 1px rim, so the coloured rim is even all round. */
+html .pass-card { border-radius: 18px; clip-path: inset(0 round 18px); -webkit-backface-visibility: hidden; backface-visibility: hidden; }
+html .pass-in { border-radius: 17px; }
+@media (min-width: 1024px) { html .pass-slot .pass-card { box-shadow: none; } }
+/* My Pass on laptops: one screen, no page scrolling. Shorter heading; the ID card is two columns (ID + QR | bookings and
+   actions); a long list of bookings scrolls inside its own column instead of the page. */
+@media (min-width: 1024px) {
+  html .mp-page { height: calc(100vh - 5rem); min-height: 0; padding-top: 1.25rem; padding-bottom: 1.25rem; display: flex; flex-direction: column; overflow: hidden; }
+  html .mp-page .mp-head { margin-top: .5rem; margin-bottom: 1.5rem; flex: none; }
+  html .mp-page.mp-has-id .mp-head h1 { font-size: 3rem; line-height: 1; }
+  html .mp-page > :last-child { min-height: 0; }
+  html .mp-idcard { max-width: 56rem; width: 100%; display: grid; grid-template-columns: 19rem 1fr; gap: 2.25rem; align-items: stretch;
+    text-align: left; min-height: 0; max-height: 100%; }
+  html .mp-idcard > * + * { margin-top: 0 !important; }
+  html .mp-id-left { text-align: center; display: flex; flex-direction: column; justify-content: center; gap: 1.1rem; }
+  html .mp-id-left .aspect-square { width: 13.5rem; }
+  html .mp-id-left > * + * { margin-top: 0 !important; }
+  html .mp-id-right { min-height: 0; display: flex; flex-direction: column; gap: 1.25rem; }
+  html .mp-id-right .mp-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding-right: .35rem; scrollbar-width: thin;
+    scrollbar-color: rgba(194,204,227,.35) transparent; overscroll-behavior: contain; }
+  html .mp-id-right .mp-list > * > * + * { margin-top: .9rem; }
+  html .mp-id-right > * + * { margin-top: 0 !important; }
+  html .mp-id-right .justify-center { justify-content: flex-start; }
+}
+@media (min-width: 1024px) { html .mp-id-right .mp-list { display: flex; flex-direction: column; justify-content: safe center; } }
+/* the food Yes / No switch: one gold thumb springs across to the answer (overshoots a touch and settles), and a
+   button gives a little squish when pressed */
+html .fs-seg { position: relative; isolation: isolate; }
+html .fs-seg button { position: relative; z-index: 1; background: none !important; transition: color .25s ease, transform .35s cubic-bezier(.34,1.8,.5,1); }
+html .fs-seg button:active { transform: scale(.94); transition-duration: .08s; }
+html .fs-seg button.is-on { color: #1a1206; }
+.fs-seg-thumb { position: absolute; z-index: 0; top: 3px; bottom: 3px; left: 3px; width: calc((100% - 6px) * 1.4 / 2.4); border-radius: 9px;
+  background: linear-gradient(180deg, #ffe3a3, #f5b942); box-shadow: 0 4px 14px -4px rgba(245,185,66,.55), inset 0 1px 0 rgba(255,255,255,.55);
+  opacity: 0; transform: scale(.6);
+  transition: left .55s cubic-bezier(.34,1.56,.64,1), width .55s cubic-bezier(.34,1.56,.64,1), opacity .2s ease, transform .5s cubic-bezier(.34,1.8,.5,1); }
+.fs-seg[data-on='yes'] .fs-seg-thumb, .fs-seg[data-on='no'] .fs-seg-thumb { opacity: 1; transform: none; }
+.fs-seg[data-on='no'] .fs-seg-thumb { left: calc(3px + (100% - 6px) * 1.4 / 2.4); width: calc((100% - 6px) / 2.4); }
+/* a squash as it lands: the thumb stretches a little on the move */
+.fs-seg[data-on='yes'] .fs-seg-thumb { animation: segLandA .55s cubic-bezier(.3,1.4,.5,1); }
+.fs-seg[data-on='no'] .fs-seg-thumb { animation: segLandB .55s cubic-bezier(.3,1.4,.5,1); }
+@keyframes segLandA { 0% { scale: 1; } 30% { scale: 1.06 .9; } 65% { scale: .98 1.04; } 100% { scale: 1; } }
+@keyframes segLandB { 0% { scale: 1; } 30% { scale: 1.06 .9; } 65% { scale: .98 1.04; } 100% { scale: 1; } }
+@media (prefers-reduced-motion: reduce) { .fs-seg-thumb, html .fs-seg button { transition: none; animation: none !important; } }
+/* example text inside every input (COS27-4821, AS REGISTERED, e.g. JOSEPH VIJAY…): its own lighter italic face, so
+   an example never reads like something already typed in */
+html input::placeholder, html textarea::placeholder { font-family: 'Bai Jamjuree', 'Manrope', sans-serif !important; font-style: italic;
+  font-weight: 500; letter-spacing: .03em; color: rgba(160,170,192,.62); opacity: 1; }
+/* the bright stars of the deep sky flare in turn, every 7 – 15 s each: the core swells, the four spikes reach out
+   and turn a little, then it settles back to its steady glow. Shown on every device (two properties, composited). */
+.cz-glints { position: absolute; inset: 0; pointer-events: none; }
+.cz-glints i { position: absolute; width: var(--L); height: var(--L); margin: calc(var(--L) / -2) 0 0 calc(var(--L) / -2); opacity: 0;
+  background:
+    radial-gradient(circle, #fff 0 4%, rgba(var(--c), .7) 7%, rgba(var(--c), .18) 20%, transparent 42%),
+    linear-gradient(90deg, transparent 2%, rgba(var(--c), .85) 50%, transparent 98%) center / 100% 1.5px no-repeat,
+    linear-gradient(0deg, transparent 2%, rgba(var(--c), .85) 50%, transparent 98%) center / 1.5px 100% no-repeat;
+  will-change: transform, opacity; animation: czGlint 10s ease-in-out infinite; }
+@keyframes czGlint {
+  0%, 84%, 100% { opacity: 0; transform: scale(.35) rotate(0deg); }
+  90% { opacity: 1; transform: scale(1) rotate(8deg); }
+  93% { opacity: .75; transform: scale(.8) rotate(10deg); }
+}
+html.cz-glide .cz-glints i { animation-play-state: paused; }
+@media (prefers-reduced-motion: reduce) { .cz-glints { display: none; } }
+/* Round 22: the badges hang properly from the bar (laptops).
+   - Only the card turns side-on; the lanyard stays flat, looped over the bar in front of it (it used to turn with the
+     card, squashing into a thin V whose tips stuck up above the bar).
+   - Every card has its own identical perspective, so they all look the same and sit evenly spaced (one shared
+     perspective made the cards left of centre look wider than those right of it: an uneven gap after the first). */
+@media (min-width: 1024px) {
+  html .pass-deck { perspective: none; }
+  html .pass-deck .pass-slot, html .pass-deck.is-rest .pass-slot, html .pass-deck .pass-slot.pass-on,
+  html .pass-deck:not(.is-rest) .pass-slot:has(~ .pass-on), html .pass-deck:not(.is-rest) .pass-slot.pass-on ~ .pass-slot {
+    transform: none; filter: none; transform-style: flat; z-index: 2; }
+  html .pass-deck .pass-slot.pass-on { z-index: 5; }
+  html .pass-slot > .pass-card { transform-origin: 50% 0;
+    transform: perspective(1500px) rotateY(-58deg); filter: brightness(.8) saturate(.9);
+    transition: transform .6s cubic-bezier(.2,.8,.2,1), filter .4s ease; }
+  html .pass-deck .pass-slot.pass-on > .pass-card { transform: perspective(1500px) translateY(-4px) rotateY(0deg) scale(1.04); filter: none; }
+  html .pass-deck:not(.is-rest) .pass-slot:has(~ .pass-on) > .pass-card { transform: perspective(1500px) rotateY(62deg); }
+  html .pass-deck:not(.is-rest) .pass-slot.pass-on ~ .pass-slot > .pass-card { transform: perspective(1500px) rotateY(-62deg); }
+  /* the bar sits behind the straps, which come over the top of it */
+  html .pass-bar { z-index: 1; }
+  html .pass-lan { top: -6px; height: calc(var(--strap) + 20px); }
+  html .pass-lan::before { left: 5%; right: 5%; top: -11px; height: 15px; border-radius: 8px 8px 2px 2px;
+    background: linear-gradient(180deg, color-mix(in srgb, var(--c) 85%, #fff), color-mix(in srgb, var(--c) 60%, #000));
+    box-shadow: 0 2px 3px rgba(0,0,0,.5); }
+  html.tier-low .pass-slot > .pass-card { filter: none !important; }
+}
+@media (min-width: 1024px) and (prefers-reduced-motion: reduce) { html .pass-slot > .pass-card { transition: none; } }
+
+/* ---- Round 23: a looping decoration holds still while it is off screen (offscreenPause.ts) ---- */
+html .cz-off, html .cz-off * { animation-play-state: paused !important; }
+/* weaker machines: big headings lose their soft drop-shadow filter (each one is painted off-screen and blurred
+   again whenever a new part of the page scrolls in; on a fast scroll that painting was most of each frame) */
+html.tier-low .sec-title, html.tier-low .tl-big, html.tier-low .tf-word, html.tier-low .lead-label { filter: none !important; }
+
+/* ---- Round 24: the internship ticket as a real printed pass: one dark card stock (no coloured rim), a soft paper
+   grain, punched notches and a perforated tear line before the stub, small print fields, a barcode stub ---- */
+html .ix-real { --cut: 12px; --stub: 6.6rem; width: min(100%, 32rem); padding: 0; border-radius: 14px; background: none;
+  filter: drop-shadow(0 14px 22px rgba(0,0,0,.45));
+  -webkit-mask: radial-gradient(circle var(--cut) at calc(100% - var(--stub)) 0, transparent 98%, #000) top / 100% 51% no-repeat,
+                radial-gradient(circle var(--cut) at calc(100% - var(--stub)) 100%, transparent 98%, #000) bottom / 100% 51% no-repeat;
+  mask: radial-gradient(circle var(--cut) at calc(100% - var(--stub)) 0, transparent 98%, #000) top / 100% 51% no-repeat,
+        radial-gradient(circle var(--cut) at calc(100% - var(--stub)) 100%, transparent 98%, #000) bottom / 100% 51% no-repeat; }
+html .ix-real .ix-main, html .ix-real .ix-stub {
+  background:
+    repeating-linear-gradient(115deg, rgba(255,255,255,.018) 0 2px, transparent 2px 5px),
+    radial-gradient(130% 110% at 0% 0%, rgba(245,185,66,.09), transparent 55%),
+    linear-gradient(180deg, #17182c, #0c0d1c);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.07), inset 0 -1px 0 rgba(0,0,0,.4); }
+html .ix-real .ix-main { padding: 1rem 1.25rem 1rem 1.35rem; border-radius: 14px 0 0 14px; position: relative; }
+/* a thin printed band down the left edge, as on airline and cinema stock */
+html .ix-real .ix-main::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 5px; border-radius: 14px 0 0 14px;
+  background: repeating-linear-gradient(180deg, #f5b942 0 10px, #c8912c 10px 12px); opacity: .85; }
+html .ix-real .ix-stub { width: var(--stub); border-radius: 0 14px 14px 0; gap: .45rem; padding: .8rem .5rem; }
+html .ix-real .ix-stub::before { left: -1px; top: 14px; bottom: 14px; border-left: 0; width: 2px;
+  background: radial-gradient(circle, rgba(0,0,0,.75) 1.1px, transparent 1.4px) 0 0 / 2px 7px repeat-y; }
+.ix-head { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; padding-bottom: .55rem;
+  border-bottom: 1px dashed rgba(255,255,255,.1); }
+.ix-brand { font-family: var(--cz-title); font-weight: 800; font-size: 12px; letter-spacing: .18em; color: #e8ebf3; }
+.ix-brand b { color: #f5b942; font-weight: 800; }
+.ix-kind { font-family: 'Michroma', sans-serif; font-size: 8.5px; letter-spacing: .28em; text-transform: uppercase; color: #8b93a8; }
+html .ix-real .ix-t { margin-top: .65rem; font-size: clamp(1.1rem, 2.4vw, 1.4rem); }
+html .ix-real .ix-s { margin-top: .25rem; }
+.ix-fields { display: grid; grid-template-columns: repeat(3, auto); justify-content: start; gap: .2rem 1.4rem; margin: .8rem 0 0; }
+.ix-fields dt { font-family: 'Michroma', sans-serif; font-size: 7.5px; letter-spacing: .24em; text-transform: uppercase; color: #6f7890; }
+.ix-fields dd { margin: .2rem 0 0; font-family: 'Manrope', sans-serif; font-weight: 700; font-size: .78rem; color: #dfe3ec; white-space: nowrap; }
+html .ix-real .ix-code { width: 54px; height: 34px; color: #e4e7ee; opacity: .9; }
+html .ix-real .ix-stub .ix-admit { font-family: 'Michroma', sans-serif; font-size: 7.5px; font-weight: 400; letter-spacing: .26em; color: #f5b942;
+  writing-mode: horizontal-tb; }
+html .ix-real .ix-stub .ix-serial { font-family: ui-monospace, 'Cascadia Mono', monospace; font-size: 9px; font-weight: 600; letter-spacing: .14em; color: #8b93a8; }
+@media (max-width: 460px) {
+  html .ix-real { --stub: 5rem; -webkit-mask: none; mask: none; }
+  .ix-fields { grid-template-columns: repeat(2, auto); }
+  .ix-fields div:last-child { display: none; }
+}
+
+/* ---- Round 25: the four fact boxes as windows onto the four worlds: a dark viewport with one corner cut away,
+   the world's planet rising at its lower right (lit rim, a thin atmosphere), a glowing top edge in its colour ---- */
+html .tf-win { position: relative; isolation: isolate; overflow: hidden; min-height: 7.4rem;
+  --cut: 16px;
+  clip-path: polygon(0 0, calc(100% - var(--cut)) 0, 100% var(--cut), 100% 100%, 0 100%);
+  background:
+    linear-gradient(90deg, color-mix(in srgb, var(--c) 90%, white), color-mix(in srgb, var(--c) 30%, transparent) 55%, transparent) top left / 100% 2px no-repeat,
+    radial-gradient(1px 1px at 18% 70%, rgba(255,255,255,.5), transparent),
+    radial-gradient(1px 1px at 42% 24%, rgba(255,255,255,.35), transparent),
+    radial-gradient(1px 1px at 63% 58%, rgba(255,255,255,.3), transparent),
+    linear-gradient(180deg, #0b0e22, #05060f);
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,.05);
+  transition: transform .45s cubic-bezier(.34,1.56,.64,1); }
+html .tf-win > * { position: relative; z-index: 1; }
+html .tf-win .tf-win-planet { position: absolute; z-index: 0; right: -30%; bottom: -96%; width: 72%; aspect-ratio: 1; border-radius: 50%;
+  background: radial-gradient(circle at 30% 22%, color-mix(in srgb, var(--l) 70%, transparent) 0%, color-mix(in srgb, var(--c) 70%, #0a0b18) 22%, color-mix(in srgb, var(--c) 30%, #07081a) 46%, #05060f 70%);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--l) 50%, transparent), 0 0 22px 1px color-mix(in srgb, var(--c) 40%, transparent);
+  opacity: .62; transition: transform .6s cubic-bezier(.2,.8,.2,1); }
+/* the cut corner gets its own thin edge */
+html .tf-win::after { content: ''; position: absolute; z-index: 2; top: 0; left: calc(100% - var(--cut)); width: calc(var(--cut) * 1.4142); height: 1.5px;
+  background: color-mix(in srgb, var(--c) 80%, white); transform-origin: 0 0; transform: rotate(45deg); }
+html .tf-win:hover { transform: translateY(-3px); }
+html .tf-win:hover .tf-win-planet { transform: translateY(-10%); }
+html .tf-win .tf-pl-k b { color: var(--l); }
+html .tf-win .tf-pl-v { text-shadow: 0 2px 14px rgba(0,0,0,.6); }
+html .tf-win .tf-pl-s { color: #9aa3ba; }
+
+/* ---- Round 26: GET COSMOS ID as an ID-card key, not a plain plate: a dark card face with a fine gold edge, the
+   QR on a gold chip with a scan line running over it, and a light sweep when pointed at ---- */
+html body .cz-hdr-id { --r: 10px; border-radius: 10px !important; padding: .32rem .95rem .32rem .34rem; gap: .6rem;
+  background: linear-gradient(135deg, #ffd98a, rgba(255,217,138,.18) 38%, rgba(255,255,255,.07) 62%, color-mix(in srgb, var(--c) 60%, transparent)) !important; overflow: hidden; }
+html body .cz-hdr-id::before { inset: 1px; border-radius: 9px;
+  background: repeating-linear-gradient(115deg, rgba(255,255,255,.02) 0 2px, transparent 2px 6px), linear-gradient(180deg, #15172b, #0a0b17); }
+html body .cz-hdr-id::after { content: ''; position: absolute; inset: 0; z-index: 0; pointer-events: none; border-radius: 10px;
+  background: linear-gradient(105deg, transparent 35%, rgba(255,236,190,.22) 50%, transparent 65%) -120% 0 / 60% 100% no-repeat;
+  transition: background-position .7s ease; }
+html body .cz-hdr-id:hover::after { background-position: 220% 0; }
+html body .cz-hdr-id > * { position: relative; z-index: 1; }
+html body .cz-hdr-id .cz-id-ico, .idkey-chip { position: relative; overflow: hidden; display: inline-grid; place-items: center; flex: none;
+  width: 26px; height: 22px; border-radius: 5px; color: #2a1d05;
+  background: linear-gradient(135deg, #ffe9b0, #f5b942 45%, #c48a22); box-shadow: inset 0 1px 0 rgba(255,255,255,.6), inset 0 -1px 0 rgba(0,0,0,.25); }
+html body .cz-hdr-id .cz-id-ico::after, .idkey-chip::after { content: ''; position: absolute; left: 2px; right: 2px; height: 1.5px; top: 0;
+  background: rgba(255,255,255,.9); box-shadow: 0 0 6px rgba(255,255,255,.9); animation: idScan 2.6s ease-in-out infinite; }
+@keyframes idScan { 0%, 55% { transform: translateY(-2px); opacity: 0; } 60% { opacity: 1; } 85% { transform: translateY(21px); opacity: 1; } 90%, 100% { transform: translateY(21px); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .idkey-chip::after, html body .cz-hdr-id .cz-id-ico::after { animation: none; opacity: 0; } }
+/* the big form buttons: the same key, full width */
+.idkey { position: relative; isolation: isolate; overflow: hidden; display: flex; align-items: center; justify-content: center; gap: .75rem;
+  padding: .95rem 1rem; border-radius: 12px; color: #fff; font-family: var(--cz-title); font-weight: 700; font-size: 12.5px; letter-spacing: .2em;
+  background: linear-gradient(135deg, #ffd98a, rgba(255,217,138,.25) 35%, rgba(255,255,255,.08) 65%, #f5b942); transition: transform .4s cubic-bezier(.34,1.56,.64,1); }
+.idkey::before { content: ''; position: absolute; inset: 1px; z-index: -1; border-radius: 11px;
+  background: radial-gradient(120% 140% at 0% 0%, rgba(245,185,66,.16), transparent 55%), repeating-linear-gradient(115deg, rgba(255,255,255,.02) 0 2px, transparent 2px 6px), linear-gradient(180deg, #17192e, #0a0b17); }
+.idkey::after { content: ''; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(105deg, transparent 35%, rgba(255,236,190,.2) 50%, transparent 65%) -120% 0 / 50% 100% no-repeat; transition: background-position .8s ease; }
+.idkey:hover::after { background-position: 240% 0; }
+.idkey:active { transform: scale(.98); }
+.idkey .idkey-chip { width: 30px; height: 24px; }
+/* the number before each pass's name: as big as the name, in the title face */
+.pass-head-no { font-family: var(--cz-title); font-weight: 800; font-size: 1.15rem; line-height: 1; letter-spacing: .02em; }
+@media (min-width: 640px) { .pass-head-no { font-size: 1.35rem; } }
+
+/* the food answer: a thin divider between "Yes, I need food" and "No" (under the sliding thumb) */
+html .fs-seg::after { content: ''; position: absolute; z-index: 0; top: 22%; bottom: 22%; width: 1px; pointer-events: none;
+  left: calc(3px + (100% - 6px) * 1.4 / 2.4);
+  background: linear-gradient(180deg, transparent, rgba(255,255,255,.28) 30%, rgba(255,255,255,.28) 70%, transparent); }
+
+/* ---- Round 27: Food & Stay opens like the certificate page: the heading rises in word by word, then each card
+   opens out of a bright line (sideways, then up and down), the stay card first, and a few stars spark on its
+   corners as it arrives (transform / opacity only) ---- */
+html .fs-page .text-center > * { animation: certIn .6s cubic-bezier(.2,.8,.2,1) both; }
+html .fs-page .text-center > :nth-child(1) { animation-delay: .05s; }
+html .fs-page .text-center > :nth-child(2) { animation-delay: .14s; }
+html .fs-page .text-center > :nth-child(3) { animation-delay: .23s; }
+html .fs-page .fs-card { transform-origin: 50% 50%; animation: certUnfold .6s cubic-bezier(.65,0,.25,1) both; }
+html .fs-page .fs-stay { animation-delay: .28s; }
+html .fs-page .fs-card:not(.fs-stay) { animation-delay: .46s; }
+html .fs-page .fs-card-in > * { animation: certIn .5s cubic-bezier(.2,.8,.2,1) both; }
+html .fs-page .fs-stay .fs-card-in > * { animation-delay: .78s; }
+html .fs-page .fs-card:not(.fs-stay) .fs-card-in > * { animation-delay: .96s; }
+html .fs-page .fs-card::after { content: ''; position: absolute; z-index: 3; top: 12px; left: 12px; width: 16px; height: 16px; margin: 0; pointer-events: none;
+  background: #fff6cf; clip-path: polygon(50% 0, 60% 40%, 100% 50%, 60% 60%, 50% 100%, 40% 60%, 0 50%, 40% 40%); filter: drop-shadow(0 0 6px #ffd35a);
+  opacity: 0; animation: certSpark .9s cubic-bezier(.34,1.56,.64,1) .8s both; }
+html .fs-page .fs-card:not(.fs-stay)::after { left: auto; right: 12px; top: auto; bottom: 12px; margin: 0; animation-delay: .98s; }
+@media (prefers-reduced-motion: reduce) {
+  html .fs-page .text-center > *, html .fs-page .fs-card, html .fs-page .fs-card-in > * { animation: none; }
+  html .fs-page .fs-card::after { display: none; }
+}
+
+/* ---- Round 28: sponsors stacked: the two presenters on top, then any added sponsors, then the open slots ---- */
+.sp-stack { display: flex; flex-direction: column; align-items: center; gap: 1.1rem; }
+.sp-pres-top { display: flex; flex-wrap: wrap; justify-content: center; gap: .9rem; }
+html .sp-pres-top .sp-item { width: 10.5rem; }
+.sp-open-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 11.5rem)); justify-content: center; gap: .75rem; width: 100%; }
+@media (min-width: 1024px) { .sp-open-grid { grid-template-columns: repeat(6, minmax(0, 11rem)); } }
+@media (max-width: 639px) { .sp-open-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem; } }
+.sp-open-grid .sp-card-open { min-width: 0; display: flex; flex-direction: column; justify-content: center; }
+@media (max-width: 639px) {
+  .sp-pres-top { flex-wrap: nowrap; gap: .6rem; }
+  html .sp-pres-top .sp-card-pres { min-width: 0; flex: 1 1 0; padding: .6rem .5rem .7rem; }
+  html .sp-pres-top .sp-item { width: 100%; }
+  html .ix-real .ix-stub .ix-admit { white-space: nowrap; letter-spacing: .12em; font-size: 7px; }
+}
