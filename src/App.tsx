@@ -54,6 +54,7 @@ import {
 } from './backend';
 import { EVENT_SCHEDULE, KIND_LABEL, PASS_QUOTA, type EventKind, type MyPassData } from './schedule';
 // Public-folder files are served under the Vite base (the repo sub-path on GitHub Pages, '/' in dev).
+import { GlideRow, Magnetic } from './magnetic';
 import { COSMOS_LOGO_SM, OrbitSystem, PillButton, PillLink, WorldPlanet, planetFlight, cosmosCursorCss } from './cosmos';
 const BASE =import.meta.env.BASE_URL;
 const ADMIN_HOP_KEY = 'optimus27.adminHop';
@@ -5215,7 +5216,7 @@ function JoinSteps({ onRegister, onMyPass }: { onRegister: () => void; onMyPass:
             Registration happens on this site. Every participant needs their own Cosmos ID first, including each hackathon teammate.
           </p>
           <div className="mt-7 flex flex-wrap gap-3">
-            <button type="button" onClick={onRegister} className="tfb tfb-gold px-6 py-3.5 text-xs tracking-[0.2em]">Register now</button>
+            <Magnetic><button type="button" onClick={onRegister} className="tfb tfb-gold mag-btn px-6 py-3.5 text-xs tracking-[0.2em]"><span className="mag-in">Register now</span></button></Magnetic>
             <button type="button" onClick={onMyPass} className="tfb tfb-blue px-6 py-3.5 text-xs tracking-[0.2em]">My pass</button>
           </div>
         </div>
@@ -6541,6 +6542,7 @@ export default function App() {
   // Sequence (~2.3s): the insignia grows broad, dissolves into an COSMOS'27 title,
   // then the backdrop opens onto the arena. A ref guards against double activation.
   const enteringRef = useRef(false);
+  const launchingRef = useRef(false);   // LAUNCH gauge running
   const enterSite = useCallback(() => {
     if (enteringRef.current) return;
     enteringRef.current = true;
@@ -6590,6 +6592,41 @@ export default function App() {
     }, APPEAR + HOLD);
     setTimeout(() => setGate('gone'), APPEAR + HOLD + FLY + 60);
   }, []);
+  // LAUNCH fills like a countdown gauge (gold sweep, 0–100 %), and the site opens the moment it is full.
+  const [launching, setLaunching] = useState(false);
+  const launchBtnRef = useRef<HTMLButtonElement>(null);
+  const launchPctRef = useRef<HTMLSpanElement>(null);
+  const startLaunch = useCallback(() => {
+    if (launchingRef.current || enteringRef.current) return;
+    launchingRef.current = true;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) { enterSite(); return; }
+    // the pill widens smoothly for "LAUNCHING 100%" instead of jumping
+    const btn = launchBtnRef.current;
+    if (btn) {
+      const from = btn.offsetWidth;
+      btn.style.width = `${from}px`;
+      requestAnimationFrame(() => {
+        btn.style.width = 'auto';
+        const to = btn.offsetWidth;
+        btn.style.width = `${from}px`;
+        void btn.offsetWidth;
+        btn.style.transition = 'width .32s cubic-bezier(.2,.8,.2,1), box-shadow .3s';
+        btn.style.width = `${to}px`;
+      });
+    }
+    setLaunching(true);
+    const D = 900, t0 = performance.now();
+    const ease = (k: number) => (k < .5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2);
+    const step = (now: number) => {
+      const k = Math.min(1, (now - t0) / D), v = ease(k);
+      launchBtnRef.current?.style.setProperty('--lp', v.toFixed(4));
+      if (launchPctRef.current) launchPctRef.current.textContent = `${Math.round(v * 100)}%`;
+      if (k < 1) requestAnimationFrame(step);
+      else window.setTimeout(enterSite, 90);   // a beat at 100 % before lift-off
+    };
+    requestAnimationFrame(step);
+    window.setTimeout(enterSite, D + 900);   // a background tab pauses frames: never get stuck (enterSite runs once)
+  }, [enterSite]);
   // Enter / Space anywhere on the entry screen also enters (the button handles its own keys).
   useEffect(() => {
     if (gate !== 'show' || !introDone) return;   // not while the intro is still playing
@@ -6597,11 +6634,11 @@ export default function App() {
       if (e.key !== 'Enter' && e.key !== ' ') return;
       if (e.target instanceof HTMLButtonElement) return;
       e.preventDefault();
-      enterSite();
+      startLaunch();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [gate, enterSite, introDone]);
+  }, [gate, startLaunch, introDone]);
 
   const openRegister = (passId?: PassId) => {
     if (passId) setFormData((f) => ({ ...f, pass: passId }));
@@ -6766,10 +6803,13 @@ export default function App() {
             {/* LAUNCH: the screen goes black, the COSMOS'27 logo holds in the middle, then flies to its place in the
                 home page's solar system as the site opens (enterSite) */}
             <div className="emblem-in mt-[clamp(14px,3.5vh,34px)] flex flex-col items-center" style={{ animationDelay: '.1s' }}>
-              <button type="button" onClick={enterSite} aria-label="Launch into COSMOS'27" className="gate-launch">
+              <button ref={launchBtnRef} type="button" onClick={startLaunch} aria-label="Launch into COSMOS'27"
+                className={`gate-launch${launching ? ' gl-go' : ''}`} aria-busy={launching || undefined}>
                 <span className="gate-launch-glow" aria-hidden="true" />
-                <Rocket className="w-5 h-5 -rotate-45" aria-hidden="true" />
-                <span>Launch</span>
+                <span className="gl-fill" aria-hidden="true" />
+                <Rocket className="gl-rocket w-5 h-5 -rotate-45" aria-hidden="true" />
+                <span className="gl-word">{launching ? 'Launching' : 'Launch'}</span>
+                {launching && <span ref={launchPctRef} className="gl-pct" aria-hidden="true">0%</span>}
               </button>
 
             </div>
@@ -6912,13 +6952,13 @@ export default function App() {
                     </h1>
                   </div>
                 </div>
-                <div className="cz-hero-btns shrink-0 flex flex-wrap justify-center gap-3 sm:gap-4 mt-[1.8vh]">
-                  <PillButton onClick={() => openRegister()}>Register now</PillButton>
-                  <PillLink variant="ghost" href="#roster"
+                <GlideRow className="cz-hero-btns shrink-0 flex flex-wrap justify-center gap-3 sm:gap-4 mt-[1.8vh]">
+                  <Magnetic><PillButton variant="ghost" data-glide="" data-glide-home="" onClick={() => openRegister()} className="mag-btn"><span className="mag-in">Register now</span></PillButton></Magnetic>
+                  <Magnetic><PillLink variant="ghost" data-glide="" href="#roster" className="mag-btn"
                     onClick={(e) => { e.preventDefault(); toExplored(); queueJump(() => jumpTo(document.getElementById('roster'))); }}>
-                    Explore the worlds
-                  </PillLink>
-                </div>
+                    <span className="mag-in">Explore the worlds</span>
+                  </PillLink></Magnetic>
+                </GlideRow>
                 <div className="shrink-0 mt-[1.2vh] mb-[clamp(1.5rem,7vh,4.5rem)]"><Countdown /></div>
                 {/* phones: the rest of the fest is one swipe up (or a tap here) */}
                 <button type="button" onClick={explore} className="sm:hidden shrink-0 swipe-cue mx-auto mb-2 flex flex-col items-center gap-0.5 text-[#c3c9d6] text-xs" aria-label="Explore the fest">

@@ -1652,3 +1652,39 @@ html .sp-pres-top .sp-item { width: 10.5rem; }
   html .sp-pres-top .sp-item { width: 100%; }
   html .ix-real .ix-stub .ix-admit { white-space: nowrap; letter-spacing: .12em; font-size: 7px; }
 }
+
+/* Round 29: magnetic REGISTER NOW: the wrapper leans toward the pointer, the label leans further, a soft sheen follows it */
+html .mag { display: inline-flex; transform: translate3d(var(--mgx, 0px), var(--mgy, 0px), 0); transition: transform .7s cubic-bezier(.18, 1.5, .4, 1); }
+html .mag.mag-on { transition: transform .22s cubic-bezier(.2, .8, .3, 1); will-change: transform; }
+html .mag .mag-in { display: inline-block; position: relative; z-index: 1; transform: translate3d(calc(var(--mgx, 0px) * .3), calc(var(--mgy, 0px) * .3), 0); transition: transform .7s cubic-bezier(.18, 1.5, .4, 1); }
+html .mag.mag-on .mag-in { transition: transform .22s cubic-bezier(.2, .8, .3, 1); }
+html .mag .mag-btn { position: relative; overflow: hidden; isolation: isolate; }
+html .mag .mag-btn::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: 0; opacity: 0;
+  background: radial-gradient(120px circle at var(--mhx, 50%) var(--mhy, 50%), rgba(255,255,255,.95), rgba(255,255,255,0) 70%);
+  mix-blend-mode: soft-light; transition: opacity .35s; }
+html .mag.mag-on .mag-btn::after { opacity: 1; }
+html .mag.mag-on .mag-btn { box-shadow: 0 10px 28px -8px rgba(255,255,255,.35); }
+
+/* Round 30: hero button pair: one chrome pill glides under the button the pointer/tap is on (rests on REGISTER NOW) */
+html .glide-row { position: relative; isolation: isolate; }
+html .glide-row > .mag { position: relative; z-index: 1; }
+html .glide-pill { position: absolute; left: 0; top: 0; width: 0; height: 0; z-index: 0; opacity: 0; pointer-events: none; border-radius: 999px;
+  background: linear-gradient(180deg, #ffffff, #c9ced8); box-shadow: 0 0 0 1px rgba(255,255,255,.5), 0 10px 30px -10px rgba(200,215,255,.55);
+  will-change: transform, width; transition: opacity .3s; }
+html .glide-row .cz-btn-ghost { background: transparent; transition: color .28s ease, box-shadow .28s ease; }
+html .glide-row .cz-btn-ghost.glide-on, html .glide-row .cz-btn-ghost.glide-on:hover { color: var(--cz-bg); font-weight: 600; box-shadow: none; }
+html .glide-row .mag.mag-on .mag-btn { box-shadow: none; }
+
+/* Round 30: LAUNCH progress: a gold gauge sweeps across the pill, the rocket rides its edge, the count runs 0–100 % */
+html .gate-launch { overflow: hidden; --lp: 0; }
+html .gate-launch > :not(.gl-fill):not(.gate-launch-glow) { position: relative; z-index: 1; }
+html .gate-launch .gl-fill { position: absolute; inset: 0; z-index: 0; border-radius: inherit; pointer-events: none;
+  background: linear-gradient(90deg, #f5b942 0%, #ffd36e 70%, #fff2c4 100%); transform-origin: left center; transform: scaleX(var(--lp)); }
+html .gate-launch .gl-fill::after { content: ""; position: absolute; top: 0; bottom: 0; right: 0; width: 18px; transform: scaleX(calc(1 / max(var(--lp), .02)));
+  transform-origin: right center; background: linear-gradient(90deg, transparent, rgba(255,255,255,.95)); opacity: calc(1 - var(--lp)); }
+html .gate-launch.gl-go { box-shadow: 0 0 0 1px rgba(245,185,66,.7), 0 10px 44px -8px rgba(245,185,66,calc(.3 + var(--lp) * .5)); }
+html .gate-launch.gl-go .gl-rocket { animation: glShake .09s linear infinite; }
+html .gate-launch .gl-pct { min-width: 3.2ch; text-align: right; font-variant-numeric: tabular-nums; letter-spacing: .08em; font-size: .85rem; opacity: .75; margin-right: -.08em; }
+html .gate-launch.gl-go .gl-word { margin-right: 0; }
+html .gate-launch.gl-go:active { scale: 1; }
+@keyframes glShake { 0%, 100% { translate: 0 0; } 50% { translate: .6px -.6px; } }
