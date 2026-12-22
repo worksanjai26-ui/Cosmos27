@@ -31,8 +31,7 @@ const rng0 = (seed: number) => () => { seed = (seed * 16807) % 2147483647; retur
 const rng = (seed: number) => { const f = rng0(seed); for (let k = 0; k < 4; k++) f(); return f; };
 
 /* The shapes, drawn after real pictures of each:
-   supernova  a supernova remnant (like Cassiopeia A): a clumpy shell of gas with bright knotted filaments, brighter
-              at its rim, a jet breaking out of it and a hot point at the heart
+   supernova  a star bursting: tapering rays from a white-hot heart, a broken shock ring and embers beyond it
    nebula     a ring nebula (like the Ring or the Helix): a glowing ring of gas round a bluer inner glow, a pale star
               at the centre and faint wisps beyond the ring
    bigbang    the universe flying apart from one point: a hot core, matter streaming out in every direction, shock
@@ -49,8 +48,6 @@ function buildShape(kind: Shape, n: number): { pts: P3[]; tone: Uint8Array } {
   };
   const randDirFrom = (q: () => number): P3 => { const u = q() * 2 - 1, a = q() * Math.PI * 2, s = Math.sqrt(1 - u * u); return [Math.cos(a) * s, u, Math.sin(a) * s]; };
   const randDir = (): P3 => { const u = r() * 2 - 1, a = r() * Math.PI * 2, s = Math.sqrt(1 - u * u); return [Math.cos(a) * s, u, Math.sin(a) * s]; };
-  // the remnant's lumpy surface: its radius varies smoothly with direction
-  const lump = (d: P3) => 1 + .04 * Math.sin(d[0] * 5.1 + d[1] * 2.3) + .035 * Math.sin(d[1] * 6.7 - d[2] * 3.1) + .025 * Math.sin(d[2] * 8.3 + d[0] * 4.4);
   for (let i = 0; i < n; i++) {
     switch (kind) {
       case 'line': {
@@ -59,33 +56,31 @@ function buildShape(kind: Shape, n: number): { pts: P3[]; tone: Uint8Array } {
         break;
       }
       case 'supernova': {
+        // a star at the moment it bursts, seen straight on: a tall four-pointed flash with curved-in sides (a crisp
+        // outline, a fainter one inside it, dust thickening towards the middle), a dense round heart, the
+        // shock wave as one clean ring, and short sparks past it between the points
         const f = i / n;
-        if (f < .44) {
-          // the shell: a thick, lumpy sphere of gas
-          const d = randDir(), rad = .74 * lump(d) + gauss() * .045;
-          pts.push([d[0] * rad, d[1] * rad, d[2] * rad]);
+        const edge = (t: number, w: number, h: number): P3 => {   // t 0…1 once round the flash
+          const a = t * Math.PI * 2, c = Math.cos(a), s = Math.sin(a);
+          return [Math.sign(c) * Math.pow(Math.abs(c), 3.4) * w, Math.sign(s) * Math.pow(Math.abs(s), 3.4) * h, -.35];
+        };
+        if (f < .3) {
+          pts.push(edge(i / (n * .3), 1.06, 1.16));
+        } else if (f < .42) {
+          pts.push(edge((i - n * .3) / (n * .12), .6, .66));
+        } else if (f < .56) {
+          const p = edge(r(), 1.06, 1.16), k = Math.pow(r(), .8); pts.push([p[0] * k, p[1] * k, -.1 - .3 * (1 - k)]);
+        } else if (f < .7) {
+          const d = randDir(), rad = .2 * Math.pow(r(), .42);
+          pts.push([d[0] * rad, d[1] * rad, d[2] * rad - .35]); tone[i] = i % 4 === 0 ? 1 : 0;
         } else if (f < .8) {
-          // knotted filaments: short bright arcs along the shell, in the accent colour
-          const fil = i % 30, rf = rng(fil * 131 + 7);
-          const c = [rf() * 2 - 1, rf() * 2 - 1, rf() * 2 - 1], cl = Math.hypot(c[0], c[1], c[2]) || 1;
-          const ax = [rf() * 2 - 1, rf() * 2 - 1, rf() * 2 - 1];
-          const t = (r() - .5) * 1.3;
-          const dx = c[0] / cl + ax[0] * t, dy = c[1] / cl + ax[1] * t, dz = c[2] / cl + ax[2] * t, dl = Math.hypot(dx, dy, dz);
-          const d: P3 = [dx / dl, dy / dl, dz / dl], rad = .76 * lump(d) + gauss() * .018;
-          pts.push([d[0] * rad, d[1] * rad, d[2] * rad]); tone[i] = 1;
-        } else if (f < .88) {
-          // the jet breaking out through the shell, up and to the left, and a fainter one opposite
-          const back = r() < .3, t = .55 + Math.pow(r(), .7) * (back ? .45 : .75), sp = .05 * (1 - (t - .55));
-          const dir: P3 = back ? [.55, .8, .1] : [-.55, -.8, -.1];
-          pts.push([dir[0] * t + gauss() * sp, dir[1] * t + gauss() * sp, dir[2] * t + gauss() * sp]); tone[i] = 1;
-        } else if (f < .95) {
-          // wisps of gas inside the shell
-          const d = randDir(), rad = Math.pow(r(), .6) * .6;
-          pts.push([d[0] * rad, d[1] * rad, d[2] * rad]);
+          // sparks thrown out along the diagonals, past the shock wave
+          const k = i % 12, a = (Math.floor(k / 3) + [.36, .5, .64][k % 3]) * Math.PI / 2, t = r();
+          const rad = .84 + t * (k % 3 === 1 ? .3 : .18);
+          pts.push([Math.cos(a) * rad, Math.sin(a) * rad, -.2 + t * .5]);
         } else {
-          // the hot point left at the heart
-          const d = randDir(), rad = Math.abs(gauss()) * .05;
-          pts.push([d[0] * rad, d[1] * rad, d[2] * rad]); tone[i] = 1;
+          const a = (i / (n * .2)) * Math.PI * 2, rad = .8 + (i % 3 - 1) * .022 + gauss() * .005;
+          pts.push([Math.cos(a) * rad, Math.sin(a) * rad, -.05]); tone[i] = 1;
         }
         break;
       }
@@ -214,9 +209,10 @@ export function OrbMorph({ sectionRef }: { sectionRef: RefObject<HTMLElement> })
       // the easing follows real time, so a slow frame does not make the dots lag behind (smooth at any frame rate)
       const dt = last ? Math.min(3, (now - last) / 16.67) : 1;
       last = now;
-      // the ring nebula faces you, turning slowly in its own plane; the rest turn about their upright axis
+      // the ring nebula faces you, turning slowly in its own plane; the bursting star stands upright and only sways;
+      // the rest turn about their upright axis
       const flat = best.kind === 'nebula';
-      const spin = best.kind === 'line' ? 0 : time * (flat ? .1 : best.kind === 'orbit' ? .45 : .22), tilt = best.kind === 'orbit' ? .38 : flat ? .5 : .3;
+      const spin = best.kind === 'line' ? 0 : best.kind === 'supernova' ? Math.sin(time * .5) * .16 : time * (flat ? .1 : best.kind === 'orbit' ? .45 : .22), tilt = best.kind === 'orbit' ? .38 : best.kind === 'supernova' ? .06 : flat ? .5 : .3;
       const cs = Math.cos(spin), sn = Math.sin(spin), ct = Math.cos(tilt), st = Math.sin(tilt);
       const target = COLORS[best.kind], target2 = ACCENTS[best.kind];
       const ck = still ? 1 : 1 - Math.pow(1 - .09, dt);

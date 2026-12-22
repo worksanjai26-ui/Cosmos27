@@ -1,3 +1,5 @@
+import { notify } from './formKit';
+import { Note } from './Note';
 import React, { useState, useEffect } from 'react';
 import {
   Shield, LogOut, Users, Calendar, Megaphone, Download, Trash2, Search, RotateCcw, Save, Eye, UserCheck, KeyRound, Upload, Award, MessageSquare,
@@ -63,13 +65,13 @@ function Shell({ children, onSignOut }: { children: React.ReactNode; onSignOut?:
             <a
               href={import.meta.env.BASE_URL}
               onClick={(e) => { e.preventDefault(); openSite(); }}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-slate-800 text-slate-300 hover:text-white text-xs font-mono"
+              className="key-sm key-blue"
             >
-              <ArrowLeft className="w-3.5 h-3.5" /> SITE
+              <ArrowLeft aria-hidden="true" /> Site
             </a>
             {onSignOut && (
-              <button onClick={onSignOut} className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-slate-800 text-slate-300 hover:text-white text-xs font-mono">
-                <LogOut className="w-3.5 h-3.5" /> SIGN OUT
+              <button onClick={onSignOut} className="key-sm">
+                <LogOut aria-hidden="true" /> Sign out
               </button>
             )}
           </div>
@@ -97,7 +99,7 @@ function Login() {
         <h1 className="text-xl font-black tracking-wide uppercase">Admin sign in</h1>
         <p className="text-xs text-slate-400">Restricted to COSMOS'27 organisers.</p>
       </div>
-      {error && <p role="alert" className="text-xs text-rose-400 font-mono">{error}</p>}
+      {error && <Note>{error}</Note>}
       <button onClick={go} disabled={busy} className="w-full py-3 rounded-xl bg-white text-slate-900 text-xs font-black tracking-widest disabled:opacity-60 flex items-center justify-center gap-2">
         <span className="text-base leading-none">G</span> {busy ? 'OPENING GOOGLE…' : 'SIGN IN WITH GOOGLE'}
       </button>
@@ -109,14 +111,16 @@ function Login() {
 function VisitorStats() {
   const [stats, setStats] = useState<VisitStats | null>(null);
   const [error, setError] = useState(false);
+  const [busy, setBusy] = useState(false);
   const load = () => {
-    setError(false);
-    getVisitStats().then(setStats, () => setError(true));
+    setError(false); setBusy(true);
+    getVisitStats().then(setStats, () => setError(true)).finally(() => setBusy(false));
   };
   useEffect(load, []);
 
   const card = (Icon: typeof Eye, title: string, value: number | undefined, note: string) => (
-    <div className="p-5 rounded-2xl bg-slate-900 border border-cyan-500/50 shadow-[0_0_45px_rgba(138,169,255,0.12)] flex items-center gap-4">
+    <div className="p-5 rounded-2xl bg-slate-900 border border-cyan-500/50 relative flex items-center gap-4">
+      <button type="button" onClick={load} disabled={busy} aria-label={`Refresh ${title.toLowerCase()}`} title="Refresh" className="adm-re"><RotateCcw className={`w-4 h-4 ${busy ? 'animate-spin' : ''}`} /></button>
       <div className="w-12 h-12 shrink-0 rounded-xl bg-slate-950 border border-cyan-500/50 p-3 text-cyan-400"><Icon className="w-full h-full" /></div>
       <div>
         <div className={label}>{title}</div>
@@ -135,7 +139,6 @@ function VisitorStats() {
       <div className="flex items-center gap-3 text-[11px] font-mono text-slate-500">
         {error && <span className="text-rose-400">Couldn't reach the visitor counter.</span>}
         {import.meta.env.DEV && <span>DEV SERVER: showing test counts, separate from the live site.</span>}
-        <button onClick={load} className="inline-flex items-center gap-1 hover:text-white"><RotateCcw className="w-3 h-3" /> REFRESH</button>
       </div>
     </div>
   );
@@ -163,7 +166,7 @@ function RegistrationsTab() {
 
   const remove = (r: Registration) => {
     if (!confirm(`Delete the registration for ${r.leader_name}? This cannot be undone.`)) return;
-    adminDeleteRegistration(r.id).then(load, (e) => alert(backendError(e)));
+    adminDeleteRegistration(r.id).then(load, (e) => notify(backendError(e)));
   };
 
   // One workbook with everything: a Participants sheet and a sheet per pass (same columns as the Google Sheet).
@@ -173,7 +176,7 @@ function RegistrationsTab() {
       const [profiles, attendance] = await Promise.all([adminListProfiles(), adminListAttendance()]);
       await downloadWorkbook(rows, profiles, attendance);
     } catch (e) {
-      alert(backendError(e));
+      notify(backendError(e));
     } finally {
       setExporting(false);
     }
@@ -238,7 +241,7 @@ function RegistrationsTab() {
           <Download className="w-3.5 h-3.5" /> {exporting ? 'PREPARING…' : 'EXCEL'}
         </button>
       </div>
-      {status === 'error' && <p role="alert" className="text-xs font-mono text-rose-400">Could not load registrations. Check your connection and that this Google account is an admin.</p>}
+      {status === 'error' && <Note>Could not load registrations. Check your connection and that this Google account is an admin.</Note>}
       {status === 'loading' && <p className="text-xs font-mono text-slate-500">Loading registrations…</p>}
 
       <div className="overflow-x-auto rounded-xl border border-slate-800">
@@ -565,7 +568,7 @@ function EventsTab({ superAdmin }: { superAdmin: boolean }) {
   const [failed, setFailed] = useState(false);
   const reload = () => remoteOverrides().then((o) => { setOverrides(o); setFailed(false); }, () => setFailed(true));
   useEffect(() => { reload(); }, []);
-  if (failed) return <p role="alert" className="text-xs font-mono text-rose-400">Could not load the event edits. Check your connection and that this Google account is an admin.</p>;
+  if (failed) return <Note>Could not load the event edits. Check your connection and that this Google account is an admin.</Note>;
   if (!overrides) return <p className="text-xs font-mono text-slate-500">Loading events…</p>;
 
   return (
@@ -750,7 +753,7 @@ function SponsorsEditor({ initial, onSaved }: { initial: Sponsor[]; onSaved: () 
         <h2 className="text-2xl font-black tracking-wide uppercase text-slate-100">Sponsors &amp; partners</h2>
         <p className="text-xs text-slate-400 mt-1">
           Sponsors are grouped by tier on the site, in this order: {SPONSOR_TIERS.join(', ')}; any other tier comes after.
-          Logos look best on a transparent or white background. With no sponsors saved, the site shows "slot open" cards.
+          Logos look best on a transparent or white background. With no sponsors saved, the site shows "slot open" patches.
         </p>
       </div>
       <datalist id="sponsor-tiers">{SPONSOR_TIERS.map((t) => <option key={t} value={t} />)}</datalist>
@@ -853,7 +856,7 @@ function GalleryTab() {
         <span className="text-[11px] font-mono text-slate-500">You can choose several at once.</span>
         {msg && <span role={msg.ok ? 'status' : 'alert'} className={`text-xs font-mono ${msg.ok ? 'text-emerald-400' : 'text-rose-400'}`}>{msg.text}</span>}
       </div>
-      {status === 'error' && <p role="alert" className="text-xs font-mono text-rose-400">Could not load the gallery. Check your connection, or re-run supabase/schema.sql if it was not run yet.</p>}
+      {status === 'error' && <Note>Could not load the gallery. Check your connection, or re-run supabase/schema.sql if it was not run yet.</Note>}
       {status === 'ready' && !items.length && <p className="py-10 text-center text-slate-500 text-sm">No photos yet: the gallery is hidden on the site.</p>}
       <div className="grid sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
         {items.map((it, i) => (
@@ -882,7 +885,7 @@ function GuestsSponsorsTab() {
   const [failed, setFailed] = useState(false);
   const reload = () => remoteOverrides().then((o) => { setOverrides(o); setFailed(false); }, () => setFailed(true));
   useEffect(() => { reload(); }, []);
-  if (failed) return <p role="alert" className="text-xs font-mono text-rose-400">Could not load the guests and sponsors. Check your connection and that this Google account is an admin.</p>;
+  if (failed) return <Note>Could not load the guests and sponsors. Check your connection and that this Google account is an admin.</Note>;
   if (!overrides) return <p className="text-xs font-mono text-slate-500">Loading…</p>;
   return (
     <div className="space-y-8">
@@ -901,11 +904,11 @@ function AnnouncementsTab() {
 
   const post = (e: React.FormEvent) => {
     e.preventDefault();
-    remoteAddAnnouncement(message.trim()).then(() => { setMessage(''); reload(); }, () => alert('Could not post the announcement.'));
+    remoteAddAnnouncement(message.trim()).then(() => { setMessage(''); reload(); }, () => notify('Could not post the announcement.'));
   };
   const remove = (a: Announcement) => {
     if (!confirm('Delete this announcement?')) return;
-    remoteDeleteAnnouncement(a.id).then(reload, () => alert('Could not delete the announcement.'));
+    remoteDeleteAnnouncement(a.id).then(reload, () => notify('Could not delete the announcement.'));
   };
 
   return (
@@ -927,7 +930,7 @@ function AnnouncementsTab() {
               <p className="text-sm text-slate-200">{a.message}</p>
               <p className="text-[10px] font-mono text-slate-500">{new Date(a.created_at).toLocaleString('en-IN')} · {a.active ? 'LIVE' : 'HIDDEN'}</p>
             </div>
-            <button onClick={() => remoteSetAnnouncementActive(a.id, !a.active).then(reload, () => alert('Could not update the announcement.'))} className="px-3 py-1.5 rounded-lg bg-slate-800 text-slate-300 hover:text-white text-[10px] font-mono tracking-widest">
+            <button onClick={() => remoteSetAnnouncementActive(a.id, !a.active).then(reload, () => notify('Could not update the announcement.'))} className="px-3 py-1.5 rounded-lg bg-slate-800 text-slate-300 hover:text-white text-[10px] font-mono tracking-widest">
               {a.active ? 'HIDE' : 'SHOW'}
             </button>
             <button onClick={() => remove(a)} aria-label="Delete announcement" className="p-1.5 rounded-lg text-slate-500 hover:text-rose-400 hover:bg-slate-800">
@@ -975,7 +978,7 @@ function AttendanceTab() {
       <div className="text-[11px] text-slate-500">{note}</div>
     </div>
   );
-  const chip = (on: boolean) => `px-3 py-2 rounded-lg border text-[11px] font-mono font-bold tracking-widest whitespace-nowrap ${on ? 'border-amber-500/50 text-amber-400 bg-slate-900' : 'border-slate-800 text-slate-400 hover:text-white'}`;
+  const chip = (on: boolean) => `shrink-0 px-4 py-2.5 rounded-lg border text-[11px] font-mono font-bold tracking-widest whitespace-nowrap ${on ? 'border-amber-500/50 text-amber-400 bg-slate-900' : 'border-slate-800 text-slate-400 hover:text-white'}`;
 
   return (
     <div className="space-y-5">
@@ -986,7 +989,7 @@ function AttendanceTab() {
         {stat('EVENT SCANS', eventRows.length, 'across all events', 'text-amber-400')}
       </div>
 
-      <div className="flex gap-2 overflow-x-auto pb-1">
+      <div className="flex flex-wrap gap-2">
         <button onClick={() => setView('entry')} aria-pressed={view === 'entry'} className={chip(view === 'entry')}>GATE ENTRY · {entry.length}</button>
         {allEvents.map((e) => (
           <button key={e.id} onClick={() => setView(e.id)} aria-pressed={view === e.id} className={chip(view === e.id)}>
@@ -1003,7 +1006,7 @@ function AttendanceTab() {
         <button onClick={load} className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-slate-800 text-slate-300 hover:text-white text-xs font-mono"><RotateCcw className="w-3.5 h-3.5" /> REFRESH</button>
       </div>
 
-      {status === 'error' && <p role="alert" className="text-xs font-mono text-rose-400">Could not load attendance. Check your connection and that this Google account is an admin.</p>}
+      {status === 'error' && <Note>Could not load attendance. Check your connection and that this Google account is an admin.</Note>}
       {status === 'loading' && !rows.length && <p className="text-xs font-mono text-slate-500">Loading…</p>}
 
       <div className="rounded-2xl bg-slate-900 border border-slate-800 overflow-x-auto">
@@ -1111,7 +1114,7 @@ function AdminsSection() {
         {msg && <p role={msg.ok ? 'status' : 'alert'} className={`text-xs font-mono ${msg.ok ? 'text-emerald-400' : 'text-rose-400'}`}>{msg.text}</p>}
       </form>
 
-      {status === 'error' && <p role="alert" className="text-xs font-mono text-rose-400">Could not load the admin list.</p>}
+      {status === 'error' && <Note>Could not load the admin list.</Note>}
       <div className="rounded-2xl bg-slate-900 border border-slate-800 overflow-x-auto">
         <table className="w-full text-sm">
           <thead>
@@ -1229,7 +1232,7 @@ function ScannerAccess() {
         {msg && <p role={msg.ok ? 'status' : 'alert'} className={`text-xs font-mono ${msg.ok ? 'text-emerald-400' : 'text-rose-400'}`}>{msg.text}</p>}
       </form>
 
-      {status === 'error' && <p role="alert" className="text-xs font-mono text-rose-400">Could not load the access list. Check your connection and that this Google account is an admin.</p>}
+      {status === 'error' && <Note>Could not load the access list. Check your connection and that this Google account is an admin.</Note>}
       {status === 'loading' && !rows.length && <p className="text-xs font-mono text-slate-500">Loading…</p>}
 
       <div className="rounded-2xl bg-slate-900 border border-slate-800 overflow-x-auto">
@@ -1369,7 +1372,7 @@ function CertificateTemplateEditor({ eventId, eventTitle, initialImage, onChange
         </div>
         <button onClick={onClose} className="px-3 py-2 rounded-lg bg-slate-800 text-slate-300 hover:text-white text-xs font-mono">CLOSE</button>
       </div>
-      {status === 'error' && <p role="alert" className="text-xs font-mono text-rose-400">Could not load the saved design. Check your connection, or re-run supabase/schema.sql if it was not run yet.</p>}
+      {status === 'error' && <Note>Could not load the saved design. Check your connection, or re-run supabase/schema.sql if it was not run yet.</Note>}
 
       <div className="flex flex-wrap items-center gap-3">
         <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp" onChange={pick} className="hidden" />
@@ -1473,7 +1476,7 @@ function CertificatesTab() {
           <div className="text-2xl font-black text-amber-400">{done} / {events.length}</div>
         </div>
       </div>
-      {status === 'error' && <p role="alert" className="text-xs font-mono text-rose-400">Could not load the certificates. Check your connection, or re-run supabase/schema.sql if it was not run yet.</p>}
+      {status === 'error' && <Note>Could not load the certificates. Check your connection, or re-run supabase/schema.sql if it was not run yet.</Note>}
 
       <div className="grid sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
         {events.map((ev, i) => {
@@ -1502,7 +1505,7 @@ function CertificatesTab() {
                   </button>
                 )}
               </div>
-              {slotMsg?.id === ev.id && <p role="alert" className="text-[11px] font-mono text-rose-400">{slotMsg.text}</p>}
+              {slotMsg?.id === ev.id && <Note>{slotMsg.text}</Note>}
             </div>
           );
         })}
@@ -1603,7 +1606,7 @@ function FeedbackTab() {
           <Download className="w-3.5 h-3.5" /> CSV
         </button>
       </div>
-      {status === 'error' && <p role="alert" className="text-xs font-mono text-rose-400">Could not load the feedback. Check your connection, or re-run supabase/schema.sql if it was not run yet.</p>}
+      {status === 'error' && <Note>Could not load the feedback. Check your connection, or re-run supabase/schema.sql if it was not run yet.</Note>}
       {status === 'loading' && <p className="text-xs font-mono text-slate-500">Loading feedback…</p>}
 
       <div className="grid lg:grid-cols-2 gap-3">
@@ -1678,7 +1681,7 @@ function FoodSurveyPanel() {
         <button onClick={exportCsv} disabled={!shown.length} className="inline-flex items-center gap-1.5 px-3 py-2.5 rounded-lg bg-amber-400 text-black text-xs font-black tracking-widest disabled:opacity-50"><Download className="w-3.5 h-3.5" /> CSV</button>
       </div>
       {status === 'loading' && <p className="text-sm font-mono text-slate-500">Loading…</p>}
-      {status === 'error' && <p role="alert" className="text-sm font-mono text-rose-400">Could not load the answers.</p>}
+      {status === 'error' && <Note>Could not load the answers.</Note>}
       {status === 'ready' && (
         <div className="rounded-2xl bg-slate-900 border border-slate-800 overflow-x-auto">
           <table className="w-full text-sm">
@@ -1770,7 +1773,7 @@ function StayTab() {
         <button onClick={exportCsv} disabled={!shown.length} className="inline-flex items-center gap-1.5 px-3 py-2.5 rounded-lg bg-amber-400 text-black text-xs font-black tracking-widest disabled:opacity-50"><Download className="w-3.5 h-3.5" /> CSV</button>
       </div>
       {status === 'loading' && <p className="text-sm font-mono text-slate-500">Loading…</p>}
-      {status === 'error' && <p role="alert" className="text-sm font-mono text-rose-400">Could not load the answers.</p>}
+      {status === 'error' && <Note>Could not load the answers.</Note>}
       {status === 'ready' && (
         <div className="rounded-2xl bg-slate-900 border border-slate-800 overflow-x-auto">
           <table className="w-full text-sm">
@@ -1815,8 +1818,11 @@ function SiteSwitches() {
     finally { setBusy(false); }
   };
   const card = 'p-4 rounded-xl bg-slate-900 border border-slate-800 flex flex-col gap-3';
-  const pill = (on: boolean, yes: string, no: string, warn: boolean) => (
-    <span className={`px-2 py-0.5 text-[10px] font-mono font-black tracking-[0.2em] ${warn ? 'bg-amber-400 text-black' : 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/40'}`}>{on ? yes : no}</span>
+  // a real switch: it shows the state and flips it (the risky way round asks first, below)
+  const sw = (on: boolean, name: string, word: string, tone: string, flipIt: () => void) => (
+    <button type="button" role="switch" aria-checked={on} aria-label={name} disabled={busy} onClick={flipIt} className={`adm-sw ${on ? 'is-on' : ''}`} style={{ ['--t' as string]: tone }}>
+      <b>{word}</b><i />
+    </button>
   );
   return (
     <div className="mb-6 space-y-2">
@@ -1825,7 +1831,7 @@ function SiteSwitches() {
         <div className={card}>
           <div className="flex items-center justify-between gap-3">
             <span className={label + ' !mb-0'}>MAINTENANCE MODE</span>
-            {st && pill(st.maintenance, 'ON', 'OFF', st.maintenance)}
+            {st && sw(st.maintenance, 'Maintenance mode', st.maintenance ? 'On' : 'Off', '#f5b942', () => (st.maintenance ? flip('maintenance', false) : setAsk('maintenance-on')))}
           </div>
           <p className="text-xs text-slate-400">While it is on, visitors see "Under maintenance, please come back tomorrow" instead of the site. This panel, the scanner and your own view of the site keep working.</p>
           {st && (ask === 'maintenance-on' ? (
@@ -1844,7 +1850,7 @@ function SiteSwitches() {
         <div className={card}>
           <div className="flex items-center justify-between gap-3">
             <span className={label + ' !mb-0'}>REGISTRATIONS</span>
-            {st && pill(st.registrations_open, 'OPEN', 'CLOSED', !st.registrations_open)}
+            {st && sw(st.registrations_open, 'Registrations', st.registrations_open ? 'Open' : 'Closed', '#2fbf71', () => (st.registrations_open ? setAsk('close-reg') : flip('registrations_closed', false)))}
           </div>
           <p className="text-xs text-slate-400">Closing stops new registrations: the site tells visitors they are closed and the server refuses new ones. Passes already booked are not affected.</p>
           {st && (ask === 'close-reg' ? (
@@ -1860,7 +1866,7 @@ function SiteSwitches() {
           ))}
         </div>
       </div>
-      {err && <p role="alert" className="text-xs font-mono text-rose-400">{err}</p>}
+      {err && <Note>{err}</Note>}
     </div>
   );
 }
@@ -1926,7 +1932,7 @@ export default function AdminPage() {
   if (access === 'error') {
     return (
       <Shell onSignOut={() => signOutUser()}>
-        <p role="alert" className="max-w-md mx-auto mt-16 text-sm font-mono text-rose-400 text-center">Could not check your access. Check your connection and reload the page.</p>
+        <Note className="max-w-md mx-auto mt-16">Could not check your access. Check your connection and reload the page.</Note>
       </Shell>
     );
   }

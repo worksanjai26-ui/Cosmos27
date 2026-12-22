@@ -48,224 +48,203 @@
     </style>
   </head>
   <body>
-    <!-- Intro: plain HTML + CSS, so it shows the instant the page opens, before any JS arrives.
-         Inside the ship: you sit in its cockpit, the stars streaming past the canopy, while a head-up ring fills in the
-         middle and the number counts up as the site loads. When everything is ready (App.tsx adds .sp-out) the ship
-         pushes forward through its canopy and the screen clears. Transforms and opacity only. -->
+    <!-- Intro: plain HTML + CSS + one small canvas script, so it runs the instant the page opens, before the app arrives.
+         Stardust spirals in and builds a glittering black hole as the site loads. When everything is ready (App.tsx
+         adds .sp-out) it bursts open into the galaxy of the entry page: App.tsx moves this same canvas behind the logo,
+         so the loading screen and the entry page are one continuous scene. -->
     <style>
-      #splash { --p: 0; position: fixed; inset: 0; z-index: 9999; overflow: hidden; contain: strict; display: flex; align-items: center; justify-content: center;
-        background: radial-gradient(ellipse 70% 55% at 50% 45%, #14123a 0%, #080918 50%, #04050b 100%);
-        transition: opacity .5s ease .4s, visibility 0s linear .9s; }
-      #splash::before { content: ''; position: absolute; inset: 0; pointer-events: none; opacity: .7;
-        background-image: radial-gradient(1px 1px at 20px 30px, #fff, transparent), radial-gradient(1px 1px at 150px 90px, rgba(255,255,255,.6), transparent),
-          radial-gradient(1.5px 1.5px at 260px 200px, #dfe7ff, transparent), radial-gradient(1px 1px at 90px 260px, rgba(255,255,255,.7), transparent);
-        background-size: 320px 320px; }
-      /* warp streaks: born at the centre, they stretch and rush outwards */
-      #splash .sp-warp { position: absolute; left: 50%; top: 45%; width: 0; height: 0; pointer-events: none; }
-      #splash .sp-warp i { position: absolute; left: 0; top: 0; width: var(--l); height: 1.5px; transform-origin: 0 50%; opacity: 0; will-change: transform, opacity;
-        background: linear-gradient(90deg, transparent, rgba(207,224,255,.9)); animation: spWarp 1.6s cubic-bezier(.55,0,1,.45) var(--d) infinite; }
-      @keyframes spWarp { 0% { opacity: 0; transform: rotate(var(--a)) translateX(4vmin) scaleX(.1); } 20% { opacity: 1; }
-        100% { opacity: 0; transform: rotate(var(--a)) translateX(70vmax) scaleX(1.4); } }
-      #splash .sp-body { position: relative; display: flex; flex-direction: column; align-items: center; gap: clamp(12px, 2.4vh, 22px); margin-bottom: 6vh;
-        transition: opacity .3s ease .3s, transform .6s cubic-bezier(.5,0,1,.5) .15s; }
-      /* the cockpit: you sit inside the ship, the stars streaming past its canopy; the hull, struts and dashboard
-         are one SVG covering the screen, swaying very slightly as the ship flies */
-      #splash .sp-cockpit { position: absolute; inset: -2%; width: 104%; height: 104%; pointer-events: none; opacity: 0;
-        animation: spFade .6s ease .1s forwards, spSway 6s ease-in-out infinite; will-change: transform;
-        transition: transform .8s cubic-bezier(.6,0,.9,.4), opacity .6s ease .2s; }
-      @keyframes spSway { 0%, 100% { transform: translate(0, 0) rotate(0deg); } 30% { transform: translate(-4px, 2px) rotate(-.25deg); } 70% { transform: translate(4px, -2px) rotate(.25deg); } }
-      #splash .sp-cockpit .hull { fill: url(#spHull); }
-      #splash .sp-cockpit .edge { fill: none; stroke: rgba(169,194,255,.28); stroke-width: 2; }
-      #splash .sp-cockpit .strut { fill: url(#spStrut); stroke: rgba(169,194,255,.22); stroke-width: 1.5; }
-      #splash .sp-cockpit .glass { fill: url(#spGlass); }
-      #splash .sp-cockpit .dash { fill: url(#spDash); stroke: rgba(169,194,255,.25); stroke-width: 1.5; }
-      #splash .sp-cockpit .scr { fill: #070a1c; stroke: rgba(78,168,255,.45); stroke-width: 1.5; }
-      #splash .sp-cockpit .scr-line { fill: none; stroke: #4ea8ff; stroke-width: 2; stroke-dasharray: 6 5; opacity: .8; animation: spScr 1.2s linear infinite; }
-      #splash .sp-cockpit .scr-line.b { stroke: #e0529c; animation-duration: 1.8s; }
-      @keyframes spScr { to { stroke-dashoffset: -22; } }
-      #splash .sp-cockpit .radar { transform-origin: 420px 760px; animation: spSpin 2.6s linear infinite; }
-      #splash .sp-cockpit .gauge { transform-origin: 1150px 742px; animation: spNeedle 2.2s ease-in-out infinite alternate; }
-      #splash .sp-cockpit .gauge.b { transform-origin: 1230px 778px; animation-duration: 1.6s; }
-      @keyframes spNeedle { from { transform: rotate(-70deg); } to { transform: rotate(80deg); } }
-      #splash .sp-cockpit .led { animation: spLed 1.6s steps(1) infinite; }
-      #splash .sp-cockpit .led:nth-of-type(2n) { animation-delay: -.5s; } #splash .sp-cockpit .led:nth-of-type(3n) { animation-delay: -1.1s; }
-      @keyframes spLed { 50% { opacity: .25; } }
-      #splash .sp-core { position: relative; width: min(46vmin, 220px); aspect-ratio: 1; opacity: 0; animation: spFade .5s ease .2s forwards; }
-      #splash .sp-core .tick { stroke: rgba(169,194,255,.5); stroke-width: 2; }
-      #splash .sp-core .cross { stroke: rgba(207,224,255,.55); stroke-width: 1.2; }
-      #splash .sp-core .sweep { transform-origin: 100px 100px; animation: spSpin 3s linear infinite; }
-      #splash .sp-core svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
-      #splash .sp-arc { fill: none; stroke: url(#spArcG); stroke-width: 3; stroke-linecap: round; stroke-dasharray: 628.3; stroke-dashoffset: calc(628.3 * (1 - var(--p)));
-        filter: drop-shadow(0 0 6px rgba(169,194,255,.7)); }
-      #splash .sp-mark { position: absolute; inset: 18%; width: 64%; height: 64%; object-fit: contain; animation: spBreathe 2.4s ease-in-out infinite; }
-      @keyframes spBreathe { 50% { transform: scale(1.04); filter: brightness(1.15); } }
-      /* two little planets circling the mark */
-      #splash .sp-orb { position: absolute; inset: -6%; border-radius: 50%; animation: spSpin 5s linear infinite; }
-      #splash .sp-orb b { position: absolute; left: 50%; top: 0; width: 10px; height: 10px; margin-left: -5px; border-radius: 50%; background: #f5b942; box-shadow: 0 0 10px #f5b942; }
-      #splash .sp-orb-2 { inset: 6%; animation-duration: 3.2s; animation-direction: reverse; }
-      #splash .sp-orb-2 b { width: 7px; height: 7px; margin-left: -3.5px; background: #e0529c; box-shadow: 0 0 10px #e0529c; }
-      @keyframes spSpin { to { transform: rotate(360deg); } }
-      #splash .sp-read { font-family: 'Oxanium', system-ui, sans-serif; font-weight: 700; font-size: clamp(26px, 6vmin, 36px); color: #f4f6fb; letter-spacing: .04em;
-        font-variant-numeric: tabular-nums; line-height: 1; opacity: 0; animation: spFade .4s ease .5s forwards; text-align: center; }
-      #splash .sp-read span { display: block; margin-top: 8px; font-family: 'Michroma', system-ui, sans-serif; font-weight: 400; font-size: 9px; letter-spacing: .4em; margin-right: -.4em; color: #a9c2ff; }
-      #splash .sp-status { font-family: 'Manrope', system-ui, sans-serif; font-size: 13px; font-weight: 500; letter-spacing: .06em; color: #8f9ab4; min-height: 1.3em; text-align: center; }
-      #splash .sp-status::after { content: ''; display: inline-block; width: 1.2em; text-align: left; animation: spDots 1.2s steps(4, end) infinite; }
-      @keyframes spDots { 0% { content: ''; } 25% { content: '.'; } 50% { content: '..'; } 75%, 100% { content: '...'; } }
-      /* hidden timer: it turns on its own CSS timeline (GPU), so the count keeps climbing even while scripts are busy */
-      #splash .sp-needle { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; transform: rotate(-120deg);
-        animation: spNeedle 5.5s cubic-bezier(.25,.6,.3,1) .5s forwards; }
-      @keyframes spNeedle { from { transform: rotate(-120deg); } to { transform: rotate(106deg); } }
+      #splash { position: fixed; inset: 0; z-index: 9999; overflow: hidden; contain: strict; background-color: #020308; }
+      #sp-sky { position: absolute; inset: 0; width: 100%; height: 100%; display: block; pointer-events: none; }
+      #splash .sp-body { position: absolute; left: 0; right: 0; top: 74%; display: flex; flex-direction: column; align-items: center; opacity: 0; animation: spFade .5s ease .1s forwards; }
+      #splash .sp-pct { font-family: 'Oxanium', system-ui, sans-serif; font-weight: 700; font-size: clamp(30px, 6vmin, 46px); line-height: 1; color: #fff; font-variant-numeric: tabular-nums; text-shadow: 0 0 24px rgba(168,116,255,.7); }
+      #splash .sp-bar { position: relative; width: min(56vw, 260px); height: 2px; margin: 16px 0 18px; border-radius: 2px; background: rgba(190,208,255,.16); }
+      #splash .sp-bar i { position: absolute; inset: 0; border-radius: 2px; transform: scaleX(var(--p, 0)); transform-origin: 0 50%; background: linear-gradient(90deg, #4ea8ff, #a874ff 35%, #e0529c 68%, #f5b942); }
+      #splash .sp-bar b { position: absolute; left: calc(var(--p, 0) * 100%); top: 50%; width: 26px; height: 26px; margin: -13px 0 0 -13px; border-radius: 50%;
+        background: radial-gradient(circle closest-side, #fff 0 12%, rgba(255,226,170,.6) 26%, transparent 100%); }
+      #splash .sp-name { font-family: 'Michroma', system-ui, sans-serif; font-size: clamp(11px, 2vmin, 14px); line-height: 1; letter-spacing: .42em; margin-right: -.42em; color: #d5def4; }
       @keyframes spFade { to { opacity: 1; } }
-      /* exit: the ring closes, the mark flares, everything rushes forward and fades */
-      #splash.sp-out { opacity: 0; visibility: hidden; pointer-events: none; }
-      #splash.sp-out .sp-status::after { content: ''; animation: none; }
-      #splash.sp-out .sp-body { opacity: 0; transform: scale(1.35); will-change: transform, opacity; }
-      #splash.sp-out .sp-warp i { animation-duration: .5s; }
-      /* arrival: the ship pushes forward through its canopy into the site */
-      #splash.sp-out .sp-cockpit { animation: none; opacity: 0; transform: scale(1.5); }
+      @keyframes spClear { from { opacity: 1; } to { opacity: 0; } }
+      /* exit: the words go, the black behind clears onto the entry page, and the canvas (still running) moves there */
+      #splash.sp-out { background-color: transparent; visibility: hidden; pointer-events: none; transition: background-color .4s ease, visibility 0s linear .85s; }
+      #splash.sp-out .sp-body { animation: spClear .3s ease .12s both; }
       /* After the first entry in this tab (sessionStorage 'optimus27.entered'): later loads show a short cover instead:
          the mark and a light bar on the same sky. */
       #splash .sp-quick { display: none; }
       #splash.is-quick > :not(.sp-quick) { display: none; }
-      #splash.is-quick .sp-quick { display: flex; flex-direction: column; align-items: center; gap: 1.4rem; }
+      #splash.is-quick .sp-quick { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1.4rem; }
+      #splash.is-quick.sp-out .sp-quick { animation: spClear .3s ease both; }
       #splash .sp-quick img { width: 72px; height: 72px; object-fit: contain; }
       #splash .sp-quick span { position: relative; width: 9rem; height: 2px; overflow: hidden; border-radius: 2px; background: rgba(169,194,255,.2); }
       #splash .sp-quick span i { position: absolute; inset: 0; width: 40%; background: linear-gradient(90deg, transparent, #cfe0ff, transparent);
         animation: spQuick 1.1s ease-in-out infinite; }
       @keyframes spQuick { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
-      @media (prefers-reduced-motion: reduce) {
-        #splash .sp-quick span i, #splash .sp-warp i, #splash .sp-core .sweep, #splash .sp-cockpit, #splash .sp-cockpit * { animation: none; }
-        #splash .sp-cockpit { opacity: 1; }
-        #splash .sp-warp { display: none; }
-        #splash .sp-core, #splash .sp-read { animation-duration: .01s; animation-delay: 0s; }
-      }
+      @media (prefers-reduced-motion: reduce) { #splash .sp-quick span i { animation: none; } #splash .sp-body { animation-duration: .01s; animation-delay: 0s; } }
     </style>
     <div id="splash" role="status" aria-label="Loading COSMOS'27">
+      <canvas id="sp-sky" aria-hidden="true"></canvas>
       <div class="sp-quick" aria-hidden="true"><img src="%BASE_URL%assets/cosmos-mark.webp" alt="" /><span><i></i></span></div>
-      <div class="sp-warp" aria-hidden="true"><i style="--a:0.0deg;--d:-0.00s;--l:18vmin"></i><i style="--a:137.5deg;--d:-0.17s;--l:25vmin"></i><i style="--a:275.0deg;--d:-0.35s;--l:32vmin"></i><i style="--a:52.5deg;--d:-0.52s;--l:39vmin"></i><i style="--a:190.0deg;--d:-0.69s;--l:46vmin"></i><i style="--a:327.5deg;--d:-0.86s;--l:23vmin"></i><i style="--a:105.0deg;--d:-1.04s;--l:30vmin"></i><i style="--a:242.5deg;--d:-1.21s;--l:37vmin"></i><i style="--a:20.0deg;--d:-1.38s;--l:44vmin"></i><i style="--a:157.5deg;--d:-1.56s;--l:21vmin"></i><i style="--a:295.0deg;--d:-0.13s;--l:28vmin"></i><i style="--a:72.5deg;--d:-0.30s;--l:35vmin"></i><i style="--a:210.0deg;--d:-0.48s;--l:42vmin"></i><i style="--a:347.5deg;--d:-0.65s;--l:19vmin"></i><i style="--a:125.0deg;--d:-0.82s;--l:26vmin"></i><i style="--a:262.5deg;--d:-0.99s;--l:33vmin"></i><i style="--a:40.0deg;--d:-1.17s;--l:40vmin"></i><i style="--a:177.5deg;--d:-1.34s;--l:47vmin"></i><i style="--a:315.0deg;--d:-1.51s;--l:24vmin"></i><i style="--a:92.5deg;--d:-0.09s;--l:31vmin"></i><i style="--a:230.0deg;--d:-0.26s;--l:38vmin"></i><i style="--a:7.5deg;--d:-0.43s;--l:45vmin"></i><i style="--a:145.0deg;--d:-0.61s;--l:22vmin"></i><i style="--a:282.5deg;--d:-0.78s;--l:29vmin"></i><i style="--a:60.0deg;--d:-0.95s;--l:36vmin"></i><i style="--a:197.5deg;--d:-1.12s;--l:43vmin"></i><i style="--a:335.0deg;--d:-1.30s;--l:20vmin"></i><i style="--a:112.5deg;--d:-1.47s;--l:27vmin"></i><i style="--a:250.0deg;--d:-0.04s;--l:34vmin"></i><i style="--a:27.5deg;--d:-0.22s;--l:41vmin"></i><i style="--a:165.0deg;--d:-0.39s;--l:18vmin"></i><i style="--a:302.5deg;--d:-0.56s;--l:25vmin"></i><i style="--a:80.0deg;--d:-0.74s;--l:32vmin"></i><i style="--a:217.5deg;--d:-0.91s;--l:39vmin"></i><i style="--a:355.0deg;--d:-1.08s;--l:46vmin"></i><i style="--a:132.5deg;--d:-1.25s;--l:23vmin"></i></div>
-      <svg class="sp-cockpit" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
-        <defs>
-          <linearGradient id="spHull" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#151a33" /><stop offset=".45" stop-color="#0a0d1d" /><stop offset="1" stop-color="#04050b" /></linearGradient>
-          <linearGradient id="spStrut" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#06070f" /><stop offset=".45" stop-color="#262c4c" /><stop offset=".6" stop-color="#151a30" /><stop offset="1" stop-color="#05060d" /></linearGradient>
-          <linearGradient id="spGlass" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#a9c2ff" stop-opacity=".08" /><stop offset=".35" stop-color="#a9c2ff" stop-opacity="0" /><stop offset=".7" stop-color="#e0529c" stop-opacity=".04" /><stop offset="1" stop-color="#a9c2ff" stop-opacity="0" /></linearGradient>
-          <linearGradient id="spDash" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#23294a" /><stop offset=".08" stop-color="#121631" /><stop offset="1" stop-color="#04050c" /></linearGradient>
-          <linearGradient id="spSide" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1b2040" /><stop offset="1" stop-color="#05060d" /></linearGradient>
-          <linearGradient id="spLever" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#3a4262" /><stop offset=".5" stop-color="#9aa6c8" /><stop offset="1" stop-color="#2a3150" /></linearGradient>
-          <radialGradient id="spScrG" cx=".5" cy=".5" r=".6"><stop offset="0" stop-color="#0d1a3a" /><stop offset="1" stop-color="#050815" /></radialGradient>
-        </defs>
-        <!-- the canopy: one wide curved window -->
-        <path class="glass" d="M150 520 Q120 220 430 96 Q800 10 1170 96 Q1480 220 1450 520 L1320 640 L280 640 Z" />
-        <!-- a long reflection across the glass -->
-        <path d="M300 300 Q520 150 820 120" fill="none" stroke="#cfe0ff" stroke-opacity=".035" stroke-width="12" stroke-linecap="round" />
-        <!-- the hull all round it -->
-        <path class="hull" fill-rule="evenodd" d="M-20 -20 H1620 V920 H-20 Z M150 520 Q120 220 430 96 Q800 10 1170 96 Q1480 220 1450 520 L1320 640 L280 640 Z" />
-        <path class="edge" d="M150 520 Q120 220 430 96 Q800 10 1170 96 Q1480 220 1450 520 L1320 640 L280 640 Z" />
-        <path d="M128 524 Q96 210 420 76 Q800 -12 1180 76 Q1504 210 1472 524" fill="none" stroke="rgba(169,194,255,.1)" stroke-width="2" />
-        <!-- rivets along the frame -->
-        <g fill="rgba(169,194,255,.22)">
-          <circle cx="170" cy="300" r="3" /><circle cx="228" cy="196" r="3" /><circle cx="330" cy="120" r="3" /><circle cx="520" cy="62" r="3" /><circle cx="800" cy="38" r="3" />
-          <circle cx="1080" cy="62" r="3" /><circle cx="1270" cy="120" r="3" /><circle cx="1372" cy="196" r="3" /><circle cx="1430" cy="300" r="3" />
-        </g>
-        <!-- the canopy frame: two curved pillars and the bow over the top -->
-        <path class="strut" d="M600 52 Q640 50 650 54 Q560 330 470 640 L428 640 Q520 330 600 52 Z" />
-        <path class="strut" d="M1000 52 Q960 50 950 54 Q1040 330 1130 640 L1172 640 Q1080 330 1000 52 Z" />
-        <!-- the overhead panel: switches and status lights -->
-        <path d="M560 -10 H1040 L1010 34 Q800 22 590 34 Z" fill="url(#spSide)" stroke="rgba(169,194,255,.2)" stroke-width="1.5" />
-        <g class="sw" fill="#2b3254" stroke="rgba(169,194,255,.3)" stroke-width="1">
-          <rect x="640" y="6" width="14" height="18" rx="3" /><rect x="668" y="6" width="14" height="18" rx="3" /><rect x="696" y="6" width="14" height="18" rx="3" />
-          <rect x="890" y="6" width="14" height="18" rx="3" /><rect x="918" y="6" width="14" height="18" rx="3" /><rect x="946" y="6" width="14" height="18" rx="3" />
-        </g>
-        <circle class="led" cx="760" cy="15" r="4" fill="#f5b942" /><circle class="led" cx="786" cy="15" r="4" fill="#e0529c" /><circle class="led" cx="812" cy="15" r="4" fill="#a874ff" /><circle class="led" cx="838" cy="15" r="4" fill="#4ea8ff" />
-        <!-- the left and right side consoles -->
-        <path d="M-20 560 L150 520 L300 900 H-20 Z" fill="url(#spSide)" stroke="rgba(169,194,255,.2)" stroke-width="1.5" />
-        <path d="M1620 560 L1450 520 L1300 900 H1620 Z" fill="url(#spSide)" stroke="rgba(169,194,255,.2)" stroke-width="1.5" />
-        <g fill="#232a4a" stroke="rgba(169,194,255,.28)" stroke-width="1">
-          <rect x="40" y="640" width="34" height="22" rx="4" /><rect x="86" y="640" width="34" height="22" rx="4" /><rect x="60" y="680" width="34" height="22" rx="4" /><rect x="106" y="680" width="34" height="22" rx="4" />
-          <rect x="1526" y="640" width="34" height="22" rx="4" /><rect x="1480" y="640" width="34" height="22" rx="4" /><rect x="1506" y="680" width="34" height="22" rx="4" /><rect x="1460" y="680" width="34" height="22" rx="4" />
-        </g>
-        <circle class="led" cx="57" cy="740" r="5" fill="#4ea8ff" /><circle class="led" cx="1543" cy="740" r="5" fill="#f5b942" />
-        <!-- throttle levers, right hand -->
-        <rect x="1380" y="720" width="70" height="120" rx="12" fill="#0a0d1d" stroke="rgba(169,194,255,.22)" stroke-width="1.5" />
-        <rect x="1396" y="676" width="12" height="90" rx="5" fill="url(#spLever)" /><rect x="1422" y="692" width="12" height="74" rx="5" fill="url(#spLever)" />
-        <rect x="1388" y="664" width="28" height="18" rx="7" fill="#f5b942" /><rect x="1414" y="680" width="28" height="18" rx="7" fill="#e0529c" />
-        <!-- the main dashboard -->
-        <path class="dash" d="M120 900 L280 640 Q800 596 1320 640 L1480 900 Z" />
-        <path d="M280 640 Q800 596 1320 640" fill="none" stroke="rgba(169,194,255,.4)" stroke-width="2" />
-        <!-- radar screen, left -->
-        <circle cx="420" cy="760" r="58" fill="url(#spScrG)" stroke="rgba(78,168,255,.45)" stroke-width="2" />
-        <circle cx="420" cy="760" r="38" fill="none" stroke="rgba(78,168,255,.25)" /><circle cx="420" cy="760" r="18" fill="none" stroke="rgba(78,168,255,.25)" />
-        <path d="M362 760 H478 M420 702 V818" stroke="rgba(78,168,255,.2)" />
-        <g class="radar"><path d="M420 760 L420 702 A58 58 0 0 1 470 731 Z" fill="rgba(78,168,255,.22)" /></g>
-        <circle class="led" cx="442" cy="740" r="3.5" fill="#f5b942" />
-        <!-- two read-out screens -->
-        <rect class="scr" x="560" y="690" width="210" height="84" rx="10" />
-        <rect class="scr" x="830" y="690" width="210" height="84" rx="10" />
-        <path class="scr-line" d="M578 744 L610 724 L640 738 L672 710 L704 732 L752 718" />
-        <path class="scr-line b" d="M848 716 L1022 716 M848 738 L980 738 M848 760 L1008 760" />
-        <!-- gauges, right -->
-        <circle cx="1150" cy="742" r="34" fill="url(#spScrG)" stroke="rgba(169,194,255,.35)" stroke-width="2" />
-        <path class="gauge" d="M1150 742 L1150 714" stroke="#e0529c" stroke-width="3" stroke-linecap="round" />
-        <circle cx="1230" cy="778" r="26" fill="url(#spScrG)" stroke="rgba(169,194,255,.35)" stroke-width="2" />
-        <path class="gauge b" d="M1230 778 L1230 758" stroke="#4ea8ff" stroke-width="3" stroke-linecap="round" />
-        <!-- a row of keys under the screens -->
-        <g fill="#1d2343" stroke="rgba(169,194,255,.25)" stroke-width="1">
-          <rect x="580" y="796" width="30" height="16" rx="4" /><rect x="620" y="796" width="30" height="16" rx="4" /><rect x="660" y="796" width="30" height="16" rx="4" /><rect x="700" y="796" width="30" height="16" rx="4" />
-          <rect x="870" y="796" width="30" height="16" rx="4" /><rect x="910" y="796" width="30" height="16" rx="4" /><rect x="950" y="796" width="30" height="16" rx="4" /><rect x="990" y="796" width="30" height="16" rx="4" />
-        </g>
-        <circle class="led" cx="502" cy="690" r="5" fill="#f5b942" /><circle class="led" cx="1098" cy="690" r="5" fill="#a874ff" />
-        <rect x="700" y="836" width="200" height="8" rx="4" fill="#4ea8ff" opacity=".35" />
-      </svg>
-      <div class="sp-body">
-        <div class="sp-core" aria-hidden="true">
-          <svg viewBox="-10 -10 220 220">
-            <defs>
-              <linearGradient id="spArcG" x1="0" y1="0" x2="1" y2="1">
-                <stop offset="0" stop-color="#f5b942" /><stop offset=".35" stop-color="#e0529c" /><stop offset=".7" stop-color="#a874ff" /><stop offset="1" stop-color="#4ea8ff" />
-              </linearGradient>
-            </defs>
-            <!-- the head-up display: a targeting ring that fills as the site loads, a sweeping scan and cross hairs -->
-            <circle cx="100" cy="100" r="100" fill="none" stroke="rgba(169,194,255,.14)" stroke-width="3" />
-            <circle class="sp-arc" cx="100" cy="100" r="100" transform="rotate(-90 100 100)" />
-            <circle cx="100" cy="100" r="78" fill="none" stroke="rgba(169,194,255,.18)" stroke-dasharray="2 8" />
-            <path class="tick" d="M100 -6 V8 M100 192 V206 M-6 100 H8 M192 100 H206" />
-            <path class="cross" d="M100 70 V86 M100 114 V130 M70 100 H86 M114 100 H130" />
-            <g class="sweep"><path d="M100 100 L100 22 A78 78 0 0 1 155 45 Z" fill="rgba(169,194,255,.09)" /></g>
-          </svg>
-          <i class="sp-needle"></i>
-        </div>
-        <div class="sp-read"><b id="sp-pct">0%</b><span id="sp-mode">ENTERING ORBIT</span></div>
-        <div class="sp-status" id="sp-status">Loading</div>
+      <div class="sp-body" aria-hidden="true">
+        <div class="sp-pct" id="sp-pct">0%</div>
+        <div class="sp-bar"><i></i><b></b></div>
+        <div class="sp-name">COSMOS'27</div>
       </div>
     </div>
     <script>
-      // Already entered the site in this tab: the short cover, not the warp intro
+      // Already entered the site in this tab: the short cover, not the black hole
       try { if (sessionStorage.getItem('optimus27.entered') === '1') document.getElementById('splash').classList.add('is-quick'); } catch (e) {}
       window.__introStart = performance.now();
-      // The status line rotates and the ring fills while the site loads (to 99%); when the screen starts to clear
-      // (App.tsx adds .sp-out) it closes at 100%.
       (function () {
-        var lines = ['Loading', 'Building the cosmos', 'Aligning the orbits', 'Almost there'];
-        var i = 0, el = document.getElementById('sp-status');
-        var id = setInterval(function () {
-          if (!document.getElementById('splash')) { clearInterval(id); return; }
-          i = (i + 1) % lines.length;
-          el.textContent = lines[i];
-        }, 1100);
-        var sp = document.getElementById('splash'), pct = document.getElementById('sp-pct');
-        var needle = sp.querySelector('.sp-needle');
-        var show = function (p) { pct.textContent = p + '%'; sp.style.setProperty('--p', p / 100); };
+        var sp = document.getElementById('splash'), pct = document.getElementById('sp-pct'), cv = document.getElementById('sp-sky');
+        var g = cv.getContext('2d'), R = Math.random, TAU = Math.PI * 2;
+        var calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;   // still pictures only
+        var W = 0, H = 0, dpr = 1, small = false;
+        var size = function () {
+          W = window.innerWidth; H = window.innerHeight; small = W < 700; dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+          cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+        };
+        size();
+        var mix = function (a, b, k) { return a + (b - a) * k; }, clamp = function (v) { return v < 0 ? 0 : v > 1 ? 1 : v; };
+
+        // ---- the brushes: a soft grain and a four-point glitter, one of each per colour, painted once ----
+        // white-hot, then the four worlds (SuperNova, Nebula, BigBang, Orbit), then starlight
+        var COLS = ['255,244,222', '245,185,66', '224,82,156', '168,116,255', '78,168,255', '214,226,255'];
+        var brush = function (c, spikes) {
+          var b = document.createElement('canvas'), x = b.getContext('2d'); b.width = b.height = 64; x.translate(32, 32);
+          var gr = x.createRadialGradient(0, 0, 0, 0, 0, spikes ? 16 : 32);
+          gr.addColorStop(0, '#fff'); gr.addColorStop(.14, 'rgba(' + c + ',.95)'); gr.addColorStop(.4, 'rgba(' + c + ',.25)'); gr.addColorStop(1, 'rgba(' + c + ',0)');
+          x.fillStyle = gr; x.fillRect(-32, -32, 64, 64);
+          if (spikes) for (var q = 0; q < 4; q++) {
+            x.rotate(Math.PI / 2); var l = x.createLinearGradient(0, 0, 32, 0); l.addColorStop(0, '#fff'); l.addColorStop(.35, 'rgba(' + c + ',.7)'); l.addColorStop(1, 'rgba(' + c + ',0)');
+            x.fillStyle = l; x.beginPath(); x.moveTo(0, -2.2); x.lineTo(32, 0); x.lineTo(0, 2.2); x.fill();
+          }
+          return b;
+        };
+        var grain = COLS.map(function (c) { return brush(c, false); }), glit = COLS.map(function (c) { return brush(c, true); });
+        // a plain soft haze with no bright middle, for the glow behind the disc
+        var haze = COLS.map(function (c) { var b = document.createElement('canvas'), x = b.getContext('2d'); b.width = b.height = 128; var gr = x.createRadialGradient(64, 64, 0, 64, 64, 64);
+          gr.addColorStop(0, 'rgba(' + c + ',.8)'); gr.addColorStop(.3, 'rgba(' + c + ',.34)'); gr.addColorStop(.6, 'rgba(' + c + ',.09)'); gr.addColorStop(1, 'rgba(' + c + ',0)'); x.fillStyle = gr; x.fillRect(0, 0, 128, 128); return b; });
+        var put = function (img, x, y, s, a) { if (a <= .01) return; g.globalAlpha = a > 1 ? 1 : a; g.drawImage(img, x - s / 2, y - s / 2, s, s); };
+
+        // ---- the stardust: k = 0 at the inner edge of the disc, 1 at the outer ----
+        var N = small ? 620 : 1300, dust = [], share = 1;
+        for (var n = 0; n < N; n++) {
+          var k = Math.pow(R(), 1.25), w = k + (R() - .5) * .22;
+          dust.push({ k: k, a: R() * TAU, h: (R() + R() - 1) * .07, s: R() < .06 ? 11 + R() * 9 : 3.4 + R() * 5, c: R() < .16 ? 5 : w < .12 ? 0 : w < .34 ? 1 : w < .56 ? 2 : w < .78 ? 3 : 4,
+            tw: R() * TAU, ts: 1.5 + R() * 5, born: R() * .6, in: .8 });
+        }
+        // stars that twinkle here and there; sparks: the glitter the LAUNCH rocket leaves
+        var twinkles = [], sparks = [];
+        for (n = 0; n < (small ? 18 : 36); n++) twinkles.push({ t: R() * 2, life: 0 });
+        var spark = function (x, y, vx, vy, c, s, life) { if (sparks.length < (small ? 320 : 760) * share) sparks.push({ x: x, y: y, vx: vx, vy: vy, c: c, s: s, t: 0, life: life, star: R() < .3 }); };
+
+        // the pointer leans the sky a little
+        var mx = 0, my = 0, lx = 0, ly = 0;
+        window.addEventListener('pointermove', function (e) { mx = e.clientX / W - .5; my = e.clientY / H - .5; }, { passive: true });
+
+        var p = 0, opened = 0, launched = 0, last = 0, slow = 0, seen = 0, t0 = window.__introStart, raf = 0;
+        var showP = function () { pct.textContent = Math.round(p * 100) + '%'; sp.style.setProperty('--p', p.toFixed(4)); };
+        var draw = function (now) {
+          if (!cv.isConnected) { stop(); raf = 0; return; }   // the entry page has gone: nothing left to draw on
+          raf = calm ? 0 : requestAnimationFrame(draw);
+          var real = (now - (last || now)) / 1000, dt = Math.min(.05, real); last = now;
+          // a device that cannot keep up gets less dust, not a stutter
+          if (opened && now - opened > 1500 && !launched) { seen++; if (real > .026) slow++; if (seen >= 60) { if (slow > 24 && share > .3) share *= .65; seen = slow = 0; } }
+          var T = now / 1000;
+          // o: 0 = the loading black hole, 1 = the open galaxy. L: LAUNCH pressed, everything rushes past
+          var o = opened ? 1 - Math.pow(1 - clamp((now - opened) / 1900), 4) : 0, L = launched ? clamp((now - launched) / 1100) : 0;
+          if (calm) o = opened ? 1 : 0;
+          lx += (mx - lx) * Math.min(1, dt * 4); ly += (my - ly) * Math.min(1, dt * 4);
+
+          // last frame fades instead of being wiped: every grain draws its own short trail
+          g.setTransform(dpr, 0, 0, dpr, 0, 0);
+          g.globalAlpha = 1; g.globalCompositeOperation = 'destination-out';
+          var fade = calm ? 1 : 1 - Math.exp(-dt * mix(24, 9, L));   // also the share a steady glow adds each frame, so it never builds up
+          g.fillStyle = 'rgba(0,0,0,' + fade.toFixed(3) + ')'; g.fillRect(0, 0, W, H);
+          g.globalCompositeOperation = 'lighter';
+
+          var U = Math.min(W * 1.12, H), cx = W / 2 - lx * 46 * o, cy = H * .41 - ly * 34 * o;
+          var hole = U * .125, r0 = mix(hole * 1.22, U * .16, o), r1 = mix(U * .47, Math.hypot(W, H) * .62, o);
+          var sq = mix(.27, .46, o) + ly * .12 * o, roll = -.24 + lx * .1 * o, cr = Math.cos(roll), sr = Math.sin(roll);
+          var rush = 1 + L * L * 3.2, i, d, x, y;
+
+          // the glow in the middle: grows with the count, flares as it opens, then stays as a faint core
+          var flare = opened && !calm ? Math.exp(-(now - opened) / 260) : 0;
+          g.save(); g.translate(cx, cy); g.rotate(roll); g.scale(1, mix(.62, .5, o));   // it lies along the disc
+          put(haze[3], 0, 0, U * mix(1.3, 2, o), mix(.1 + p * .34, .17, o) * fade);
+          put(haze[1], 0, 0, U * mix(.62, .5, o), mix(p * .4, 0, o) * fade);
+          g.restore();
+          if (flare > .01) { put(haze[0], cx, cy, U * (.7 + (1 - flare) * 1.8), flare * .55 * fade); put(haze[2], cx, cy, U * (1.2 + (1 - flare) * 2.4), flare * .4 * fade); }
+
+          var M = Math.round(N * share);
+          // the loading disc uses all the dust; the open sky keeps none of it, so the page stays clean (LAUNCH brings it back)
+          var keep = 0, extra = Math.max(1 - o, L);
+          var grainAt = function (d, front, idx) {
+            var thin = idx < keep ? mix(1, .8, o) : extra; if (thin < .01) return;
+            var s = Math.sin(d.a); if ((s > 0) !== front) return;
+            var r = mix(r0, r1, d.k) * (1 + d.in * d.in * 2.4) * rush;
+            var ex = Math.cos(d.a) * r, ey = s * r * sq + d.h * r;
+            var a = (.55 + .45 * Math.sin(T * d.ts + d.tw)) * (1 - d.in) * mix(1, .85, o) * mix(1, .72 + s * .28, o) * thin;
+            put(d.s > 9 ? glit[d.c] : grain[d.c], cx + ex * cr - ey * sr, cy + ex * sr + ey * cr, d.s * mix(1, 1.15, o) * (small ? .85 : 1) * (1 + s * .22), a);
+          };
+          for (i = 0; i < M; i++) {
+            d = dust[i];
+            if (p > d.born || opened) d.in = calm ? 0 : Math.max(0, d.in - dt * (opened ? 3 : 1.15));
+            d.a += dt * (.35 + 2.1 * (1 - d.k) * (1 - d.k)) * mix(1.25, .2, o) * (1 + d.in * 1.5) * (1 + L * 5);
+            grainAt(d, false, i);
+          }
+          if (o < 1) {   // the hole itself, its ring of bent light, then the near side of the disc passing in front of it
+            var hr = hole * Math.pow(1 - o, 2.2);
+            g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1;
+            g.fillStyle = '#010206'; g.beginPath(); g.arc(cx, cy, hr, 0, TAU); g.fill();
+            g.globalCompositeOperation = 'lighter';
+            for (i = 0; i < 150; i++) { var ra = i / 150 * TAU + T * .9, lit = clamp((p * 1.15 - i / 150) * 8); put(grain[i % 3 ? 0 : 1], cx + Math.cos(ra) * hr * 1.04, cy + Math.sin(ra) * hr * 1.04, U * .02, lit * (.62 + .38 * Math.sin(T * 5 + i * .42)) * fade * Math.pow(1 - o, 4)); }
+          }
+          for (i = 0; i < M; i++) grainAt(dust[i], true, i);
+
+          // glitter flashing across the sky
+          for (i = 0; i < twinkles.length * share * mix(.66, 1, o); i++) {
+            d = twinkles[i]; d.t += dt;
+            if (d.t >= d.life) { d.t = 0; d.life = .7 + R() * 1.9; d.x = R() * W; d.y = R() * H; d.s = 9 + Math.pow(R(), 3) * (small ? 24 : 38); d.c = opened || R() < .5 ? 5 : Math.floor(R() * 5); }
+            var f = Math.sin(Math.PI * (calm ? .5 : d.t / d.life)); put(glit[d.c], d.x - lx * d.s, (d.y -= dt * 7) - ly * d.s, d.s * (.6 + f * .4), f * f * mix(.25, .75, o) * (1 - L));
+          }
+          for (i = sparks.length - 1; i >= 0; i--) {
+            d = sparks[i]; d.t += dt; if (d.t > d.life) { sparks[i] = sparks[sparks.length - 1]; sparks.pop(); continue; }
+            var dr = Math.exp(-dt * 1.5); d.vx *= dr; d.vy = d.vy * dr + 9 * dt; d.x += d.vx * dt; d.y += d.vy * dt;
+            var e = 1 - d.t / d.life; put((d.star ? glit : grain)[d.c], d.x, d.y, d.s * (.5 + e * .5), e * (.6 + .4 * Math.sin(T * 17 + d.s * 9)));
+          }
+          g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
+        };
+        var stop = function () { cancelAnimationFrame(raf); window.removeEventListener('resize', onResize); };
+        var onResize = function () { size(); if (calm) draw(performance.now()); };
+        window.addEventListener('resize', onResize);
+
+        // the hole bursts open into the galaxy
+        var open = function () {
+          if (opened) return; p = 1; opened = performance.now(); clearInterval(tick);
+          if (calm) draw(opened);
+        };
+
+        // The count climbs towards 99 % while the site loads; once App.tsx adds .sp-out it runs to 100 % and the hole bursts open.
         var tick = setInterval(function () {
+          if (opened) return;
           if (!document.getElementById('splash')) { clearInterval(tick); return; }
           if (sp.classList.contains('sp-out')) {
-            show(100); el.textContent = 'Ready'; document.getElementById('sp-mode').textContent = 'WELCOME';
-            clearInterval(tick); clearInterval(id); return;
+            p = 1 - p < .01 ? 1 : p + (1 - p) * .4; showP();
+            if (p === 1) open();
+            return;
           }
-          // read the hidden timer's angle (it turns on its own CSS timeline), so the count never stalls
-          var m = getComputedStyle(needle).transform, deg = -120;
-          if (m && m !== 'none') { var v = m.match(/-?[\d.e]+/g); if (v) deg = Math.atan2(+v[1], +v[0]) * 180 / Math.PI; }
-          if (deg < -150) deg += 360;
-          show(Math.max(0, Math.min(99, Math.round((deg + 120) / 240 * 100))));
-        }, 100);
+          p = Math.max(p, .99 * (1 - Math.exp(-(performance.now() - t0) / 1050))); showP();
+          if (calm) draw(performance.now());
+        }, 33);
+        if (!calm) raf = requestAnimationFrame(draw);
+        // App.tsx: show() once the canvas is on the entry page (it starts again if it had stopped), launch() when LAUNCH is
+        // pressed, puff() for the glitter the button's rocket leaves behind it
+        window.__galaxy = {
+          canvas: cv,
+          show: function () { open(); launched = 0; if (calm) { draw(performance.now()); return; } if (!raf) { last = 0; size(); window.addEventListener('resize', onResize); raf = requestAnimationFrame(draw); } },
+          launch: function () { if (!launched) launched = performance.now(); },
+          puff: function (x, y, n, back) { for (var q = 0; q < n; q++) { var a = R() * TAU, v = 30 + R() * 150; spark(x, y, Math.cos(a) * v - back, Math.sin(a) * v * 1.2, R() < .4 ? 0 : R() < .6 ? 1 : 5, 7 + R() * 14, .4 + R() * .7); } }
+        };
       })();
     </script>
     <div id="root"></div>

@@ -72,7 +72,7 @@ const chooseAccount = () => new Promise<string | null>((resolve) => {
   document.body.appendChild(wrap);
 });
 
-export const createMock = () => {
+export const createMock = (practice = false) => {
   let s = load();
   const save = () => localStorage.setItem(KEY, JSON.stringify(s));
   const listeners = new Set<(e: string, session: { user: State['user'] } | null) => void>();
@@ -405,6 +405,7 @@ export const createMock = () => {
     getSession: async () => ({ data: { session: s.user ? { user: s.user } : null }, error: null }),
     signInWithOAuth: async () => {
       // No Google on the dev server: a stand-in for Google's account chooser, so you pick who signs in.
+      if (!practice) return fail('Google sign-in is not connected on this computer yet. Add the two Supabase values to .env.local and restart the site.');
       const email = await chooseAccount();
       if (!email) return { error: { message: 'Sign-in cancelled.' } };
       s.user = { id: 'mock-' + email, email };

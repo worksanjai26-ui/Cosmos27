@@ -15,14 +15,13 @@ import {
   X,
   CheckCircle,
   Menu,
-  Volume2,
-  VolumeX,
-  QrCode,
+      QrCode,
   Radio,
   Ticket,
   Home,
   MapPin,
   CalendarPlus,
+  Megaphone,
   Award,
   Download,
   ScanLine,
@@ -34,8 +33,11 @@ import {
   UtensilsCrossed,
   Moon,
   Sun,
-  Sunrise
+  Sunrise,
+  Crown as PatchCrown, Handshake as PatchHands, Cpu as PatchChip, BookOpen as PatchBook, Camera as PatchCamera, Utensils as PatchFood
 } from 'lucide-react';
+import { Note } from './Note';
+import { notify, capsName, CollegeField, collegeError } from './formKit';
 import { peekSkipGate, clearSkipGate, openStaffPage, markEntered, siteStatus } from './siteSwitch';
 import QRCode from 'qrcode';
 import { CertLayout, cleanLayout, loadImg, drawOnTemplate, certificatesPdf, certificatePage, type CertPage } from './certificate';
@@ -54,8 +56,10 @@ import {
 } from './backend';
 import { EVENT_SCHEDULE, KIND_LABEL, PASS_QUOTA, type EventKind, type MyPassData } from './schedule';
 // Public-folder files are served under the Vite base (the repo sub-path on GitHub Pages, '/' in dev).
-import { GlideRow, Magnetic } from './magnetic';
-import { COSMOS_LOGO_SM, OrbitSystem, PillButton, PillLink, WorldPlanet, planetFlight, cosmosCursorCss } from './cosmos';
+import { Magnetic } from './magnetic';
+import { Equalizer } from './equalizer';
+import { WorldIntro, filmWanted, prepWorldFilm, worldStill, type FilmFrom } from './worldIntro';
+import { COSMOS_LOGO, ARENA_COLORS, COSMOS_LOGO_SM, PillButton, WorldPlanet, planetFlight, cosmosCursorCss } from './cosmos';
 const BASE =import.meta.env.BASE_URL;
 const ADMIN_HOP_KEY = 'optimus27.adminHop';
 
@@ -101,6 +105,7 @@ class ThemeMusic {
   private sfx: HTMLAudioElement | null = null;
   private sfxTimers: number[] = [];
   private ctx: AudioContext | null = null;
+  private ear: AnalyserNode | null = null;
   muted = false;
 
   start() {
@@ -116,6 +121,11 @@ class ThemeMusic {
         boost.gain.value = MUSIC_GAIN;
         this.ctx.createMediaElementSource(this.el).connect(boost);
         boost.connect(this.ctx.destination);
+        // the equalizer listens to what is really playing
+        this.ear = this.ctx.createAnalyser();
+        this.ear.fftSize = 1024;
+        this.ear.smoothingTimeConstant = 0.7;
+        boost.connect(this.ear);
       }
     }
     if (this.ctx?.state === 'suspended') this.ctx.resume();
@@ -125,6 +135,13 @@ class ThemeMusic {
     }
     if (!this.muted) this.play();
   }
+
+  /** the music's loudness per frequency right now; false when nothing is playing */
+  levels = (out: Uint8Array<ArrayBuffer>) => {
+    if (!this.ear || !this.el || this.el.paused) return false;
+    this.ear.getByteFrequencyData(out);
+    return true;
+  };
 
   setMuted(m: boolean) {
     this.muted = m;
@@ -153,6 +170,11 @@ class ThemeMusic {
   private duck(v: number) {
     this.target = v;
     if (this.el && !this.muted) this.play();
+  }
+
+  /** a world's entrance film is playing its own sound: the music steps back underneath it */
+  dip(on: boolean) {
+    this.duck(on ? 0.12 : MUSIC_VOLUME);
   }
 
   // Cropped transformation clip with short fades; the music dips underneath it.
@@ -206,6 +228,7 @@ class ThemeMusic {
     this.sfx = null;
     this.ctx?.close().catch(() => {});
     this.ctx = null;
+    this.ear = null;
   }
 }
 const audioFX = new ThemeMusic();
@@ -213,8 +236,6 @@ const audioFX = new ThemeMusic();
 (import.meta as { hot?: { dispose: (cb: () => void) => void } }).hot?.dispose(() => audioFX.shutdown());
 
 /* ============================ THEME TOKENS ======================== */
-// the header link of each world lights in its own colour when pointed at (literal class names, so Tailwind keeps them)
-const NAV_HOVER: Record<string, string> = { amber: 'hover:text-supernova', rose: 'hover:text-nebula', purple: 'hover:text-bigbang', cyan: 'hover:text-orbit' };
 type ThemeKey = 'amber' | 'rose' | 'purple' | 'cyan';
 
 export const THEME: Record<ThemeKey, {
@@ -484,16 +505,6 @@ export const HEROES: Hero[] = [
         rules: ['Bring your own device with Free Fire installed', 'Classic battle royale (BR) matches', 'Fair play — cheating disqualifies the team']
       },
       {
-        id: 'photography',
-        title: 'PHOTOGRAPHY',
-        tag: 'Creative · Photography',
-        team: 'Individual',
-        prize: '₹3,000',
-        split: [1500, 1000, 500],
-        desc: 'Capture the spirit of COSMOS\'27 through your lens — a photo series shot on the fest floor. Judged on storytelling, composition and creativity.',
-        rules: ['Original content shot during the fest', 'Phones and cameras both allowed', 'Submit before the deadline on the day']
-      },
-      {
         id: 'quiz-fun',   // id kept from the earlier quiz event: bookings, attendance and QR codes refer to it
         title: 'IPL AUCTION',
         tag: 'Cricket Mock Auction',
@@ -512,6 +523,16 @@ export const HEROES: Hero[] = [
           'Build a squad of 20 players, with at most 6 overseas players',
           'Squads are rated on balance and value — the strongest squad wins'
         ]
+      },
+      {
+        id: 'photography',
+        title: 'PHOTOGRAPHY',
+        tag: 'Creative · Photography',
+        team: 'Individual',
+        prize: '₹3,000',
+        split: [1500, 1000, 500],
+        desc: 'Capture the spirit of COSMOS\'27 through your lens — a photo series shot on the fest floor. Judged on storytelling, composition and creativity.',
+        rules: ['Original content shot during the fest', 'Phones and cameras both allowed', 'Submit before the deadline on the day']
       }
     ]
   }
@@ -805,7 +826,7 @@ function EventBriefing({ ev, leader, btn, onRegister }: { ev: EventItem; leader:
               ))}
             </div>
           </HudBox>
-          <button onClick={onRegister} className={`w-full py-3.5 ${btn} font-black tracking-widest uppercase shadow-lg text-xs`}>
+          <button onClick={onRegister} className={`bf-go w-full py-3.5 ${btn} font-black tracking-widest uppercase shadow-lg text-xs`}>
             GET A PASS FOR THIS EVENT
           </button>
         </div>
@@ -813,7 +834,7 @@ function EventBriefing({ ev, leader, btn, onRegister }: { ev: EventItem; leader:
       {/* a long list of details (the hackathon's) runs as one full-width strip under both columns, so neither
           column is left with an empty stretch */}
       {moreRight && (
-        <HudBox label="Good to know" inner="px-5 py-4" className="mt-2.5">
+        <HudBox label="Good to know" inner="px-5 py-4" className="mt-6">
           <dl className="bf-more bf-more-wide">
             {more.map((f) => (
               <div key={f.label}>
@@ -1256,9 +1277,12 @@ const backGlides = () => !reducedMotion() && !touchSmall();
 const lockUserScroll = (why: string, on: boolean) => {
   if (on) scrollLock.add(why); else scrollLock.delete(why);
   document.documentElement.style.overflow = scrollLock.size ? 'hidden' : '';
-  // while a switch glides, every screen drops the costly parts (see .glide-lite) and the page's scroll watchers and
-  // the orbiting planets pause (html.cz-glide), so all the frame time goes to the page moving
-  if (why === 'switch') { document.documentElement.classList.toggle('glide-lite', on); document.documentElement.classList.toggle('cz-glide', on); }
+  // while a switch glides the page's scroll watchers and the orbiting planets pause (html.cz-glide). Set two frames in:
+  // the class restyles the hero, and doing that in the first frame held the glide's start back
+  if (why === 'switch') {
+    const mark = () => document.documentElement.classList.toggle('cz-glide', scrollLock.has('switch'));
+    if (on) requestAnimationFrame(() => requestAnimationFrame(mark)); else mark();
+  }
 };
 
 /* A hard flick of the wheel or touchpad keeps sending scroll events for a moment after it ends (momentum). When a
@@ -1318,6 +1342,86 @@ const isTouchpad = (e: WheelEvent) => {
   return now < touchpadUntil;
 };
 
+/* The four worlds are read one at a time: a flick of the wheel or touchpad, soft or hard, moves exactly one world, and
+   scrolling in from the title above (or the passes below) always stops at the first (or last) world. While a move
+   runs, and while the leftovers of that same flick are still arriving, further input is swallowed; a new flick, or
+   a mouse wheel that keeps turning, moves on. Past either end the page scrolls normally again. Laptops only: phones
+   show the worlds as a plain list, and with reduced motion the page simply scrolls. */
+const worldGlide = { on: false };
+const installWorldSteps = (stage: () => HTMLElement | null, n: number) => {
+  if (reducedMotion() || !window.matchMedia('(pointer: fine)').matches) return () => {};
+  const QUIET = 130, NUDGE = 24;
+  let recent: { t: number; abs: number }[] = [], peak = 0;   // the flick so far: its last moments and its strongest push
+  let raf = 0, prevY = window.scrollY, lastWheel = -1e9, sum = 0, landed = -1e9, done = true, leaving = false, quiet = 0;
+  const stops = () => {
+    const el = stage();
+    if (!el || !el.offsetHeight || page2.restHidden || tfDrive.on) return null;
+    const first = el.getBoundingClientRect().top + window.scrollY - 80;
+    return { first, gap: (el.offsetHeight - (window.innerHeight - 80)) / (n - 1) };
+  };
+  const hold = (on: boolean) => lockUserScroll('worlds', on);
+  const glide = (to: number) => {
+    cancelAnimationFrame(raf);
+    const from = window.scrollY, t0 = performance.now(), ms = Math.min(620, 260 + Math.abs(to - from) * 0.55);
+    worldGlide.on = true; done = true; leaving = false; hold(true);
+    const step = (t: number) => {
+      const k = Math.min(1, Math.max(0, (t - t0) / ms)), e = 1 - Math.pow(1 - k, 3);
+      window.scrollTo({ top: from + (to - from) * e, behavior: 'instant' as ScrollBehavior });
+      if (k < 1) { raf = requestAnimationFrame(step); return; }
+      worldGlide.on = false; landed = performance.now(); prevY = window.scrollY; settle();
+    };
+    raf = requestAnimationFrame(step);
+  };
+  // the page is handed back once the flick has gone quiet
+  const settle = () => {
+    clearTimeout(quiet);
+    quiet = window.setTimeout(() => { if (worldGlide.on) return; if (performance.now() - lastWheel >= QUIET) hold(false); else settle(); }, QUIET);
+  };
+  const onWheel = (e: WheelEvent) => {
+    if (e.ctrlKey || Math.abs(e.deltaX) > Math.abs(e.deltaY) || !e.deltaY) return;
+    // the input's own clock, not ours: a busy moment on the page must not split one flick into two
+    const now = e.timeStamp || performance.now(), fresh = now - lastWheel > QUIET, abs = Math.abs(e.deltaY);
+    // leftovers of a flick only ever fade; a stronger push is a new flick, and steps that stay strong are the visitor
+    // scrolling on
+    if (fresh) { recent = []; peak = 0; leaving = false; }
+    const grew = recent.length > 2 && abs > Math.max(...recent.map((q) => q.abs)) * 1.5 + 8, steady = abs >= peak * 0.8;
+    peak = Math.max(peak, abs);
+    recent = [...recent.filter((q) => now - q.t < 120), { t: now, abs }];
+    lastWheel = now;
+    if (document.body.style.overflow === 'hidden' || leaving) return;
+    const s = stops();
+    if (!s) return;
+    const y = window.scrollY, at = (y - s.first) / s.gap, down = e.deltaY > 0;
+    if (!worldGlide.on && (at < -0.01 || at > n - 1 + 0.01)) return;
+    const swallow = () => { if (e.cancelable) e.preventDefault(); e.stopImmediatePropagation(); };
+    if (worldGlide.on) { swallow(); return; }
+    if (fresh || (grew && now - landed > 90) || (steady && now - landed > 450)) { if (done) { done = false; sum = 0; peak = abs; } }
+    if (done) { swallow(); settle(); return; }
+    const next = down ? Math.floor(at + 0.02) + 1 : Math.ceil(at - 0.02) - 1;
+    if (next < 0 || next > n - 1) { leaving = true; clearTimeout(quiet); hold(false); return; }   // out at either end
+    swallow();
+    sum += e.deltaY;
+    if (Math.abs(sum) >= NUDGE) glide(s.first + next * s.gap);
+  };
+  const onScroll = () => {
+    const y = window.scrollY, was = prevY;
+    prevY = y;
+    if (worldGlide.on || performance.now() - lastWheel > 260 || y === was) return;
+    const s = stops();
+    if (!s) return;
+    const reach = window.innerHeight * 0.3, last = s.first + (n - 1) * s.gap;
+    if (y > was && was < s.first - 2 && y >= s.first - reach) glide(s.first);
+    else if (y < was && was > last + 2 && y <= last + reach) glide(last);
+  };
+  window.addEventListener('wheel', onWheel, { passive: false, capture: true });
+  window.addEventListener('scroll', onScroll, { passive: true });
+  return () => {
+    cancelAnimationFrame(raf); clearTimeout(quiet); worldGlide.on = false; hold(false);
+    window.removeEventListener('wheel', onWheel, { capture: true });
+    window.removeEventListener('scroll', onScroll);
+  };
+};
+
 /* Smooth wheel scrolling (mouse wheels on desktop; touchpads and phones already glide natively). Each wheel step moves
    a target; the page eases towards it every frame. It steps aside whenever something else scrolls the page (a
    header jump, the keyboard, a page switch), inside popups and other inner scroll areas, while a scroll lock or a
@@ -1329,7 +1433,7 @@ const installSmoothWheel = () => {
   const stop = () => { cancelAnimationFrame(raf); raf = 0; lastSet = -1; };
   const step = (t: number) => {
     // someone else moved the page since our last frame: let them have it
-    if (lastSet >= 0 && Math.abs(window.scrollY - lastSet) > 3) { stop(); return; }
+    if (worldGlide.on || (lastSet >= 0 && Math.abs(window.scrollY - lastSet) > 3)) { stop(); return; }
     const dt = Math.min(0.05, (t - lastT) / 1000);
     lastT = t;
     current += (target - current) * (1 - Math.exp(-dt * 13));
@@ -1387,7 +1491,7 @@ const pageVar = (name: '--hero-out' | '--scene-dim', v: string) => {
 };
 // The techno-fest headline's progress (0..1), set on the few parts that use it rather than on the whole section
 // (an inherited value on the section restyled all of it every frame of the glide)
-const TF_P = '.tf-horizon, .tf-word, .tf-kicker, .tf-stat, .tf-emblem';
+const TF_P = '.tf-horizon, .tf-word, .tf-kicker, .tf-emblem';
 const setTfP = (sec: HTMLElement, v: string) => {
   const o = sec as HTMLElement & { _tfp?: HTMLElement[]; _tfv?: string };
   // re-found when the section re-rendered its parts
@@ -1395,6 +1499,50 @@ const setTfP = (sec: HTMLElement, v: string) => {
   if (o._tfv === v) return;
   o._tfv = v;
   for (const el of o._tfp) el.style.setProperty('--p', v);
+};
+
+/* Home <-> techno-fest. The techno-fest page waits just under the screen, already drawn (.page2-warm), and both pages move
+   as whole layers: the graphics card runs these animations by itself, so nothing the page's own code does meanwhile can
+   make them stutter (they used to be moved by script on every frame). The headline's words, line and boxes come in the
+   same way. Returns a function that ends the glide; done() runs once it has landed. */
+// The first time the headline is drawn the graphics card has to prepare its shadows and layers, which held the first switch
+// for a moment. So it is drawn once, too faint to see, soon after the site opens and while nothing is moving.
+const warmTechnoPage = () => {
+  const tf = document.querySelector<HTMLElement>('.tf-sec'), page = tf?.closest<HTMLElement>('.page2-warm');
+  if (!tf || !page || tfDrive.on) return;
+  const at = { transform: `translate3d(0,${-tf.getBoundingClientRect().top}px,0)`, opacity: .004 };
+  page.animate([at, at], { duration: 500 });
+  // the parts half faded too, as they are on their way in: that is drawn differently from standing still
+  tf.querySelectorAll<HTMLElement>('.tf-word, .tf-kicker, .tf-pl, .tf-horizon').forEach((el) =>
+    el.animate([{ transform: 'translateX(40px)', opacity: .2 }, { transform: 'none', opacity: .9 }], { duration: 400 }));
+};
+const glidePages = (down: boolean, done: () => void) => {
+  const tf = document.querySelector<HTMLElement>('.tf-sec'), page = tf?.closest<HTMLElement>('.page2-warm'), hero = document.querySelector<HTMLElement>('.hero-band');
+  if (!tf || !page || !hero) { done(); return () => {}; }
+  page.getAnimations().forEach((x) => x.cancel());
+  const dist = tf.getBoundingClientRect().top;   // how far under the top of the screen it waits
+  const D = touchSmall() ? 760 : 900, easing = 'cubic-bezier(.22,.7,.16,1)';
+  const pages = [
+    page.animate([{ transform: 'translate3d(0,0,0)' }, { transform: `translate3d(0,${-dist}px,0)` }], { duration: D, easing, fill: 'both', direction: down ? 'normal' : 'reverse' }),
+    hero.animate([{ transform: 'translate3d(0,0,0)', opacity: 1 }, { transform: `translate3d(0,${-dist * 1.07}px,0)`, opacity: .05 }], { duration: D, easing, fill: 'both', direction: down ? 'normal' : 'reverse' })
+  ];
+  const parts: Animation[] = [];
+  const part = (sel: string, from: (el: HTMLElement, i: number) => Keyframe, at: number, step: number, len: number) =>
+    tf.querySelectorAll<HTMLElement>(sel).forEach((el, i) => {
+      const off = { opacity: 0, ...from(el, i) };
+      parts.push(down
+        ? el.animate([off, {}], { duration: len, delay: D * at + i * step, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'backwards' })
+        : el.animate([{}, off], { duration: D * .5, easing: 'ease-in', fill: 'forwards' }));
+    });
+  part('.tf-word', (el) => { const s = Number(getComputedStyle(el).getPropertyValue('--from')) || 1; return { transform: `translateX(${s * 30}vw)` }; }, .16, 34, 520);
+  part('.tf-kicker', () => ({ transform: 'translateY(18px)' }), .5, 0, 380);
+  part('.tf-pl', () => ({ transform: 'translateY(34px)' }), .52, 60, 440);
+  part('.tf-horizon', () => ({}), .3, 0, 500);
+  let over = false;
+  const end = () => { if (over) return; over = true; window.clearTimeout(cap); done(); };
+  pages[0].onfinish = end;
+  const cap = window.setTimeout(end, D + 1200);   // a hidden tab pauses animations: never get stuck between the pages
+  return () => { over = true; window.clearTimeout(cap); pages.forEach((x) => x.cancel()); if (!down) parts.forEach((x) => x.cancel()); };
 };
 
 export type StageState = {
@@ -1424,13 +1572,12 @@ const QUAD = [
   { text: 'text-orbit-light',     border: 'border-orbit/50',     glow: 'shadow-[0_0_26px_rgba(78,168,255,0.22)]',  dot: '#4ea8ff' }
 ];
 
+// the loading screen's canvas scene (index.html), which the entry page takes over
+type GalaxyWindow = Window & { __galaxy?: { canvas: HTMLCanvasElement; show: () => void; launch: () => void; puff: (x: number, y: number, n: number, back: number) => void } };
+
 // Cards sit on a neutral border; their theme border and glow only light up on hover.
 const onHover = (cls: string) => cls.split(' ').map((c) => `hover:${c}`).join(' ');
 
-const GATE_MOTES = Array.from({ length: 26 }, (_, i) => {
-  const r = (n: number) => { const x = Math.sin(i * 12.9898 + n * 78.233) * 43758.5453; return x - Math.floor(x); };
-  return { left: r(1) * 100, size: 1.5 + r(2) * 2.5, dur: 9 + r(3) * 10, delay: -r(4) * 18, color: QUAD[Math.floor(r(5) * 4) % 4].dot };
-});
 
 const MOTION_CSS = `
 /* HUD boxes (HudBox): the DATES panel's look. The outer layer is the gold-to-cyan edge, the inner the panel. */
@@ -2277,7 +2424,7 @@ html.custom-scroll::-webkit-scrollbar { display: none; }
   /* a warm glow on the shared scene; no edges of its own, so the section has no visible top or bottom line */
   background: radial-gradient(60rem 30rem at 85% 22rem, rgba(166,178,207,.07), transparent 70%); }
 .tl-block { display: grid; gap: 2.25rem; }
-.tl-block + .tl-block { margin-top: 5.5rem; }
+.tl-block + .tl-block { margin-top: calc(var(--sec-y) * 2); }
 @media (min-width: 1024px) {
   .tl-block { grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); gap: 2.5rem; align-items: start; }
 
@@ -2666,11 +2813,16 @@ html.custom-scroll::-webkit-scrollbar { display: none; }
 /* Second page while the hero is up: skipped (no size, not painted) but its layout is kept for EXPLORE */
 .page2-off { content-visibility: hidden; contain-intrinsic-size: none; }
 @supports not (content-visibility: hidden) { .page2-off { display: none; } }
+/* the techno-fest page while the hero is up: one layer, laid out just below the screen so it is drawn ahead of time */
+.page2 { will-change: transform; }
+.page2-warm { position: fixed; left: 0; right: 0; top: calc(100vh + 5rem); }
+/* the drifting shards join once the page has landed: starting their canvas mid-switch held it for a tenth of a second */
+.tf-sec canvas { transition: opacity .6s ease, visibility .6s; }
+.page2-warm .tf-sec canvas { opacity: 0; visibility: hidden; transition: none; }
 
 /* The section's one layout (sliding in, as its own page, sliding out): 5rem under the header whose short fade
    blends into the arena while it rises, so nothing about its backdrop changes when a switch ends */
-.tf-sec.tf-full { padding-top: 5rem;
-  -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 5rem); mask-image: linear-gradient(180deg, transparent 0, #000 5rem); }
+.tf-sec.tf-full { padding-top: 5rem; -webkit-mask-image: none; mask-image: none; }   /* no full-screen mask: it was blended again on every frame of the switch */
 
 /* Techno-fest section: no hard edge with the hero — its top dissolves into the 3D arena through a soft
    fade that is long while the section is just rising (the hero melts into dark steel) and tightens as it
@@ -2713,15 +2865,10 @@ html.custom-scroll::-webkit-scrollbar { display: none; }
   100% { filter: brightness(1); }
 }
 .tf-emblem { transform: translate(-50%, -50%) scale(calc(0.75 + var(--p) * 0.35)) rotate(calc((1 - var(--p)) * -20deg)); will-change: transform; }
-/* Big screens while the switch glides (html.glide-lite, see lockUserScroll): no fade mask over the full-screen section
-   (it makes the browser re-blend the whole section every frame), no shard canvas and no glow filter on the horizon */
-.glide-lite .tf-sec { -webkit-mask-image: none; mask-image: none; }
-.glide-lite .tf-sec canvas { visibility: hidden; }
-.glide-lite .tf-hz-line { filter: none; }
 /* Every part that moves while EXPLORE (or the way back) assembles the headline sits on its own layer. The section has
    a fade mask, so a part painted into it would make the browser repaint the whole full-screen section on every
    frame of the switch, which on high-resolution screens is millions of pixels per frame. */
-.tf-sec .tf-kicker, .tf-sec .tf-stat { will-change: transform, opacity; }
+.tf-sec .tf-kicker, .tf-sec .tf-pl { will-change: transform, opacity; }
 .tf-horizon { will-change: transform; }
 .tf-metal { background: linear-gradient(180deg, #ffffff 0%, #e2e8f0 45%, #94a3b8 60%, #e2e8f0 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .tf-gold { background: linear-gradient(180deg, #fff6b8 0%, #eef2fa 35%, #c2cce3 60%, #a6b2cf 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }
@@ -2769,7 +2916,6 @@ html.custom-scroll::-webkit-scrollbar { display: none; }
 .tier-low .tf-hz-line { filter: none; stroke-width: 2.6; }
 .tier-low .tf-hz-core { box-shadow: 0 0 10px 3px rgba(200,215,255,.7); }
 .tier-low .pass-card { filter: none !important; transition: transform .4s cubic-bezier(.2,.8,.2,1), opacity .3s ease; }
-.tier-low .pass-deck:not(.is-rest) .pass-slot:not(.pass-on) { opacity: .72; }
 .tier-low .cert-spark { display: none; }
 .tier-low .backdrop-blur-sm { -webkit-backdrop-filter: none; backdrop-filter: none; }
 .tier-low .pv-vault, .tier-low .cert-scan { animation: none; }
@@ -2848,12 +2994,12 @@ function Countdown() {
           {i > 0 && (
             <span className="font-sans font-semibold leading-none text-slate-300/80" style={{ fontSize: 'clamp(1.6rem, min(5.5vw, 6.4vh), 3.25rem)' }}>:</span>
           )}
-          <div className="flex flex-col items-center">
+          <div className={`cd-u cd-u${i} flex flex-col items-center`}>
             {/* each figure rolls to its next value, like a doomsday clock's drums turning */}
             <span className="cd-num font-sans font-semibold leading-none tabular-nums" style={{ fontSize: 'clamp(1.6rem, min(5.5vw, 6.4vh), 3.25rem)' }} aria-label={String(item.val)}>
               {String(item.val).padStart(2, '0').split('').map((c, k, all) => <RollDigit key={all.length - k} d={+c} />)}
             </span>
-            <span className="mt-3 font-sans font-bold text-[9px] sm:text-xs text-slate-200" style={{ letterSpacing: '0.3em', marginRight: '-0.3em' }}>
+            <span className="cd-l mt-3 font-sans font-bold text-[9px] sm:text-xs" style={{ letterSpacing: '0.3em', marginRight: '-0.3em' }}>
               {item.label}
             </span>
           </div>
@@ -3156,7 +3302,7 @@ function CertificatePage({ profile, onMyPass }: { profile: Profile | null; onMyP
       history.pushState(null, '', '#certificate/results');
       window.scrollTo({ top: 0 });
     } catch {
-      window.alert('Sorry, the certificates could not be created on this browser. Please try another browser.');
+      notify('Sorry, the certificates could not be created on this browser. Please try another browser.');
     }
   };
 
@@ -3187,15 +3333,15 @@ function CertificatePage({ profile, onMyPass }: { profile: Profile | null; onMyP
     const id = optimusId.trim().toUpperCase();
     const nm = normalizeName(name);
     if (!isOptimusId(id)) {
-      window.alert('Please enter a valid Cosmos ID, e.g. COS27-4821.');
+      notify('Please enter a valid Cosmos ID, e.g. COS27-4821.');
       return;
     }
     if (!nm) {
-      window.alert('Please enter your full name.');
+      notify('Please enter your full name.');
       return;
     }
     if (!isCapsName(nm)) {
-      window.alert('Name must be in CAPITAL LETTERS only (for example: JOSEPH VIJAY).');
+      notify('Name must be in CAPITAL LETTERS only (for example: JOSEPH VIJAY).');
       return;
     }
     if (BACKEND_ENABLED) {
@@ -3210,7 +3356,7 @@ function CertificatePage({ profile, onMyPass }: { profile: Profile | null; onMyP
           window.scrollTo({ top: 0, behavior: 'smooth' });
         } else await issue(claim);
       } catch (err) {
-        window.alert(backendError(err));
+        notify(backendError(err));
       } finally {
         setBusy(false);
       }
@@ -3218,7 +3364,7 @@ function CertificatePage({ profile, onMyPass }: { profile: Profile | null; onMyP
     }
     const owner = findProfile(id);
     if (owner && owner.name !== nm) {
-      window.alert('This name does not match the name registered for this Cosmos ID.');
+      notify('This name does not match the name registered for this Cosmos ID.');
       return;
     }
     const attended = attendedEvents(id).map(find).filter((ev): ev is (typeof ALL_EVENTS)[number] => !!ev);
@@ -3237,18 +3383,18 @@ function CertificatePage({ profile, onMyPass }: { profile: Profile | null; onMyP
     e.preventDefault();
     if (!pending) return;
     // Every question must be answered before the certificates are made (the server checks the same).
-    if (!fb.rating) { window.alert('Please rate COSMOS\'27 from 1 to 5 stars.'); return; }
-    if (!fb.bestEvent) { window.alert('Please pick your favourite event.'); return; }
-    if (!fb.liked.trim()) { window.alert('Please tell us what you liked most.'); return; }
-    if (!fb.improve.trim()) { window.alert('Please tell us what we can do better.'); return; }
-    if (!fb.recommend) { window.alert('Please say whether you would recommend COSMOS to a friend.'); return; }
+    if (!fb.rating) { notify('Please rate COSMOS\'27 from 1 to 5 stars.'); return; }
+    if (!fb.bestEvent) { notify('Please pick your favourite event.'); return; }
+    if (!fb.liked.trim()) { notify('Please tell us what you liked most.'); return; }
+    if (!fb.improve.trim()) { notify('Please tell us what we can do better.'); return; }
+    if (!fb.recommend) { notify('Please say whether you would recommend COSMOS to a friend.'); return; }
     setBusy(true);
     try {
       const claim = await submitFeedback(pending.optimus_id, pending.name, { ...fb, liked: fb.liked.trim(), improve: fb.improve.trim(), recommend: fb.recommend });
       setPending(null);
       await issue(claim);
     } catch (err) {
-      window.alert(backendError(err));
+      notify(backendError(err));
     } finally {
       setBusy(false);
     }
@@ -3331,7 +3477,7 @@ function CertificatePage({ profile, onMyPass }: { profile: Profile | null; onMyP
         <p className="cert-in text-slate-300 text-sm sm:text-base" style={{ animationDelay: '.48s' }}>
           {pending
             ? 'Your details are verified. Tell us how COSMOS\'27 went, and your certificates are ready as PDFs right after.'
-            : 'Enter your Cosmos ID and your full name in capital letters, exactly as registered. After a short feedback form you get a PDF certificate for every event of your pass.'}
+            : 'Enter your Cosmos ID and your full name, exactly as registered. After a short feedback form you get a PDF certificate for every event of your pass.'}
         </p>
       </div>
 
@@ -3422,14 +3568,14 @@ function CertificatePage({ profile, onMyPass }: { profile: Profile | null; onMyP
           />
         </div>
         <div>
-          <label htmlFor="cert-name" className="text-xs font-mono font-bold tracking-widest text-slate-400 block mb-1.5">NAME (CAPITAL LETTERS ONLY)</label>
+          <label htmlFor="cert-name" className="text-xs font-mono font-bold tracking-widest text-slate-400 block mb-1.5">FULL NAME</label>
           <input
             id="cert-name"
             type="text"
             autoComplete="name"
             placeholder="e.g. JOSEPH VIJAY"
             value={name}
-            onChange={(e) => setName(e.target.value)}
+            onChange={(e) => setName(capsName(e))}
             className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-3 text-sm tracking-wide focus:outline-none focus:border-cyan-400"
           />
         </div>
@@ -3442,22 +3588,14 @@ function CertificatePage({ profile, onMyPass }: { profile: Profile | null; onMyP
           <Award className="w-4 h-4" /> {busy ? 'CREATING CERTIFICATES…' : 'GET CERTIFICATE'}
         </button>
         {notice === 'locked' && (
-          <div role="status" className="rounded-2xl tf-plate tf-plate-sm border border-amber-500/40 bg-amber-500/10 px-5 py-4 lg:py-2.5 text-center space-y-1.5 lg:space-y-1">
-            <p className="text-sm font-black tracking-widest text-amber-300">CERTIFICATES OPEN AFTER THE EVENT</p>
-            <p className="text-sm lg:text-xs text-slate-300">
-              Participate in COSMOS'27 on Feb 11 – 12, 2027, then come back here after the fest to get your certificate.
-            </p>
-          </div>
+          <Note tone="warn" title="Certificates open after the event">Participate in COSMOS'27 on Feb 11 – 12, 2027, then come back here after the fest to get your certificate.</Note>
         )}
         {notice === 'none' && (
-          <div role="status" className="rounded-2xl tf-plate tf-plate-sm border border-rose-500/40 bg-rose-500/10 px-5 py-4 lg:py-2.5 text-center space-y-1.5 lg:space-y-1">
-            <p className="text-sm font-black tracking-widest text-rose-300">{BACKEND_ENABLED ? 'NO PASS FOUND' : 'NO ATTENDANCE FOUND'}</p>
-            <p className="text-sm lg:text-xs text-slate-300">
-              {BACKEND_ENABLED
-                ? 'This Cosmos ID has no registered pass, so there are no certificates. Contact the organisers if this looks wrong.'
-                : 'Certificates are issued only for events where your QR was scanned. Contact the organisers if this looks wrong.'}
-            </p>
-          </div>
+          <Note title={BACKEND_ENABLED ? 'No pass found' : 'No attendance found'}>
+            {BACKEND_ENABLED
+              ? 'This Cosmos ID has no registered pass, so there are no certificates. Contact the organisers if this looks wrong.'
+              : 'Certificates are issued only for events where your QR was scanned. Contact the organisers if this looks wrong.'}
+          </Note>
         )}
       </form>
       )}
@@ -3473,32 +3611,18 @@ function PassStatus({ data }: { data: MyPassData | null }) {
   if (!data.passes.length) {
     return <p className="text-sm text-slate-300">You have not registered for a pass yet. Pick one in <span className="font-bold text-white">FEST PASSES</span> to book your events.</p>;
   }
-  const chip = (ok: boolean, yes: string, no: string) => (
-    <span className={`shrink-0 px-2 py-0.5 rounded text-[10px] font-mono font-bold tracking-widest border ${ok ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40' : 'bg-amber-500/10 text-amber-300 border-amber-500/30'}`}>
-      {ok ? yes : no}
-    </span>
-  );
   const days = [...new Set(data.events.map((e) => e.day))].sort();
   return (
-    <div className="text-left space-y-4">
+    <div className="bk">
       {days.map((day) => (
-        <div key={day} className="rounded-2xl tf-plate tf-plate-sm bg-slate-950 border border-slate-800 overflow-hidden">
-          <div className="flex items-center justify-between gap-3 px-4 py-2.5 bg-slate-900 border-b border-slate-800">
-            <span className="text-xs font-mono font-black tracking-widest text-white">DAY {day + 1} · {FEST_DAYS[day]}</span>
-            {chip(data.entryDays.includes(day), 'AT THE FEST', 'GATE CHECK-IN PENDING')}
-          </div>
-          <ul className="divide-y divide-slate-800/80">
+        <section key={day}>
+          <h3>Day {day + 1}, {FEST_DAYS[day]}<span className={data.entryDays.includes(day) ? 'is-in' : ''}>{data.entryDays.includes(day) ? 'Checked in' : 'Not checked in'}</span></h3>
+          <ul>
             {data.events.filter((e) => e.day === day).map((e) => (
-              <li key={e.eventId} className="flex items-center justify-between gap-3 px-4 py-2.5">
-                <span className="min-w-0">
-                  <span className="block text-sm font-bold text-slate-100 truncate">{eventTitle(e.eventId)}</span>
-                  <span className="block text-[10px] font-mono tracking-widest text-slate-500">{KIND_LABEL[EVENT_SCHEDULE[e.eventId]?.kind ?? 'nontech'].toUpperCase()}</span>
-                </span>
-                {chip(e.attended, 'ATTENDED', 'BOOKED')}
-              </li>
+              <li key={e.eventId}>{eventTitle(e.eventId)}{e.attended && <span><CheckCircle className="w-3.5 h-3.5" aria-hidden="true" /> Attended</span>}</li>
             ))}
           </ul>
-        </div>
+        </section>
       ))}
     </div>
   );
@@ -3521,7 +3645,9 @@ function MyPassPage({ profile, onProfile, authUser, authReady }: {
   profile: Profile | null; onProfile: (p: Profile | null) => void;
   authUser: AuthUser | null; authReady: boolean;
 }) {
-  const [form, setForm] = useState({ name: '', email: '', phone: '', college: '' });
+  const [form, setForm] = useState({ name: '', initial: '', email: '', phone: '', college: '' });
+  const [tab, setTab] = useState<'qr' | 'events'>('qr');   // phones: the QR and the bookings take turns, so the page never scrolls
+  const [errs, setErrs] = useState<{ name?: string; college?: string; phone?: string; email?: string }>({});
   const [busy, setBusy] = useState(false);
   const [remember, setRemember] = useState(true);
   // Only accounts the server says may scan (admins, the staff list, and Cosmos IDs an admin gave attendance-portal access)
@@ -3537,7 +3663,7 @@ function MyPassPage({ profile, onProfile, authUser, authReady }: {
     setBusy(true);
     // noted for after the sign-in (Google reloads the page): an admin goes straight on to the admin panel
     try { sessionStorage.setItem(ADMIN_HOP_KEY, '1'); } catch { /* storage blocked */ }
-    signInWithGoogle(remember).catch((err) => window.alert(backendError(err))).finally(() => setBusy(false));
+    signInWithGoogle(remember).catch((err) => notify(backendError(err))).finally(() => setBusy(false));
   };
   // Just signed in here: an admin account opens the admin panel; everyone else stays on My Pass.
   useEffect(() => {
@@ -3585,113 +3711,144 @@ function MyPassPage({ profile, onProfile, authUser, authReady }: {
 
   const create = (e: React.FormEvent) => {
     e.preventDefault();
-    const name = normalizeName(form.name);
-    if (!name || (!BACKEND_ENABLED && !form.email.trim()) || !form.phone.trim() || !form.college.trim()) {
-      window.alert('Please fill in all the details.');
-      return;
-    }
-    if (!isCapsName(name)) {
-      window.alert('Name must be in CAPITAL LETTERS only (for example: JOSEPH VIJAY).');
-      return;
-    }
-    // An Indian mobile number: 10 digits starting 6 – 9, and not a made-up one (the server checks 10 digits too)
-    const phoneErr = mobileError(form.phone);
-    if (phoneErr) { window.alert(phoneErr); return; }
+    const name = normalizeName(`${form.name} ${form.initial}`);   // kept as one name, the initial last: SHARVAN R
+    // each mistake is shown under its own box, and the first one gets the cursor
+    const bad: typeof errs = {
+      name: !form.name.trim() ? 'Please enter your name.' : form.name.replace(/[^A-Z]/g, '').length < 2 || !isCapsName(name) ? 'Please enter your name, letters only.' : '',
+      college: collegeError(form.college),
+      email: BACKEND_ENABLED || /^\S+@\S+\.\S+$/.test(form.email.trim()) ? '' : 'Please enter your email address.',
+      // An Indian mobile number: 10 digits starting 6 – 9, and not a made-up one (the server checks 10 digits too)
+      phone: mobileError(form.phone)
+    };
+    setErrs(bad);
+    const first = (['name', 'college', 'email', 'phone'] as const).find((k) => bad[k]);
+    if (first) { document.getElementById(`mp-${first}`)?.focus(); return; }
     if (BACKEND_ENABLED) {
       // The server issues the ID and takes the email from the verified Google account.
       setBusy(true);
       createMyProfile({ name, phone: form.phone.trim(), college: form.college.trim() })
-        .then(onProfile, (err) => window.alert(backendError(err)))
+        .then(onProfile, (err) => notify(backendError(err)))
         .finally(() => setBusy(false));
       return;
     }
     onProfile(createProfile({ name, email: form.email.trim(), phone: form.phone.trim(), college: form.college.trim() }));
   };
 
-  const field = 'w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-amber-400';
-  const label = 'text-xs font-mono font-bold tracking-widest text-slate-400 block mb-1.5';
+  const set = (k: 'name' | 'initial' | 'college' | 'email' | 'phone', v: string) => { setForm((f) => ({ ...f, [k]: v })); setErrs((x) => ({ ...x, [k]: '' })); };
+  const wrong = (k: keyof typeof errs) => errs[k] && <p id={`mp-${k}-err`} role="alert" className="cid-err">{errs[k]}</p>;
+  const fields = (
+    <>
+      <div>
+        <div className="cid-name">
+          <div>
+            <label htmlFor="mp-name" className="cid-lbl">Name</label>
+            <input id="mp-name" type="text" autoComplete="given-name" autoCapitalize="characters" spellCheck={false} maxLength={70} placeholder="VIJAY" value={form.name}
+              aria-invalid={!!errs.name} aria-describedby={errs.name ? 'mp-name-err' : undefined} onChange={(e) => set('name', capsName(e))} className="cid-in" />
+          </div>
+          <div>
+            <label htmlFor="mp-initial" className="cid-lbl">Initial</label>
+            <input id="mp-initial" type="text" autoComplete="off" autoCapitalize="characters" spellCheck={false} maxLength={6} placeholder="J" value={form.initial}
+              onChange={(e) => set('initial', capsName(e).replace(/[^A-Z]+/g, ' '))} className="cid-in" />
+          </div>
+        </div>
+        {wrong('name')}
+      </div>
+      <div>
+        <label htmlFor="mp-college" className="cid-lbl">College</label>
+        <CollegeField id="mp-college" value={form.college} onChange={(v) => set('college', v)} error={errs.college} className="cid-in" />
+        {wrong('college')}
+      </div>
+      {!BACKEND_ENABLED && (
+        <div>
+          <label htmlFor="mp-email" className="cid-lbl">Email</label>
+          <input id="mp-email" type="email" autoComplete="email" placeholder="you@gmail.com" value={form.email} aria-invalid={!!errs.email}
+            aria-describedby={errs.email ? 'mp-email-err' : undefined} onChange={(e) => set('email', e.target.value)} className="cid-in" />
+          {wrong('email')}
+        </div>
+      )}
+      <div>
+        <label htmlFor="mp-phone" className="cid-lbl">Mobile number</label>
+        <PhoneField value={form.phone} onChange={(v) => set('phone', v)} error={errs.phone} className="cid-in" />
+      </div>
+      <button type="submit" disabled={busy} className="idkey w-full disabled:opacity-60">
+        <QrCode className="w-5 h-5" aria-hidden="true" /> <span>{busy ? 'Creating…' : 'Get Cosmos ID'}</span>
+      </button>
+    </>
+  );
+  // the ID card: it fills in as the visitor types, and stays as their card once the ID is made
+  const mine = profile ?? { name: normalizeName(`${form.name} ${form.initial}`), college: form.college };
+  const badge = (
+    <div className="cid-badge" aria-hidden={profile ? undefined : true}>
+      <span className="cid-slot" />
+      <img src={COSMOS_LOGO} alt="" className="cid-logo" />
+      <svg className="cid-face" viewBox="0 0 202 220">
+        <circle cx="101" cy="108" r="92" fill="#fff" opacity=".2" />
+        <path d="M14 244c2-54 30-78 87-78s85 24 87 78z" fill="#f4f1ff" /><path d="M62 174h78v24q-39 18-78 0z" fill="#cfc8e6" />
+        <rect x="24" y="88" width="18" height="44" rx="8" fill="#b9b0d6" /><rect x="160" y="88" width="18" height="44" rx="8" fill="#b9b0d6" />
+        <circle cx="101" cy="108" r="68" fill="#fff" /><path d="M101 40a68 68 0 0 1 0 136 74 74 0 0 0 0-136z" fill="#ddd7ee" />
+        <rect x="47" y="72" width="108" height="76" rx="37" fill="#17122e" /><path d="M58 108c0-18 12-28 30-28h22c-26 6-36 20-38 46-9-2-14-8-14-18z" fill="#7a5cc8" />
+        <circle cx="132" cy="96" r="5" fill="#fff" /><circle cx="121" cy="88" r="2.5" fill="#fff" />
+      </svg>
+      <div className="cid-foot">
+        <b className={mine.name ? '' : 'is-empty'}>{mine.name || 'YOUR NAME'}</b>
+        <span className={mine.college ? '' : 'is-empty'}>{mine.college || 'Your college'}</span>
+        {profile ? <span className="cid-no cid-no-big">{profile.id}</span> : <span className="cid-no">COS27-<i>••••</i><QrCode className="w-7 h-7" /></span>}
+      </div>
+    </div>
+  );
 
   return (
-    <section className={`mp-page min-h-[calc(100vh-5rem)] px-4 sm:px-6 lg:px-8 pt-8 pb-28 sm:py-14 max-w-5xl mx-auto ${profile ? 'mp-has-id' : ''}`}>
-
-      <div className="mp-head relative text-center max-w-2xl mx-auto mt-8 mb-10 space-y-3">
-        {/* Label: wide display type between energon hazard stripes (same as "Fest passes"), on a dark plate so the
-            arena behind it (rings, lights) never runs through the letters */}
-        <div className="mp-plate inline-flex items-center gap-3 sm:gap-4">
-          <span className="pass-hatch" style={{ ['--c' as string]: '#c2cce3' }} aria-hidden="true" />
-          <span className="lead-label text-xs sm:text-sm">My pass</span>
-          <span className="pass-hatch lead-hatch-r" style={{ ['--c' as string]: '#c2cce3' }} aria-hidden="true" />
-        </div>
-        <h1 className="text-4xl sm:text-6xl font-black tracking-tight uppercase bg-clip-text text-transparent bg-gradient-to-r from-slate-200 via-amber-400 to-yellow-500">
-          {profile ? 'Your Cosmos ID' : 'Get Your Cosmos ID'}
-        </h1>
-        <p className="text-slate-300 text-sm sm:text-base">
-          {profile
-            ? 'Show this QR at the gate when you arrive and again at each event you booked. Certificates are issued only for events where you were scanned.'
-            : 'Every participant needs an Cosmos ID to register, join a team and get certificates.'}
-        </p>
+    <section className="mp-page">
+      <div className="mp-top">
+        <h1>{profile ? 'Your Cosmos ID' : 'Get your Cosmos ID'}</h1>
+        <p>{profile ? 'Show this QR at the gate and at every event you booked.' : 'You need it to register, join a team and get certificates.'}</p>
       </div>
 
       {profile ? (
-        <div className="mp-idcard max-w-xl mx-auto rounded-3xl tf-plate bg-slate-900/90 border border-slate-800 p-6 sm:p-8 space-y-6 text-center">
-          {/* laptops: the ID and its QR on the left, the bookings and actions on the right, all on one screen */}
-          <div className="mp-id-left space-y-6">
-          <div>
-            <p className="text-[11px] font-mono tracking-[0.3em] text-slate-400">COSMOS ID</p>
-            <p className="mt-1 text-3xl sm:text-4xl font-black tracking-widest text-amber-300 font-mono">{profile.id}</p>
-            <p className="mt-2 text-lg font-black tracking-wide text-white">{profile.name}</p>
-            <p className="text-xs text-slate-400">{profile.college}</p>
-          </div>
-          <div className="relative mx-auto w-56 sm:w-64 aspect-square rounded-2xl bg-white p-3">
-            {qr && <img src={qr} alt={`QR code for ${profile.id}`} className="w-full h-full" />}
-          </div>
-          {BACKEND_ENABLED && (
-            <p className="text-[11px] font-mono text-slate-400 leading-relaxed">
-              One QR for the whole fest: the gate on both days and every event you booked. It never changes and works
-              without internet, so you can save a screenshot. Keep it to yourself: it is your entry.
-            </p>
-          )}
-          </div>
-          <div className="mp-id-right space-y-6">
-          {BACKEND_ENABLED && <div className="mp-list"><PassStatus data={myPass} /></div>}
-          {/* Staff only: shown when this Google account is on the server's staff list. The buttons are a
-              convenience; the scanner and admin pages (and the database) check the account again themselves. */}
-          {BACKEND_ENABLED && staff && (
-            <div className="rounded-2xl tf-plate tf-plate-sm border border-amber-500/30 bg-amber-500/5 p-4 space-y-3 text-left">
-              <p className="text-[10px] font-mono font-bold tracking-widest text-amber-300">{staff.role === 'scanner' ? 'ATTENDANCE PORTAL ACCESS' : `STAFF TOOLS · ${staff.role.toUpperCase()}`}</p>
-              <div className={`grid gap-3 ${staff.role === 'admin' ? 'sm:grid-cols-2' : ''}`}>
-                <button onClick={() => openStaffPage('#scan')} className="tfb tfb-gold w-full px-4 py-3.5 text-xs tracking-[0.2em]">
-                  <ScanLine className="w-4 h-4" /> {staff.role === 'scanner' ? 'OPEN ATTENDANCE PORTAL' : 'OPEN SCANNER'}
-                </button>
-                {staff.role === 'admin' && (
-                  <button onClick={() => openStaffPage('#admin')} className="tfb tfb-blue w-full px-4 py-3.5 text-xs tracking-[0.2em]">
-                    <Shield className="w-4 h-4" /> OPEN ADMIN PANEL
-                  </button>
-                )}
-              </div>
+        <div className="cid cid-mine" data-tab={tab}>
+          {badge}
+          <div className="cid-form">
+          {BACKEND_ENABLED && !!myPass?.passes.length && (
+            <div className="idq-tabs" role="tablist" aria-label="My pass">
+              {([['qr', 'Entry QR'], ['events', 'My events']] as const).map(([k, l]) => (
+                <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)}>{l}</button>
+              ))}
             </div>
           )}
-          <div className="flex flex-col sm:flex-row gap-3 justify-center">
-            {qr && !BACKEND_ENABLED && (
-              <a
-                href={qr}
-                download={`${profile.id}-QR.png`}
-                className="tfb tfb-gold px-6 py-3.5 text-xs tracking-[0.2em]"
-              >
-                <Download className="w-4 h-4" /> DOWNLOAD QR
-              </a>
+          <div className="idq">
+            <div className="idq-code">{qr && <img src={qr} alt={`QR code for ${profile.id}`} />}</div>
+            <div>
+              <h2>Your entry QR</h2>
+              {BACKEND_ENABLED
+                ? <p>One QR for the whole fest. It works without internet, so save a screenshot, and keep it to yourself.</p>
+                : <p>Show it at the gate and at each event you booked.</p>}
+            </div>
+          </div>
+          {BACKEND_ENABLED && <div className="idq-list"><PassStatus data={myPass} /></div>}
+          {/* Staff only: shown when this Google account is on the server's staff list. The buttons are a
+              convenience; the scanner and admin pages (and the database) check the account again themselves. */}
+          <div className="idq-go">
+            {BACKEND_ENABLED && staff && (
+              <button type="button" onClick={() => openStaffPage('#scan')} className="tfb tfb-gold px-5 py-3 text-xs">
+                <ScanLine className="w-4 h-4" /> {staff.role === 'scanner' ? 'Attendance portal' : 'Open scanner'}
+              </button>
             )}
-            <button
-              onClick={() => { if (BACKEND_ENABLED) signOutUser(); else { signOutProfile(); onProfile(null); } }}
-              className="tfb tfb-blue px-6 py-3.5 text-xs tracking-[0.2em]"
-            >
-              SIGN OUT
-            </button>
+            {BACKEND_ENABLED && staff?.role === 'admin' && (
+              <button type="button" onClick={() => openStaffPage('#admin')} className="tfb tfb-gold px-5 py-3 text-xs">
+                <Shield className="w-4 h-4" /> Admin panel
+              </button>
+            )}
+            {qr && !BACKEND_ENABLED && (
+              <a href={qr} download={`${profile.id}-QR.png`} className="tfb tfb-gold px-5 py-3 text-xs"><Download className="w-4 h-4" /> Download QR</a>
+            )}
+            <button type="button" onClick={() => { if (BACKEND_ENABLED) signOutUser(); else { signOutProfile(); onProfile(null); } }} className="tfb tfb-blue px-5 py-3 text-xs">Sign out</button>
           </div>
           </div>
         </div>
       ) : BACKEND_ENABLED ? (
-        <div className="max-w-xl mx-auto rounded-3xl tf-plate bg-slate-950/90 border border-amber-400/30 p-6 sm:p-8 space-y-5">
+        <div className="cid">
+          {badge}
+          <div className="cid-form">
           {!authReady ? (
             <p className="text-center text-sm font-mono text-slate-400">Checking your sign-in…</p>
           ) : !authUser ? (
@@ -3713,76 +3870,26 @@ function MyPassPage({ profile, onProfile, authUser, authReady }: {
               </p>
             </>
           ) : (
-            <form onSubmit={create} noValidate className="space-y-5">
-              <div className="flex items-center justify-between gap-3 text-xs">
-                <span className="font-mono text-slate-400 truncate">Signed in as <span className="text-slate-200">{authUser.email}</span></span>
-                <button type="button" onClick={() => signOutUser()} className="shrink-0 font-mono font-bold tracking-widest text-slate-400 hover:text-white">SWITCH</button>
+            <form onSubmit={create} noValidate className="cid-rows">
+              <div className="cid-who">
+                <span className="truncate">Signed in as <b>{authUser.email}</b></span>
+                <button type="button" onClick={() => signOutUser()}>Switch account</button>
               </div>
-              <div>
-                <label htmlFor="mp-name" className={label}>NAME (CAPITAL LETTERS ONLY)</label>
-                <input id="mp-name" type="text" autoComplete="name" placeholder="e.g. JOSEPH VIJAY" value={form.name}
-                  onChange={(e) => { const v = e.target.value; setForm((f) => ({ ...f, name: v })); }} className={field} />
-              </div>
-              <div>
-                <label htmlFor="mp-college" className={label}>COLLEGE / INSTITUTION</label>
-                <input id="mp-college" type="text" autoComplete="organization" placeholder="Your college name" value={form.college}
-                  onChange={(e) => { const v = e.target.value; setForm((f) => ({ ...f, college: v })); }} className={field} />
-              </div>
-              <div>
-                <label htmlFor="mp-phone" className={label}>PHONE</label>
-                <PhoneField value={form.phone} onChange={(v) => setForm((f) => ({ ...f, phone: v }))} className={field} />
-              </div>
-              <button
-                type="submit"
-                disabled={busy}
-                className="idkey w-full disabled:opacity-60"
-              >
-                <span className="idkey-chip" aria-hidden="true"><QrCode className="w-4 h-4" /></span> <span>{busy ? 'CREATING…' : 'GET COSMOS ID'}</span>
-              </button>
+              {fields}
             </form>
           )}
+          </div>
         </div>
       ) : (
-        <form onSubmit={create} noValidate className="max-w-xl mx-auto rounded-3xl tf-plate bg-slate-900/90 border border-slate-800 p-6 sm:p-8 space-y-5">
-          <button
-            type="button"
-            disabled
-            className="tfb tfb-gold w-full py-3.5 text-xs tracking-[0.18em] gap-3 opacity-60 cursor-not-allowed"
-            title="Google sign-in arrives with the backend"
-          >
-            <GoogleMark /> SIGN IN WITH GOOGLE · COMING SOON
-          </button>
-          <div className="flex items-center gap-3 text-[10px] font-mono tracking-widest text-slate-500">
-            <span className="h-px flex-1 bg-slate-800" /> FOR NOW, ENTER YOUR DETAILS <span className="h-px flex-1 bg-slate-800" />
-          </div>
-          <div>
-            <label htmlFor="mp-name" className={label}>NAME (CAPITAL LETTERS ONLY)</label>
-            <input id="mp-name" type="text" autoComplete="name" placeholder="e.g. JOSEPH VIJAY" value={form.name}
-              onChange={(e) => { const v = e.target.value; setForm((f) => ({ ...f, name: v })); }} className={field} />
-          </div>
-          <div>
-            <label htmlFor="mp-college" className={label}>COLLEGE / INSTITUTION</label>
-            <input id="mp-college" type="text" autoComplete="organization" placeholder="Your college name" value={form.college}
-              onChange={(e) => { const v = e.target.value; setForm((f) => ({ ...f, college: v })); }} className={field} />
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label htmlFor="mp-email" className={label}>EMAIL</label>
-              <input id="mp-email" type="email" autoComplete="email" placeholder="you@gmail.com" value={form.email}
-                onChange={(e) => { const v = e.target.value; setForm((f) => ({ ...f, email: v })); }} className={field} />
-            </div>
-            <div>
-              <label htmlFor="mp-phone" className={label}>PHONE</label>
-              <PhoneField value={form.phone} onChange={(v) => setForm((f) => ({ ...f, phone: v }))} className={field} />
-            </div>
-          </div>
-          <button
-            type="submit"
-            className="idkey w-full"
-          >
-            <span className="idkey-chip" aria-hidden="true"><QrCode className="w-4 h-4" /></span> <span>GET COSMOS ID</span>
-          </button>
-        </form>
+        <div className="cid">
+          {badge}
+          <form onSubmit={create} noValidate className="cid-form cid-rows">
+            <button type="button" disabled className="tfb tfb-gold w-full py-3.5 text-xs gap-3 opacity-60 cursor-not-allowed" title="Google sign-in arrives with the backend">
+              <GoogleMark /> Sign in with Google (coming soon)
+            </button>
+            {fields}
+          </form>
+        </div>
       )}
       {IDENTITY_DEMO && !BACKEND_ENABLED && <DemoNote>IDs are saved only in this browser until Google sign-in and the backend are connected.</DemoNote>}
     </section>
@@ -3917,15 +4024,17 @@ const mobileError = (v: string) => {
   if (!d) return 'Please enter your mobile number.';
   if (d.length !== 10) return 'Mobile number must be 10 digits.';
   if (!/^[6-9]/.test(d)) return 'Indian mobile numbers start with 6, 7, 8 or 9.';
-  if (fakeMobile(d)) return 'Invalid mobile number.';
+  if (fakeMobile(d)) return 'This does not look like a real mobile number.';
   return '';
 };
 // +91 fixed in front, 10 digits typed; a letter or an 11th digit is refused on the spot with a note under the field,
 // and once 10 digits are in, a number that cannot be real is pointed out before submitting.
-function PhoneField({ value, onChange, className }: { value: string; onChange: (v: string) => void; className: string }) {
+function PhoneField({ value, onChange, className, error }: { value: string; onChange: (v: string) => void; className: string; error?: string }) {
   const [note, setNote] = useState('');
-  const full = cleanMobile(value).length === 10 ? mobileError(value) : '';
-  const msg = note || full;
+  // the first digit is checked as soon as it is typed, the whole number once all ten are in
+  const n = cleanMobile(value).length;
+  const live = n === 10 || (n > 0 && !/^[6-9]/.test(value)) ? mobileError(value.length === 10 ? value : value.padEnd(10, '4')) : '';
+  const msg = note || live || error || '';
   return (
     <div>
       <div className={`ph-field ${msg ? 'is-bad' : ''}`}>
@@ -3938,8 +4047,9 @@ function PhoneField({ value, onChange, className }: { value: string; onChange: (
             onChange(v);
           }}
           className={`${className} ph-input`} />
+        <span className={`ph-n ${n === 10 && !live ? 'is-ok' : ''}`} aria-hidden="true">{n === 10 && !live ? '✓' : `${n}/10`}</span>
       </div>
-      {msg && <p id="mp-phone-err" role="alert" className="ph-err">{msg}</p>}
+      {msg && <p id="mp-phone-err" role="alert" className="ph-err cid-err">{msg}</p>}
     </div>
   );
 }
@@ -4006,7 +4116,7 @@ function TechnoFestSection({ full = false }: { full?: boolean }) {
   ];
   let wi = 0;
   return (
-    <section ref={ref} className={`tf-sec relative z-10 overflow-hidden ${full ? 'tf-full' : ''}`} style={{ ['--p' as string]: tfDrive.on ? 0 : 1 }}>
+    <section ref={ref} className={`tf-sec relative z-10 overflow-hidden ${full ? 'tf-full' : ''}`} style={{ ['--p' as string]: 1 }}>
       {/* Backdrop: the universe shows through, with a soft violet light behind the headline and a faint COSMOS mark */}
       <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_50%_40%,rgba(120,110,255,.10)_0%,transparent_60%)]" />
       <div className="tf-hex tf-hex-fade tf-topfade absolute inset-0 opacity-[0.07]" />
@@ -4025,8 +4135,6 @@ function TechnoFestSection({ full = false }: { full?: boolean }) {
         <div className="cz-divider mb-5 sm:mb-6" aria-hidden="true"><i /><b /><i /></div>
         <p className="tf-kicker font-sans text-sm sm:text-lg font-semibold tracking-[0.06em] text-slate-200">
           KPR Institute of Engineering and Technology
-          <span className="mx-2.5 text-amber-400">·</span>
-          <span className="text-amber-300">Coimbatore</span>
         </p>
         <h2
           key={zap}
@@ -4223,7 +4331,7 @@ function HomeSatellites({ announcements }: { announcements: Announcement[] }) {
       <aside className="sat sat-l" aria-label="COSMOS'27 at a glance" style={{ ['--c' as string]: '#a874ff' }}>
         {craft('sat1')}
         <div className="sat-body cz-plate">
-          <p className="sat-head"><b>01</b><span className="sat-head-t">Fest at a glance</span></p>
+          <p className="sat-head"><Calendar aria-hidden="true" /><span className="sat-head-t">Fest at a glance</span></p>
           <dl className="sat-facts">
             {facts.map(([k, v]) => (
               <div key={k}><dt>{k}</dt><dd>{k === 'Coordinates'
@@ -4236,15 +4344,15 @@ function HomeSatellites({ announcements }: { announcements: Announcement[] }) {
       <aside className="sat sat-r" aria-label="Latest announcements" style={{ ['--c' as string]: '#4ea8ff' }}>
         {craft('sat2')}
         <div className="sat-body cz-plate">
-          <p className="sat-head"><b>02</b><span className="sat-head-t">Announcements</span></p>
+          <p className="sat-head"><Megaphone aria-hidden="true" /><span className="sat-head-t">Announcements</span></p>
           {latest.length ? (
             <ul className="sat-news">
               {latest.map((a) => (
-                <li key={a.id}><time dateTime={a.created_at}>{day(a.created_at)}</time><span>{a.message}</span></li>
+                <li key={a.id}><time dateTime={a.created_at}><b>{day(a.created_at).split(' ')[0]}</b>{day(a.created_at).split(' ')[1]}</time><span>{a.message}</span></li>
               ))}
             </ul>
           ) : (
-            <p className="sat-empty">No announcements yet. Updates from the organisers will appear here.</p>
+            <div className="sat-quiet"><span className="sat-quiet-pic" aria-hidden="true"><CrewFace /></span><p><b>Nothing new yet</b>News from the organisers will show here.</p></div>
           )}
         </div>
       </aside>
@@ -4403,8 +4511,8 @@ function GuestsSection({ guests }: { guests: Guest[] }) {
         <div className="guests-glow absolute inset-0" />
       </div>
       <div className="pv-conduit absolute left-1/2 top-0 h-16 sm:h-20" aria-hidden="true"><i /><i /></div>
-      <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-24 pb-20 sm:pb-24">
-        <div className="text-center mb-12 sm:mb-14 space-y-3">
+      <div className="relative sec-wrap">
+        <div className="text-center sec-hd space-y-3">
           <SectionLabel n="05">Guests</SectionLabel>
           <h2 id="guests-title" className="sec-title">Chief guests</h2>
         </div>
@@ -4431,21 +4539,48 @@ function GuestsSection({ guests }: { guests: Guest[] }) {
 }
 
 /* =========================== SPONSORS ============================= */
-// The alliance: sponsors grouped by tier (the tier set huge on the left, the logos on armour plates on the
-// right), then every logo again in a convoy that rolls across the bottom. Empty until the admin adds sponsors:
-// then the open slots are shown instead.
-function SponsorPlate({ s }: { s: Sponsor }) {
+// Mission patches: every partner is a round embroidered patch, the way each space mission has its own. The two
+// presenters are the large ones; the partner slots nobody has taken yet are patches with their edge still unsewn.
+const PATCH_HUES = ['#ffc65c', '#ff8cc4', '#bf9dff', '#74c0ff'];
+const PATCH_ICONS: Record<string, React.ComponentType<{ strokeWidth?: number }>> = {
+  'Title Sponsor': PatchCrown, 'Associate Sponsor': PatchHands, 'Technical Partner': PatchChip,
+  'Knowledge Partner': PatchBook, 'Media Partner': PatchCamera, 'Food Partner': PatchFood
+};
+const patchHue = (tier: string, i: number) => { const k = Object.keys(PATCH_ICONS).findIndex((t) => t.toLowerCase() === tier.toLowerCase()); return PATCH_HUES[(k < 0 ? i : k) % 4]; };   // a role keeps its colour once it is taken
+const patchCut = (t: string) => t.length > 26 ? `${t.slice(0, 25).trimEnd()}…` : t;
+// no logo yet: a short name goes in the middle, a long one as its initials (the ring still carries the name)
+const patchMark = (n: string) => n.length <= 16 && n.split(/\s+/).every((w) => w.length <= 9) ? n : n.split(/\s+/).filter((w) => /^[a-z0-9]/i.test(w)).slice(0, 4).map((w) => w[0]).join('');
+function MissionPatch({ tier, hue, s, big }: { tier: string; hue: string; s?: Sponsor; big?: boolean }) {
+  const id = React.useId();
+  const foot = s ? patchCut(s.name) : 'Slot open';
+  const size = (t: string) => Math.min(16.5, 226 / (t.length * .74));   // long names shrink to stay inside their half of the ring
+  const Icon = PATCH_ICONS[tier] ?? PatchCrown;
+  const cls = `patch${big ? ' patch-big' : ''}${s ? '' : ' patch-open'}`;
   const body = (
     <>
-      <span className={`sp-plate ${s.dark ? 'sp-plate-dark' : ''}`}>
-        {s.logo ? <img src={s.logo} alt={s.name} loading="lazy" decoding="async" /> : <span className="sp-plate-name">{s.name}</span>}
+      <svg viewBox="0 0 200 200" aria-hidden="true">
+        <defs>
+          <path id={`${id}t`} d="M29 100a71 71 0 0 1 142 0" />
+          <path id={`${id}b`} d="M19 100a81 81 0 0 0 162 0" />
+        </defs>
+        <circle className="patch-band" cx="100" cy="100" r="94" />
+        <circle className="patch-rim" cx="100" cy="100" r="94" />
+        {s && <circle className="patch-thread" cx="100" cy="100" r="94" />}
+        <circle className={`patch-disc${s && !s.dark ? ' is-light' : ''}`} cx="100" cy="100" r="62" />
+        <circle className="patch-stitch" cx="100" cy="100" r="57.5" />
+        <text className="patch-t" style={{ fontSize: size(tier) }}><textPath href={`#${id}t`} startOffset="50%">{tier.toUpperCase()}</textPath></text>
+        <text className="patch-t patch-n" style={{ fontSize: size(foot) }}><textPath href={`#${id}b`} startOffset="50%">{foot.toUpperCase()}</textPath></text>
+        <path className="patch-star" d="M19 94l1.800 4.200 4.200 1.800-4.200 1.800-1.800 4.200-1.800-4.200-4.200-1.800 4.200-1.800zM181 94l1.800 4.200 4.200 1.800-4.200 1.800-1.800 4.200-1.800-4.200-4.200-1.800 4.200-1.800z" />
+      </svg>
+      <span className="patch-in">
+        {!s ? <Icon strokeWidth={1.9} /> : s.logo ? <img src={s.logo} alt="" loading="lazy" decoding="async" /> : <b className={patchMark(s.name) === s.name ? '' : 'is-short'}>{patchMark(s.name)}</b>}
       </span>
-      <span className="sp-cap">{s.name}</span>
     </>
   );
-  return s.url
-    ? <a href={s.url} target="_blank" rel="noopener noreferrer" className="sp-item" aria-label={`${s.name} (opens their site)`}>{body}</a>
-    : <div className="sp-item">{body}</div>;
+  const style = { ['--hue' as string]: hue } as React.CSSProperties;
+  return s?.url
+    ? <a className={cls} style={style} href={s.url} target="_blank" rel="noopener noreferrer" aria-label={`${tier}: ${s.name} (opens their site)`}>{body}</a>
+    : <div className={cls} style={style} role="img" aria-label={`${tier}: ${s ? s.name : foot}`} title={s?.name}>{body}</div>;
 }
 function SponsorsSection({ sponsors }: { sponsors: Sponsor[] }) {
   const order = (t: string) => { const i = SPONSOR_TIERS.findIndex((x) => x.toLowerCase() === t.toLowerCase()); return i < 0 ? 99 : i; };
@@ -4474,8 +4609,8 @@ function SponsorsSection({ sponsors }: { sponsors: Sponsor[] }) {
         <div className="sponsors-glow absolute inset-0" />
       </div>
       <div className="pv-conduit absolute left-1/2 top-0 h-16 sm:h-20" aria-hidden="true"><i /><i /></div>
-      <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-44 sm:pt-60 pb-6 sm:pb-8">
-        <div className="text-center mb-12 sm:mb-14 space-y-3">
+      <div className="relative sec-wrap">
+        <div className="text-center sec-hd space-y-3">
           <SectionLabel n="06">Partners</SectionLabel>
           <h2 id="sponsors-title" className="sec-title">Sponsors &amp; partners</h2>
         </div>
@@ -4483,39 +4618,25 @@ function SponsorsSection({ sponsors }: { sponsors: Sponsor[] }) {
         {/* top: the presenters (Presented by, Co-presented by); then any sponsors an admin has added, by tier;
             then the partner slots still open, below them all */}
         <div className="sp-stack">
-          <div className="sp-pres-top">
-            {tiers.filter((t) => isPresenterTier(t.tier)).map((t) => (
-              <div key={t.tier} className="sp-card sp-card-pres">
-                <h3 className="sp-card-tier">{t.tier}</h3>
-                <div className="sp-card-logos">
-                  {t.items.map((s) => <SponsorPlate key={s.id} s={s} />)}
-                </div>
-              </div>
-            ))}
+          <div className="patch-row">
+            {tiers.filter((t) => isPresenterTier(t.tier)).flatMap((t) => t.items.map((s) => (
+              <MissionPatch key={s.id} s={s} tier={t.tier} big hue={/^co/i.test(t.tier) ? '#74c0ff' : '#ffc65c'} />
+            )))}
           </div>
           {tiers.some((t) => !isPresenterTier(t.tier)) && (
-            <div className="sp-cards">
-              {tiers.filter((t) => !isPresenterTier(t.tier)).map((t, i) => (
-                <div key={t.tier} className={`sp-card ${t.items.length > 1 ? 'sp-card-multi' : ''}`}>
-                  <span className="sp-card-num" aria-hidden="true">{String(i + 1).padStart(2, '0')}</span>
-                  <h3 className="sp-card-tier">{t.tier}</h3>
-                  <div className="sp-card-logos">
-                    {t.items.map((s) => <SponsorPlate key={s.id} s={s} />)}
-                  </div>
-                </div>
-              ))}
+            <div className="patch-row">
+              {tiers.filter((t) => !isPresenterTier(t.tier)).flatMap((t, i) => t.items.map((s) => (
+                <MissionPatch key={s.id} s={s} tier={t.tier} hue={patchHue(t.tier, i)} />
+              )))}
             </div>
           )}
           {openSlots.length > 0 && (
-            <div className="sp-open-grid">
-              {openSlots.map((t) => (
-                <div key={t} className="sp-card sp-card-open">
-                  <h3 className="sp-card-tier">{t}</h3>
-                  <span className="sp-slot block mt-2 text-center font-black uppercase tracking-wide text-slate-300" style={{ fontFamily: 'var(--cz-title)', fontSize: '1.15rem' }}>Slot open</span>
-                  <span className="mt-1 block text-center text-[11px] text-slate-400">Partner with COSMOS'27</span>
-                </div>
-              ))}
-            </div>
+            <>
+              <div className="patch-row patch-row-open">
+                {openSlots.map((t, i) => <MissionPatch key={t} tier={t} hue={patchHue(t, i)} />)}
+              </div>
+              <p className="patch-note">Partner with COSMOS'27 and your logo goes on a patch.</p>
+            </>
           )}
         </div>
       </div>
@@ -4530,7 +4651,6 @@ function SponsorsSection({ sponsors }: { sponsors: Sponsor[] }) {
           </div>
         </div>
       )}
-      <div className="h-16 sm:h-20" />
     </section>
   );
 }
@@ -4701,7 +4821,7 @@ function FoodStayPage({ profile }: { profile: Profile | null }) {
   const checkWho = () => {
     const { id, nm } = who();
     if (!/^COS27-\d{4,5}$/.test(id)) return 'Enter your Cosmos ID (for example COS27-4821).';
-    if (!nm) return 'Enter your full name in capital letters, exactly as registered.';
+    if (!nm) return 'Enter your full name, exactly as registered.';
     return '';
   };
   const show = (r: StayStatus) => {
@@ -4742,8 +4862,11 @@ function FoodStayPage({ profile }: { profile: Profile | null }) {
           <p className="fs-sub text-slate-300 text-sm">A place to rest between the two days and fuel for the hackathon: tell us if you need a room, then see how food works.</p>
         </div>
 
-        <div className="grid lg:grid-cols-2 gap-5 lg:gap-6 items-stretch">
+        <div className="fs-book grid lg:grid-cols-2 gap-5 lg:gap-0 items-stretch">
           {/* 01 · Accommodation survey (left) */}
+          {/* the left page: closed, it lies over the right one with the book's cover on its back, and turns over on the spine */}
+          <div className="fs-leaf fs-leaf-l">
+          <div className="fs-cover" aria-hidden="true"><img src={COSMOS_LOGO} alt="" /><b>Food &amp; Stay</b><span>Feb 11 – 12</span></div>
           <div className="fs-card fs-stay">
             <div className="fs-card-in">
               {/* a crescent moon over a quiet night sky: the one night of the stay */}
@@ -4781,8 +4904,8 @@ function FoodStayPage({ profile }: { profile: Profile | null }) {
                       <input id="fs-id" value={oid} onChange={(e) => setOid(e.target.value.toUpperCase())} placeholder="COS27-4821" autoComplete="off" maxLength={11} className="fs-input font-mono" />
                     </div>
                     <div>
-                      <label htmlFor="fs-name" className="fs-lbl">FULL NAME (CAPITALS)</label>
-                      <input id="fs-name" value={name} onChange={(e) => setName(e.target.value.toUpperCase())} placeholder="AS REGISTERED" autoComplete="name" maxLength={60} className="fs-input" />
+                      <label htmlFor="fs-name" className="fs-lbl">FULL NAME</label>
+                      <input id="fs-name" value={name} onChange={(e) => setName(capsName(e))} placeholder="AS REGISTERED" autoComplete="name" maxLength={60} className="fs-input" />
                     </div>
                   </div>
                   <fieldset>
@@ -4807,8 +4930,8 @@ function FoodStayPage({ profile }: { profile: Profile | null }) {
                       </fieldset>
                     </>
                   )}
-                  {err && <p role="alert" className="text-sm text-rose-300">{err}</p>}
-                  {info && <p role="status" className="text-sm text-cyan-200">{info}</p>}
+                  {err && <Note>{err}</Note>}
+                  {info && <Note tone="info">{info}</Note>}
                   <div className="!mt-auto flex flex-wrap items-center gap-x-5 gap-y-3 pt-4">
                     <button type="submit" disabled={!!busy} className="cz-act cz-act-blue disabled:opacity-60">
                       {busy === 'send' ? 'Saving…' : saved?.answer ? 'Save changes' : 'Send answer'}
@@ -4822,7 +4945,10 @@ function FoodStayPage({ profile }: { profile: Profile | null }) {
             </div>
           </div>
 
+          </div>
+
           {/* 02 · Food for the hackathon (right, the same size) */}
+          <div className="fs-leaf fs-leaf-r">
           <div className="fs-card fs-food">
             <div className="fs-card-in">
               <div className="flex items-center gap-3">
@@ -4887,11 +5013,12 @@ function FoodStayPage({ profile }: { profile: Profile | null }) {
                       </div>
                       <button type="button" onClick={sendFood} disabled={foodBusy} className="cz-act cz-act-gold disabled:opacity-60">{foodBusy ? 'Saving…' : 'Send'}</button>
                     </div>
-                    {foodErr && <p role="alert" className="mt-2 text-xs text-rose-300">{foodErr}</p>}
+                    {foodErr && <Note className="mt-2">{foodErr}</Note>}
                   </>
                 )}
               </div>
             </div>
+          </div>
           </div>
         </div>
       </div>
@@ -4903,27 +5030,27 @@ function FoodStayPage({ profile }: { profile: Profile | null }) {
 // Two timelines: the key dates (registration, then what runs on each day) and the hour-by-hour schedule, with
 // the event days and the 24-hour hackathon on two tabs. Each has a big sticky title on the left and a rail on the
 // right that fills in, node by node, as the visitor scrolls past it.
-type TlGroup = { label: string; items: string[]; note?: string };
-type TlItem = { when: string; title: string; text?: string; times?: [string, string][]; groups?: TlGroup[] };
+type TlGroup = { label: string; items: string[] };
+type TlItem = { when: string; title: string; text?: string; times?: [string, string][]; groups?: TlGroup[]; closes?: string };
 
 const KEY_DATES: TlItem[] = [
   { when: '25 Dec', title: 'Website launch', text: 'The site goes live and passes open for booking. Book early: workshop seats are limited.' },
-  { when: '29 Jan', title: 'Registrations close', text: 'Last day to book a pass and choose your events.' },
+  { when: '29 Jan', title: 'Registrations close', text: 'Last day to book a pass and choose your events.', closes: '2027-01-29T23:59:59+05:30' },
   {
     when: '11 Feb', title: 'Day 1',
     times: [['09:30 AM', 'Inauguration'], ['10:30 AM', 'Hackathon']],
     groups: [
-      { label: 'Workshop 1', items: ['CyberMotion'], note: 'Cyber Security in Autonomous Systems · Dr. VISHNU KUMAR K, Professor' },
       { label: 'Technical events', items: ['Pitch It Up', 'Poster Presentation'] },
-      { label: 'Non-technical events', items: ['Photography', 'IPL Auction'] }
+      { label: 'Non-technical events', items: ['IPL Auction', 'Photography'] },
+      { label: 'Workshop 1', items: ['CyberMotion'] }
     ]
   },
   {
     when: '12 Feb', title: 'Day 2',
     groups: [
-      { label: 'Workshop 2', items: ['DataVerse'], note: 'Hands-on Data Visualisation · Mr. NAVEENKUMAR M, Assistant Professor' },
       { label: 'Technical events', items: ['Paper Presentation', 'Project Presentation'] },
-      { label: 'Non-technical events', items: ['Free Fire'] }
+      { label: 'Non-technical events', items: ['Free Fire'] },
+      { label: 'Workshop 2', items: ['DataVerse'] }
     ]
   }
 ];
@@ -5010,6 +5137,9 @@ function TimelineRail({ items, compact }: { items: TlItem[]; compact?: boolean }
           <div className="tl-body">
             <h3 className="tl-title">{it.title}</h3>
             {it.text && <p className="tl-text">{it.text}</p>}
+            {it.closes && Date.parse(it.closes) > Date.now() && (
+              <span className="tl-left" data-focal><b>{Math.ceil((Date.parse(it.closes) - Date.now()) / 864e5)}</b> days left to register</span>
+            )}
             {it.times && (
               <ul className="tl-times">
                 {it.times.map(([t, what]) => (
@@ -5018,7 +5148,7 @@ function TimelineRail({ items, compact }: { items: TlItem[]; compact?: boolean }
               </ul>
             )}
             {it.groups && (
-              <HudBox className="mt-4 tl-gbox" inner="px-4 sm:px-5 py-1">
+              <HudBox className="mt-3 tl-gbox" inner="px-4 py-0.5">
                 <div className="tl-groups" style={{ ['--n' as string]: it.groups.length } as React.CSSProperties}>
                 {it.groups.map((g) => (
                   <div key={g.label} className="tl-row">
@@ -5027,7 +5157,6 @@ function TimelineRail({ items, compact }: { items: TlItem[]; compact?: boolean }
                       <div className="tl-names">
                         {g.items.map((x) => <span key={x} className="tl-name">{x}</span>)}
                       </div>
-                      {g.note && <p className="tl-note">{g.note.split(' · ').map((part, k) => <span key={k} className="block">{part}</span>)}</p>}
                     </div>
                   </div>
                 ))}
@@ -5058,18 +5187,18 @@ function TimelineSection() {
     <div className="tl-head">
       {/* same label as FEST PASSES / CHOOSE YOUR LEADER: gold hazard hatches either side */}
       <SectionLabel n={n}>{label}</SectionLabel>
-      <h2 className="tl-big">{title}</h2>
+      <h2 className={`tl-big ${tab === 'hackathon' && n === '04' ? 'tl-big-long' : ''}`}>{title}</h2>
       <div className="tl-sub">{sub}</div>
     </div>
   );
   return (
     <section id="timeline" aria-label="Timeline" className="tl-sec relative scroll-mt-24">
-      <div className="relative px-4 sm:px-6 lg:px-8 max-w-6xl mx-auto pt-16 sm:pt-24">
+      <div className="relative sec-wrap">
         <div className="tl-block">
           {head('03', 'Timeline', <>KEY<br />DATES</>, <p>From registration to the two fest days, Feb 11 – 12, 2027. All times are in Indian Standard Time.</p>)}
           <TimelineRail items={KEY_DATES} />
         </div>
-        <div className="tl-block pb-20 sm:pb-28">
+        <div className="tl-block">
           {head('04', 'Schedule', <>{tab === 'events' ? 'EVENT' : 'HACKATHON'}<br />SCHEDULE</>, (
             <>
               <div className="tl-tabs" role="tablist" aria-label="Schedule" ref={tabsRef}>
@@ -5081,7 +5210,16 @@ function TimelineSection() {
                   </button>
                 ))}
               </div>
-              <p>{tab === 'events' ? 'The same plan on Day 1 and Day 2.' : '24 non-stop hours, Feb 11 – 12.'}</p>
+              {tab === 'events' ? <p>The same plan on Day 1 and Day 2.</p> : (
+                // a clock face with a mark for each hour, lighting up one after another round the 24
+                <div className="h24">
+                  <svg viewBox="0 0 120 120" aria-hidden="true">
+                    {Array.from({ length: 24 }, (_, i) => <path key={i} d="M60 5v11" transform={`rotate(${i * 15} 60 60)`} style={{ ['--i' as string]: i }} />)}
+                  </svg>
+                  <b>24</b>
+                  <p><strong>Hours non-stop</strong><span>One hackathon, Feb 11 – 12</span></p>
+                </div>
+              )}
             </>
           ))}
           <TimelineRail key={tab} items={tab === 'events' ? EVENT_DAY_SCHEDULE : HACKATHON_SCHEDULE} compact />
@@ -5102,7 +5240,7 @@ function FactTape({ latest }: { latest?: string }) {
     'Internships for hackathon winners',
     `${HEROES.length} worlds`,
     `${events} events`,
-    'KPRIET, Coimbatore',
+    'KPRIET',
     'Get your Cosmos ID on My Pass'
   ];
   // A rocket crosses from right to left, climbing gently, and writes its smoke trail behind it as it goes; the
@@ -5131,7 +5269,7 @@ function FactTape({ latest }: { latest?: string }) {
         <div className="rk-win">
           <div className="rk-win-in">
             <div className="rk-trail">
-              <div className="rk-smoke" aria-hidden="true"><i /><i /><i /></div>
+              <div className="rk-smoke" aria-hidden="true">{[0, 1, 2].map((k) => <i key={k} style={{ backgroundImage: `url(${BASE}assets/smoke.webp)` }} />)}</div>
               <div className="tape" role="marquee" aria-label={facts.join('. ')}>
                 <div className="tape-run" aria-hidden="true">
                   {loop.map((f, i) => <span key={i}>{f}</span>)}
@@ -5143,7 +5281,7 @@ function FactTape({ latest }: { latest?: string }) {
         <div className="rk-track">
         <div className="rk-rocket" aria-hidden="true">
           {/* exhaust: puffs of smoke billow out of the nozzle and spread */}
-          <span className="rk-puffs">{[0, 1, 2, 3, 4, 5].map((i) => <i key={i} />)}</span>
+          <span className="rk-puffs">{[0, 1, 2, 3, 4, 5, 6, 7, 8].map((i) => <i key={i} />)}</span>
           <svg viewBox="0 0 220 80" className="rk-ship block w-full h-auto overflow-visible">
             <defs>
               <linearGradient id="rkHull" x1="0" y1="0" x2="0" y2="1">
@@ -5208,7 +5346,7 @@ function JoinSteps({ onRegister, onMyPass }: { onRegister: () => void; onMyPass:
   ];
   return (
     <section id="join" aria-labelledby="join-title" className="tl-sec relative scroll-mt-24">
-      <div className="relative px-4 sm:px-6 lg:px-8 max-w-6xl mx-auto py-16 sm:py-24 grid lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] gap-10 lg:gap-14 items-start">
+      <div className="relative sec-wrap grid lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] gap-10 lg:gap-14 items-start">
         <div className="sec-col">
           <SectionLabel n="03">How to join</SectionLabel>
           <h2 id="join-title" className="sec-title">Register in<br />four steps</h2>
@@ -5216,7 +5354,7 @@ function JoinSteps({ onRegister, onMyPass }: { onRegister: () => void; onMyPass:
             Registration happens on this site. Every participant needs their own Cosmos ID first, including each hackathon teammate.
           </p>
           <div className="mt-7 flex flex-wrap gap-3">
-            <Magnetic><button type="button" onClick={onRegister} className="tfb tfb-gold mag-btn px-6 py-3.5 text-xs tracking-[0.2em]"><span className="mag-in">Register now</span></button></Magnetic>
+            <Magnetic><button type="button" onClick={onRegister} className="tfb tfb-gold key-white px-6 py-3.5 text-xs tracking-[0.2em]"><span className="mag-in">Register now</span></button></Magnetic>
             <button type="button" onClick={onMyPass} className="tfb tfb-blue px-6 py-3.5 text-xs tracking-[0.2em]">My pass</button>
           </div>
         </div>
@@ -5267,9 +5405,9 @@ function GallerySection() {
     </li>
   );
   return (
-    <section id="gallery" aria-labelledby="gallery-title" className="gal-sec relative scroll-mt-24 pb-16 sm:pb-24">
-      <div className="relative px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto pt-16 sm:pt-24">
-        <div className="text-center mb-10 sm:mb-12 space-y-3">
+    <section id="gallery" aria-labelledby="gallery-title" className="gal-sec relative scroll-mt-24 sec-pad">
+      <div className="relative px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto">
+        <div className="text-center sec-hd space-y-3">
           <SectionLabel>Gallery</SectionLabel>
           <h2 id="gallery-title" className="sec-title">Moments from the arena</h2>
           <p className="text-slate-300 text-sm sm:text-base">Frames from COSMOS, straight from the floor. Open a photo to see it full size.</p>
@@ -5338,67 +5476,62 @@ function GalleryViewer({ items, start, onClose }: { items: GalleryItem[]; start:
   );
 }
 
-// Contact the organisers, as an Autobot command dossier: the overall coordinators (set by the super admin in the admin
-// panel, Events tab) as cards with a call key, then the venue. Home page only.
-function ContactPerson({ c, fallbackRole, accent }: { c: Contact | null; fallbackRole: string; accent: 'gold' | 'cyan' }) {
+// Contact: the organisers as mission-control crew cards (an astronaut on a headset, in the same printed-card style as the
+// passes), then the venue. Fills the whole screen, so CONTACT in the header shows this and nothing else.
+function CrewFace() {   // an astronaut on a headset; coloured by --c
   return (
-    <div className={`dos-card dos-${accent}`}>
-      <div className="min-w-0">
-        <p className="dos-name">{c ? c.name : 'To be announced'}</p>
-        <p className="dos-role">{c ? (c.role || fallbackRole) : fallbackRole}</p>
-      </div>
-      {c?.phone && (
-        <a href={telHref(c.phone)} className="dos-call" aria-label={`Call ${c.name}, ${c.phone}`}>
-          <Phone className="w-3.5 h-3.5" /> {c.phone}
-        </a>
-      )}
-    </div>
+    <svg viewBox="0 0 200 130" preserveAspectRatio="xMidYMax slice">
+      {/* the call going out */}
+      <g className="crew-wave" fill="none" stroke="#fff" strokeWidth="5" strokeLinecap="round"><path d="M157 73a18 18 0 0 0 0-24" /><path d="M165 81a30 30 0 0 0 0-40" /></g>
+      <path d="M36 140c2-34 22-46 64-46s62 12 64 46z" fill="#f4f1ff" />
+      <circle cx="100" cy="62" r="42" fill="#fff" /><path d="M100 20a42 42 0 0 1 0 84 46 46 0 0 0 0-84z" fill="#ddd7ee" />
+      <rect x="67" y="40" width="66" height="46" rx="22" fill="#17122e" /><path d="M74 62c0-11 7-17 18-17h13c-16 4-22 12-23 28-5-1-8-5-8-11z" fill="var(--c)" />
+      <circle cx="119" cy="54" r="3.4" fill="#fff" />
+      {/* headset: ear cup and microphone */}
+      <rect x="50" y="48" width="14" height="30" rx="7" fill="#17122e" /><rect x="136" y="48" width="14" height="30" rx="7" fill="#17122e" />
+      <path d="M57 78c0 16 10 22 26 22" fill="none" stroke="#17122e" strokeWidth="5" strokeLinecap="round" /><rect x="80" y="94" width="18" height="11" rx="5.5" fill="#17122e" />
+    </svg>
+  );
+}
+function CrewCard({ c, role, color }: { c: Contact | null; role: string; color: string }) {
+  return (
+    <li className="crew" style={{ ['--c' as string]: color } as React.CSSProperties}>
+      <span className="crew-pic" aria-hidden="true">
+        <CrewFace />
+      </span>
+      <span className="crew-txt">
+        <b>{c ? c.name : 'To be announced'}</b>
+        <span>{c?.role || role}</span>
+      </span>
+      {c?.phone && <a href={telHref(c.phone)} className="crew-call" aria-label={`Call ${c.name}, ${c.phone}`}><Phone className="w-4 h-4" aria-hidden="true" /> {c.phone}</a>}
+    </li>
   );
 }
 
 function ContactSection() {
   const groups = [
-    { title: 'Faculty coordinators', people: OVERALL.faculty, size: OVERALL_FACULTY, role: 'Faculty coordinator', accent: 'cyan' as const },
-    { title: 'Student coordinators', people: OVERALL.students, size: OVERALL_STUDENTS, role: 'Student coordinator', accent: 'gold' as const }
+    { title: 'Faculty', people: OVERALL.faculty, size: OVERALL_FACULTY, role: 'Faculty coordinator', c: '#f5b942' },
+    { title: 'Students', people: OVERALL.students, size: OVERALL_STUDENTS, role: 'Student coordinator', c: '#4ea8ff' }
   ];
+  // Until the super admin fills them in, the cards say so (one per slot).
+  const cards = groups.flatMap((g) => (g.people.length ? g.people : Array.from({ length: g.size }, () => null as Contact | null)).map((c, i) => ({ c, g, key: `${g.title}${i}` })));
   return (
-    <section id="contact" aria-labelledby="contact-title" className="tl-sec relative scroll-mt-20 min-h-[calc(100svh-5rem)] flex flex-col justify-center">
-      {/* fills the screen under the header: CONTACT lands on the contact box alone */}
-      <div className="relative w-full px-4 sm:px-6 lg:px-8 max-w-6xl mx-auto py-12 sm:py-16">
-        {/* the section label sits above the dossier, like every other section's */}
-        <div className="text-center mb-6 sm:mb-8"><SectionLabel n="07">Contact</SectionLabel></div>
-        <div className="dossier">
-          {/* Header: title and the department */}
+    <section id="contact" aria-labelledby="contact-title" className="ct relative">
+      <div className="ct-in" data-jump-in>
+        <div className="text-center">
+          <SectionLabel n="07">Contact</SectionLabel>
+          <h2 id="contact-title" className="sec-title">Contact the organisers</h2>
+          <p className="ct-sub">{cards.some((x) => x.c?.phone) ? 'Questions? Call any of us.' : 'Names and numbers will be posted here soon.'}</p>
+        </div>
+        <ul className="crew-row" style={{ ['--n' as string]: Math.min(cards.length, 5) }}>
+          {cards.map(({ c, g, key }) => <CrewCard key={key} c={c} role={g.role} color={g.c} />)}
+        </ul>
+        <div className="ct-venue">
+          <MapPin className="w-6 h-6" aria-hidden="true" />
+          <p><b>KPR Institute of Engineering and Technology</b><span>Department of Computer Science and Engineering, Coimbatore</span></p>
           <div>
-            <div className="sec-col min-w-0">
-              <h2 id="contact-title" className="sec-title !mt-0">Contact the organisers</h2>
-              <p className="dos-sub">Department of Computer Science and Engineering · KPR Institute of Engineering and Technology</p>
-            </div>
-          </div>
-          <div className="dos-rule" aria-hidden="true" />
-          <div className="cz-dos-groups">
-          {groups.map((g) => {
-            // Until the super admin fills them in, the cards say so (one per slot).
-            const cards: (Contact | null)[] = g.people.length ? g.people : Array.from({ length: g.size }, () => null);
-            return (
-              <div key={g.title} className="min-w-0">
-                <p className={`dos-group dos-${g.accent}`}><i aria-hidden="true" />{g.title}</p>
-                <div className="dos-grid" style={{ ['--n' as string]: Math.min(cards.length, 3) }}>
-                  {cards.map((c, i) => <ContactPerson key={c ? c.name + i : i} c={c} fallbackRole={g.role} accent={g.accent} />)}
-                </div>
-              </div>
-            );
-          })}
-          </div>
-          <div className="dos-rule mt-6" aria-hidden="true" />
-          {/* Venue strip */}
-          <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3 text-xs font-mono font-bold tracking-[0.18em] uppercase">
-            <span className="inline-flex items-center gap-2 text-slate-200"><MapPin className="w-4 h-4 text-amber-400 shrink-0" /> KPR Institute of Engineering and Technology</span>
-            <span className="flex flex-wrap items-center gap-x-5 gap-y-2">
-              <span className="text-slate-500">Coimbatore, Tamil Nadu</span>
-              <a href={VENUE_MAP} target="_blank" rel="noopener noreferrer" className="text-amber-300 hover:underline">Get directions</a>
-              <a href={FEST_ICS} download="cosmos27.ics" className="inline-flex items-center gap-1.5 text-cyan-300 hover:underline"><CalendarPlus className="w-3.5 h-3.5" /> Add to calendar</a>
-            </span>
+            <a href={VENUE_MAP} target="_blank" rel="noopener noreferrer" className="tfb tfb-gold px-5 py-3 text-xs">Get directions</a>
+            <a href={FEST_ICS} download="cosmos27.ics" className="tfb tfb-blue px-5 py-3 text-xs"><CalendarPlus className="w-4 h-4" aria-hidden="true" /> Add to calendar</a>
           </div>
         </div>
       </div>
@@ -5441,7 +5574,7 @@ function FaqSection() {
   const faqs: { q: string; a: React.ReactNode }[] = [
     {
       q: 'How do I register, step by step?',
-      a: <>1) Open <span className="text-slate-100 font-semibold">My Pass</span> and sign in with Google. 2) Fill in your name (in capital letters), college and 10-digit mobile number to get your Cosmos ID. 3) Press <span className="text-slate-100 font-semibold">Register</span>, pick a pass and the events you want, and submit. Your booking then appears on My Pass.</>
+      a: <>1) Open <span className="text-slate-100 font-semibold">My Pass</span> and sign in with Google. 2) Fill in your name, college and 10-digit mobile number to get your Cosmos ID. 3) Press <span className="text-slate-100 font-semibold">Register</span>, pick a pass and the events you want, and submit. Your booking then appears on My Pass.</>
     },
     {
       q: 'The site asks me for an Cosmos ID before I can register. Why?',
@@ -5492,8 +5625,8 @@ function FaqSection() {
   return (
     <section id="faq" className="faq-sec relative scroll-mt-24 overflow-hidden">
       <div className="faq-bg absolute inset-0 pointer-events-none" aria-hidden="true" />
-      <div className="relative px-4 sm:px-6 lg:px-8 max-w-4xl mx-auto pt-16 pb-24 sm:pt-20 sm:pb-28">
-        <div className="text-center max-w-3xl mx-auto mb-10 sm:mb-12 space-y-3">
+      <div className="relative sec-wrap sec-narrow">
+        <div className="text-center max-w-3xl mx-auto sec-hd space-y-3">
           <FaqCoin />
           <SectionLabel n="08">FAQ</SectionLabel>
           <h2 className="sec-title">Questions</h2>
@@ -5589,7 +5722,7 @@ function PrizePoolSection() {
       ref={ref}
       id="prize-pool"
       aria-label="Overall prize pool: one lakh rupees and above"
-      className={`prize-sec relative z-10 overflow-hidden scroll-mt-20 pt-16 pb-10 sm:pt-24 sm:pb-12 px-4 ${shown ? 'prize-in' : 'prize-pre'}`}
+      className={`prize-sec relative z-10 overflow-hidden scroll-mt-20 sec-pad px-4 ${shown ? 'prize-in' : 'prize-pre'}`}
     >
       {/* Backdrop: deep space lit softly gold from the centre, where the star sits; faded at the top and bottom so the
           section has no edge */}
@@ -5604,7 +5737,7 @@ function PrizePoolSection() {
       ))}
 
       <div className="relative max-w-5xl mx-auto flex flex-col items-center text-center">
-        <div className="mt-8 sm:mt-6 mb-2 sm:mb-3 space-y-3">
+        <div className="mb-2 sm:mb-3 space-y-3">
           <SectionLabel>Rewards</SectionLabel>
           <h2 className="sec-title">Prize pool</h2>
         </div>
@@ -5677,7 +5810,7 @@ function PrizePoolSection() {
           </div>
           {/* Career opportunity for the hackathon's prize winners: a mission ticket, its stub torn along a dotted line */}
           <div className="mt-10 sm:mt-12 flex justify-center">
-            <div className="ix-ticket ix-real">
+            <div className="ix-lamp" data-focal><div className="ix-ticket ix-real">
               <div className="ix-main">
                 <div className="ix-head">
                   <span className="ix-brand">COSMOS<b>'27</b></span>
@@ -5702,7 +5835,8 @@ function PrizePoolSection() {
                 </svg>
                 <span className="ix-serial">CH-27-W</span>
               </div>
-            </div>
+              <span className="ix-foil" aria-hidden="true" />
+            </div></div>
           </div>
         </div>
 
@@ -5710,10 +5844,10 @@ function PrizePoolSection() {
         <div className="prize-rise mt-14 sm:mt-16 grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6 w-full max-w-3xl" style={{ animationDelay: '.62s' }}>
           {[
             { title: 'Technical events', note: 'Presentations', c: '#4ea8ff', l: '#a9d4ff', prizes: [5000, 3000, 2000] },
-            { title: 'Non-technical events', note: 'Photography · Gaming · IPL Auction', c: '#e0529c', l: '#ffa8d3', prizes: [1500, 1000, 500] }
+            { title: 'Non-technical events', note: 'IPL Auction · Photography · Gaming', c: '#e0529c', l: '#ffa8d3', prizes: [1500, 1000, 500] }
           ].map((ev) => (
             <div key={ev.title} className="pz-orbit" style={{ ['--c' as string]: ev.c, ['--l' as string]: ev.l } as React.CSSProperties}>
-              <div className="flex items-center gap-2.5">
+              <div className="flex items-center justify-center gap-2.5">
                 <svg viewBox="0 0 16 16" className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0 pz-orbit-spark" aria-hidden="true"><path d="M8 0C8.6 5.4 10.6 7.4 16 8C10.6 8.6 8.6 10.6 8 16C7.4 10.6 5.4 8.6 0 8C5.4 7.4 7.4 5.4 8 0Z" fill="currentColor" /></svg>
                 <h3 className="pz-orbit-title">{ev.title}</h3>
               </div>
@@ -5764,7 +5898,7 @@ export default function App() {
     const onDown = (e: PointerEvent) => {
       if (e.button !== 0) return;
       // buttons: a springy wobble, left then right, settling in the middle
-      const btn = (e.target as Element | null)?.closest?.('.cz-btn, .tfb, .tfb-c, .tfb-id, .tfb-lead, .soc-key, .pass-book, .reg-close, .scan-seg, .tl-tab, .guest-arrow');
+      const btn = (e.target as Element | null)?.closest?.('.cz-btn, .cz-key, .tfb, .tfb-c, .tfb-id, .tfb-lead, .soc-key, .pass-book, .reg-close, .scan-seg, .tl-tab, .guest-arrow');
       if (btn instanceof HTMLElement) {
         btn.classList.remove('cz-wobble');
         void btn.offsetWidth;   // restart it on a quick second press
@@ -5836,12 +5970,24 @@ export default function App() {
   };
   // First visit to each hero plays the transformation sequence (3D assembly + HUD).
   const visitedRef = useRef<Set<string>>(new Set());
+  // `intro`: the world's page is up under its entrance film (the page holds still, its content waits).
+  // `film`: the film overlay itself (worldIntro.tsx), shown the first time each world is opened.
   const [intro, setIntro] = useState<{ key: string; id: number } | null>(null);
+  const [film, setFilm] = useState<{ key: string; id: number; from: FilmFrom } | null>(null);
+  const filmSeen = useRef<Set<string>>(new Set());
+  const lastTap = useRef({ x: 0, y: 0, t: 0 });
   useEffect(() => {
-    if (!intro) return;
-    const id = setTimeout(() => setIntro(null), 4600);
-    return () => clearTimeout(id);
-  }, [intro]);
+    const down = (e: PointerEvent) => { lastTap.current = { x: e.clientX, y: e.clientY, t: performance.now() }; };
+    // the pointer heading for a planet or a world's card: buffer that world's film now
+    const over = (e: PointerEvent) => {
+      const el = (e.target as Element | null)?.closest?.('[data-orbit-core], [data-film-key]');
+      const k = el?.getAttribute('data-orbit-core') || el?.getAttribute('data-film-key');
+      if (k) prepWorldFilm(k);
+    };
+    window.addEventListener('pointerdown', down, { capture: true, passive: true });
+    window.addEventListener('pointerover', over, { passive: true });
+    return () => { window.removeEventListener('pointerdown', down, { capture: true }); window.removeEventListener('pointerover', over); };
+  }, []);
   // Opened from "← SITE" in the admin panel or the scanner: straight onto the home page, no ENTER screen.
   // The music stays off then (it needs the ENTER click to start); the AUDIO pill turns it on.
   const [skipGate] = useState(peekSkipGate);
@@ -5911,22 +6057,32 @@ export default function App() {
   }, []);
   // The HTML intro (index.html) shows for at least INTRO_MIN, and keeps spinning until the logo and
   // 3D scene are ready. Then it fades out and the entry screen starts its own reveal.
+  const gateGalaxyRef = useRef<HTMLDivElement>(null);
   const [introDone, setIntroDone] = useState(() => !document.getElementById('splash'));
   useEffect(() => {
     if (!gateReady) return;
     const s = document.getElementById('splash');
     if (!s) { setIntroDone(true); return; }
-    const INTRO_MIN = 1800;   // long enough for the headlights to come on and the gauge to climb
+    const INTRO_MIN = 2300;   // long enough to watch the black hole form
     const started = (window as Window & { __introStart?: number }).__introStart ?? 0;
     const wait = Math.max(0, INTRO_MIN - (performance.now() - started));
-    let removeId = 0;
+    let removeId = 0, revealId = 0;
     const outId = window.setTimeout(() => {
       s.classList.add('sp-out');
-      setIntroDone(true);
+      revealId = window.setTimeout(() => {   // as the black hole bursts: its canvas moves behind the logo, which rises out of the flash
+        setIntroDone(true);
+      }, 480);
       removeId = window.setTimeout(() => s.remove(), 900);
     }, wait);
-    return () => { clearTimeout(outId); clearTimeout(removeId); };
+    return () => { clearTimeout(outId); clearTimeout(removeId); clearTimeout(revealId); };
   }, [gateReady]);
+  // The canvas belongs to the page, not to React: whenever the entry screen is up, make sure it is there and running.
+  useEffect(() => {
+    const galaxy = (window as GalaxyWindow).__galaxy, box = gateGalaxyRef.current;
+    if (!introDone || !galaxy || !box) return;
+    if (galaxy.canvas.parentElement !== box) box.appendChild(galaxy.canvas);
+    galaxy.show();
+  }, [introDone]);
   // Becomes true as the entry screen starts to open: resumes the 3D scene and eases the site in.
   const [entered, setEntered] = useState(skipGate);
   useEffect(() => installSmoothWheel(), []);
@@ -5958,6 +6114,15 @@ export default function App() {
   }, []);
   // Which event's briefing a leader page shows (its tabs); back to the first on every leader.
   const [evTab, setEvTab] = useState(0);
+  // one piece in each section is lit as it arrives on screen: a sweep of light crosses it once ([data-focal] → .is-lit)
+  useEffect(() => {
+    if (homePhase !== 'explored' || typeof IntersectionObserver === 'undefined') return;
+    const io = new IntersectionObserver((es) => es.forEach((e) => {
+      if (e.intersectionRatio >= 0.7) e.target.classList.add('is-lit'); else if (!e.isIntersecting) e.target.classList.remove('is-lit');
+    }), { threshold: [0, 0.7] });
+    document.querySelectorAll('[data-focal]').forEach((el) => io.observe(el));
+    return () => io.disconnect();
+  }, [homePhase]);
   // the home page's worlds stage: which world the scroll is on, and a jump to one
   const rosterStageRef = useRef<HTMLDivElement>(null);
   const [rosterIdx, setRosterIdx] = useState(0);
@@ -5972,7 +6137,7 @@ export default function App() {
       if (!el || !el.offsetHeight) return;
       const pin = 80, n = STAGE_ORDER.length, total = el.offsetHeight - (window.innerHeight - pin);
       const p = Math.min(1, Math.max(0, (pin - el.getBoundingClientRect().top) / Math.max(1, total)));
-      const i = Math.min(n - 1, Math.floor(p * n));
+      const i = Math.round(p * (n - 1));
       setRosterIdx((c) => (c === i ? c : i));
     };
     const onScroll = () => { if (!raf) raf = requestAnimationFrame(read); };
@@ -5986,8 +6151,9 @@ export default function App() {
     if (!el) return;
     const pin = 80, n = STAGE_ORDER.length, total = el.offsetHeight - (window.innerHeight - pin);
     const top = el.getBoundingClientRect().top + window.scrollY - pin;
-    window.scrollTo({ top: top + (i / n) * total + (i ? 4 : 0), behavior: 'smooth' });
+    window.scrollTo({ top: top + (i / (n - 1)) * total, behavior: 'smooth' });
   }, []);
+  useEffect(() => installWorldSteps(() => rosterStageRef.current, STAGE_ORDER.length), []);
   useEffect(() => { setEvTab(0); }, [activeHero]);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   // The phone menu: the page behind it stays put while it is open (a swipe on the menu used to scroll the site
@@ -6124,7 +6290,7 @@ export default function App() {
     lockUserScroll('intro', true);
     return () => lockUserScroll('intro', false);
   }, [introPlaying]);
-  const introDelay = (extra: number) => `${(introPlaying ? 3.6 : 0.05) + extra}s`;
+  const introDelay = (extra: number) => `${0.05 + extra}s`;   // under a film the page's entrance is held (wi-hold) and runs as the film lands
   const t = THEME[active ? active.theme : 'amber'];
 
   /* ---- which home section is on screen (drives the phone bar's lit tab) ---- */
@@ -6165,8 +6331,19 @@ export default function App() {
 
   /* ---- navigation ---- */
   const switchTok = useRef(0);
+  const startFilm = useCallback((key: string, at?: DOMRect) => {
+    filmSeen.current.add(key);
+    prepWorldFilm(key);
+    const tap = lastTap.current, recent = performance.now() - tap.t < 1500;
+    const from: FilmFrom = at ? { x: at.left + at.width / 2, y: at.top + at.height / 2, r: Math.max(18, Math.min(at.width, at.height) / 2) }
+      : recent ? { x: tap.x, y: tap.y, r: 26 } : { x: window.innerWidth / 2, y: window.innerHeight / 2, r: 40 };
+    setMobileMenuOpen(false);
+    setFilm({ key, id: Date.now(), from });
+  }, []);
   const goHero = useCallback((key: string) => {
     const cur = activeHeroRef.current;
+    // the first time a world is opened (this visit), its entrance film plays and the page opens under it
+    if (filmWanted() && !filmSeen.current.has(key) && heroByKey(key) && !filmRef.current) { startFilm(key); return; }
     switchTok.current++;
     // switching worlds: straight from one world's page to the next, its planet stepping out as the next one steps in
     if (cur && cur !== key) {
@@ -6190,6 +6367,16 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
   };
   const goHeroRef = useRef<(key: string, dur?: number, swapping?: boolean) => void>(flyOut);
+  const filmRef = useRef(film);
+  filmRef.current = film;
+  // once the site is open and quiet, the films are fetched ahead (whole on a laptop; only their headers on a
+  // phone or a data saver, where they finish loading when a planet is touched)
+  useEffect(() => {
+    if (gate !== 'gone' || !filmWanted()) return;
+    const lite = window.matchMedia('(max-width: 820px)').matches || document.documentElement.classList.contains('tier-low');
+    const id = window.setTimeout(() => HEROES.forEach((h) => prepWorldFilm(h.key, !lite)), 3500);
+    return () => clearTimeout(id);
+  }, [gate]);
   goHeroRef.current = flyOut;
   const goHome = useCallback(() => {
     switchTok.current++;
@@ -6204,6 +6391,7 @@ export default function App() {
   }, []);
   // EXPLORE (button or scrolling down on the hero): every time, a timed transition (hero lifts away,
   // arena dims, the headline assembles). Only reduced-motion users jump straight there.
+  const earlyGlide = useRef<{ stop: () => void; land: () => void; landed: boolean } | null>(null);
   const explore = useCallback(() => {
     if (homePhaseRef.current !== 'hero') return;   // never while a switch is already running
     const reduce = !exploreGlides();
@@ -6212,8 +6400,13 @@ export default function App() {
       setHomePhase('explored');
       return;
     }
+    if (tfDrive.on) return;
     tfDrive.on = true;
-    setHomePhase('opening');
+    // the pages set off at once; the app catches up two frames later, while they are already moving on their own
+    const early = { landed: false, stop: () => {}, land: () => { early.landed = true; } };
+    early.stop = glidePages(true, () => early.land());
+    earlyGlide.current = early;
+    requestAnimationFrame(() => requestAnimationFrame(() => { if (earlyGlide.current === early) setHomePhase('opening'); }));
   }, []);
   // Anything that needs a section past the hero switches to the explored page first (no animation).
   // A tap during a running switch (EXPLORE or its reverse) ends that switch at once on the explored page, so the
@@ -6282,61 +6475,45 @@ export default function App() {
     queueJump(() => jumpTo(document.getElementById('roster')));
   }, [toExplored, queueJump]);
 
-  // EXPLORE transition (1 s, time-based so it runs at full frame rate): the page glides
-  // from the hero to the techno-fest section while the hero lifts away, the arena dims and the
-  // headline assembles. Scrolling input is held until it lands; then the hero page is dropped and the
-  // view is kept exactly where it ended.
+  const warmed = useRef(false);
   useEffect(() => {
+    if (warmed.current || gate !== 'gone' || homePhase !== 'hero' || activeHero || subPage || reducedMotion()) return;
+    const id = window.setTimeout(() => { warmed.current = true; warmTechnoPage(); }, 350);
+    return () => clearTimeout(id);
+  }, [gate, homePhase, activeHero, subPage]);
+  // a header click in the two frames before the app has caught up: drop the glide that had set off
+  useLayoutEffect(() => {
+    if (homePhase === 'opening' || !earlyGlide.current) return;
+    earlyGlide.current.stop();
+    earlyGlide.current = null;
+    tfDrive.on = false;
+  }, [homePhase, activeHero, subPage]);
+  // EXPLORE: the two pages glide up together (glidePages). Scrolling input is held until it lands; then the hero page is
+  // dropped and the techno-fest page takes its place at the top, exactly where the glide left it.
+  useLayoutEffect(() => {
     if (homePhase !== 'opening') return;
-    const tf = document.querySelector<HTMLElement>('.tf-sec');
-    if (!tf) { tfDrive.on = false; setHomePhase('explored'); return; }
-    const target = tf.getBoundingClientRect().top + window.scrollY;   // lands exactly where the explored page has it
-    // 1 s: the section moves at once and settles softly (ease-out); the headline's words fly in from left
-    // and right once the section is mostly in view (about 0.2 s – 0.7 s), then the fact boxes follow.
-    const D = touchSmall() ? 720 : 850;   // phones: a little shorter
-    const ease = (x: number) => 1 - Math.pow(1 - x, 3);
-    // the scroll that started EXPLORE counts as input too: its momentum may still be coming
+    // the scroll that started the switch counts as input too: its momentum may still be coming
     let lastInput = performance.now();
     const block = (e: Event) => { lastInput = performance.now(); if (e.cancelable) e.preventDefault(); };
     window.addEventListener('wheel', block, { passive: false });
     window.addEventListener('touchmove', block, { passive: false });
-    lockUserScroll('switch', true);   // a touchpad swipe can't be cancelled event by event: lock scrolling itself
-    let raf = 0;
-    let t0 = 0, first = 0;
-    let prev = 0;
-    const step = (now: number) => {
-      if (!t0) { t0 = now; first = now; }
-      // a slow frame (the other page being drawn for the first time) does not make the glide jump ahead: its
-      // extra time is left out of the clock, so the motion starts at once and stays continuous
-      else if (now - prev > 34) t0 += now - prev - 17;
-      prev = now;
-      // ... but on a slow machine it still lands at most 0.35 s after its time, so the page is never held long
-      const k = Math.min(1, Math.max((now - t0) / D, (now - first) / (D + 350)));
-      const e = ease(k);
-      window.scrollTo({ top: target * e, behavior: 'instant' as ScrollBehavior });
-      setTfP(tf, Math.min(1, Math.max(0, (k - 0.18) / 0.8)).toFixed(3));
-      pageVar('--hero-out', Math.min(1, e * 1.4).toFixed(3));
-      // Half-dimmed while the section rises (no black moment), then the last 30% settles the arena into the
-      // section's dark steel so the explored page's solid backdrop takes over without a pop.
-      pageVar('--scene-dim', (k < 0.7 ? e * 0.55 : 0.55 + ((k - 0.7) / 0.3) * 0.45).toFixed(3));
-      if (k < 1) { raf = requestAnimationFrame(step); return; }
+    sceneGate.glide = true;
+    const land = () => {
       tfDrive.on = false;
-      sceneGate.glide = false;
       snapTop.current = true;
       // A hard scroll is still sending momentum: keep the techno-fest page at its top until it dies down.
       holdScrollMomentum(lastInput);
-      lockUserScroll('switch', false);
       setHomePhase('explored');
     };
-    // The arena is covered by the rising section anyway, so the 3D holds its frame for this second and all
-    // the frame time goes to the page moving.
-    sceneGate.glide = true;
-    // The techno-fest page was skipped while the hero was up; its first frame draws the whole full-screen section,
-    // which on a big monitor (twice a laptop's pixels) took long enough to make the start of the glide jump. So
-    // that frame is drawn first, with nothing moving yet, and the glide's clock starts on the frame after it.
-    raf = requestAnimationFrame(step);
+    const early = earlyGlide.current;
+    earlyGlide.current = null;
+    let stop = () => {};
+    if (!early) stop = glidePages(true, land);
+    else { stop = early.stop; if (early.landed) land(); else early.land = land; }
+    lockUserScroll('switch', true);   // a touchpad swipe can't be cancelled event by event: lock scrolling itself
+    // runs as the landed page is put in place, before it is painted, so the hand-over never shows
     return () => {
-      cancelAnimationFrame(raf);
+      stop();
       tfDrive.on = false;
       sceneGate.glide = false;
       lockUserScroll('switch', false);
@@ -6445,66 +6622,24 @@ export default function App() {
     };
   }, [homePhase, activeHero, subPage]);
 
-  // Reverse of EXPLORE (scrolling up at the top of the techno-fest page), ~0.9 s and time-based: the hero
-  // layout comes back above the section, the view starts exactly where it was, and the page glides up while
-  // the headline's words fly back out, the arena brightens again and the hero settles in.
+  // Reverse of EXPLORE (scrolling up at the top of the techno-fest page): the same glide, backwards.
   useLayoutEffect(() => {
     if (homePhase !== 'closing') return;
-    const tf = document.querySelector<HTMLElement>('.tf-sec');
-    if (!tf) return;
-    setTfP(tf, '1');
-    pageVar('--hero-out', '1');
-    pageVar('--scene-dim', '1');
-    sceneGate.scroll = false;
-    window.scrollTo({ top: tf.getBoundingClientRect().top + window.scrollY, behavior: 'instant' as ScrollBehavior });
-  }, [homePhase]);
-  useEffect(() => {
-    if (homePhase !== 'closing') return;
-    const tf = document.querySelector<HTMLElement>('.tf-sec');
-    if (!tf) { tfDrive.on = false; setHomePhase('hero'); return; }
-    const start = window.scrollY;
-    // moves from the first frame (an ease-in start sat almost still for its first 0.2 s, which read as lag) and
-    // settles softly
-    const D = 780;
-    const ease = (x: number) => 1 - Math.pow(1 - x, 3);
+    // the scroll that started the switch counts as input too: its momentum may still be coming
     let lastInput = performance.now();
     const block = (e: Event) => { lastInput = performance.now(); if (e.cancelable) e.preventDefault(); };
     window.addEventListener('wheel', block, { passive: false });
     window.addEventListener('touchmove', block, { passive: false });
-    lockUserScroll('switch', true);
-    let raf = 0;
-    let t0 = 0, first = 0;
-    let prev = 0;
-    const step = (now: number) => {
-      if (!t0) { t0 = now; first = now; }
-      // a slow frame (the other page being drawn for the first time) does not make the glide jump ahead: its
-      // extra time is left out of the clock, so the motion starts at once and stays continuous
-      else if (now - prev > 34) t0 += now - prev - 17;
-      prev = now;
-      // ... but on a slow machine it still lands at most 0.35 s after its time, so the page is never held long
-      const k = Math.min(1, Math.max((now - t0) / D, (now - first) / (D + 350)));
-      const e = ease(k);
-      window.scrollTo({ top: start * (1 - e), behavior: 'instant' as ScrollBehavior });
-      // The 3D holds its frame for the whole glide, like EXPLORE, and resumes the moment it lands (the hero page's
-      // layout effect). Resuming it part-way meant a full 3D frame with bloom on top of the moving page every frame,
-      // which is what made this direction judder on high-resolution screens.
-      sceneGate.glide = true;
-      setTfP(tf, Math.max(0, 1 - k / 0.55).toFixed(3));
-      pageVar('--hero-out', (1 - e).toFixed(3));
-      pageVar('--scene-dim', (1 - e).toFixed(3));
-      if (k < 1) { raf = requestAnimationFrame(step); return; }
-      // (tfDrive stays on until the hero page is in: otherwise the section's own scroll handler could
-      // re-apply its explored-page fade for a frame — the hero page's layout effect switches it off)
+    sceneGate.glide = true;
+    const stop = glidePages(false, () => {
       heroSince.current = performance.now();
       holdScrollMomentum(lastInput);
-      lockUserScroll('switch', false);
       setHomePhase('hero');
-    };
-    // the hero page comes back in the first frame (it was skipped): that frame is drawn with nothing moving yet,
-    // and the glide's clock starts on the frame after it, so the start never jumps
-    raf = requestAnimationFrame(step);
+    });
+    lockUserScroll('switch', true);   // a touchpad swipe can't be cancelled event by event: lock scrolling itself
+    // runs as the landed page is put in place, before it is painted, so the hand-over never shows
     return () => {
-      cancelAnimationFrame(raf);
+      stop();
       tfDrive.on = false;
       sceneGate.glide = false;
       lockUserScroll('switch', false);
@@ -6512,7 +6647,6 @@ export default function App() {
       window.removeEventListener('touchmove', block);
     };
   }, [homePhase]);
-
   // The explored layout drops the hero, so the techno-fest section moves to the top of the page:
   // jump there before the browser paints, so the view does not move.
   // Back on the hero page: no fade or dimming may be left over from a switch (even an interrupted one).
@@ -6592,40 +6726,36 @@ export default function App() {
     }, APPEAR + HOLD);
     setTimeout(() => setGate('gone'), APPEAR + HOLD + FLY + 60);
   }, []);
-  // LAUNCH fills like a countdown gauge (gold sweep, 0–100 %), and the site opens the moment it is full.
+  // LAUNCH: the rocket on the button tips over onto its side, backs up to the left end, then flies across to the right
+  // and out, painting the button gold behind it. The site opens as it leaves.
   const [launching, setLaunching] = useState(false);
   const launchBtnRef = useRef<HTMLButtonElement>(null);
-  const launchPctRef = useRef<HTMLSpanElement>(null);
+  const rocketRef = useRef<HTMLSpanElement>(null);
   const startLaunch = useCallback(() => {
     if (launchingRef.current || enteringRef.current) return;
     launchingRef.current = true;
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) { enterSite(); return; }
-    // the pill widens smoothly for "LAUNCHING 100%" instead of jumping
-    const btn = launchBtnRef.current;
-    if (btn) {
-      const from = btn.offsetWidth;
-      btn.style.width = `${from}px`;
-      requestAnimationFrame(() => {
-        btn.style.width = 'auto';
-        const to = btn.offsetWidth;
-        btn.style.width = `${from}px`;
-        void btn.offsetWidth;
-        btn.style.transition = 'width .32s cubic-bezier(.2,.8,.2,1), box-shadow .3s';
-        btn.style.width = `${to}px`;
-      });
-    }
+    const galaxy = (window as GalaxyWindow).__galaxy, btn = launchBtnRef.current, rk = rocketRef.current;
+    if (!btn || !rk || window.matchMedia('(prefers-reduced-motion: reduce)').matches) { galaxy?.launch(); enterSite(); return; }
     setLaunching(true);
-    const D = 900, t0 = performance.now();
-    const ease = (k: number) => (k < .5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2);
+    const TURN = 460, FLY = 950, t0 = performance.now();
+    const home = rk.offsetLeft, size = rk.offsetWidth, wide = btn.offsetWidth, back = 16 - home, out = wide - home + size;
+    const box = btn.getBoundingClientRect();
+    let gone = false;
     const step = (now: number) => {
-      const k = Math.min(1, (now - t0) / D), v = ease(k);
-      launchBtnRef.current?.style.setProperty('--lp', v.toFixed(4));
-      if (launchPctRef.current) launchPctRef.current.textContent = `${Math.round(v * 100)}%`;
-      if (k < 1) requestAnimationFrame(step);
-      else window.setTimeout(enterSite, 90);   // a beat at 100 % before lift-off
+      const t = now - t0, turn = Math.min(1, t / TURN), fly = Math.min(1, Math.max(0, t - TURN) / FLY);
+      const s = turn - 1, tip = 1 + 2.2 * s * s * s + 1.2 * s * s;          // tips past level and settles
+      const x = back * (turn * turn * (3 - 2 * turn)) + (out - back) * Math.pow(fly, 2.1);
+      rk.style.transform = `translateX(${x.toFixed(1)}px) rotate(${(90 * tip).toFixed(1)}deg) scale(${(1 + .6 * turn).toFixed(3)})`;
+      rk.style.setProperty('--burn', (turn * .45 + fly * .9).toFixed(3));
+      btn.style.setProperty('--lp', fly ? Math.min(1, Math.max(0, (home + x + size / 2) / wide)).toFixed(4) : '0');
+      if (fly > 0 && !gone) { gone = true; galaxy?.launch(); }              // the galaxy rushes past with it
+      if (fly > 0 && fly < 1) galaxy?.puff(box.left + home + x, box.top + box.height / 2, 5, 120);
+      if (fly < 1) { requestAnimationFrame(step); return; }
+      galaxy?.puff(box.right, box.top + box.height / 2, 90, -160);
+      window.setTimeout(enterSite, 120);
     };
     requestAnimationFrame(step);
-    window.setTimeout(enterSite, D + 900);   // a background tab pauses frames: never get stuck (enterSite runs once)
+    window.setTimeout(enterSite, TURN + FLY + 900);   // a background tab pauses frames: never get stuck (enterSite runs once)
   }, [enterSite]);
   // Enter / Space anywhere on the entry screen also enters (the button handles its own keys).
   useEffect(() => {
@@ -6651,7 +6781,7 @@ export default function App() {
     e.preventDefault();
     if (!profile) return;
     if ((pass.id === 'oneday' || pass.id === 'twoday') && !formData.events.length) {
-      window.alert('Pick the events you will attend. They must be booked before the fest.');
+      notify('Pick the events you will attend. They must be booked before the fest.');
       return;
     }
     if (BACKEND_ENABLED) {
@@ -6666,7 +6796,7 @@ export default function App() {
         events: pass.id === 'oneday' || pass.id === 'twoday' ? formData.events : []
       }).then(
         () => setRegisterSuccess(true),
-        (err) => window.alert(backendError(err))
+        (err) => notify(backendError(err))
       ).finally(() => { submittingRef.current = false; });
       return;
     }
@@ -6677,11 +6807,11 @@ export default function App() {
           'ok': '',
           'bad-format': 'enter a valid Cosmos ID (e.g. COS27-4821)',
           'not-found': 'no participant has this Cosmos ID yet — they must get their own ID first',
-          'name-mismatch': 'the name does not match this Cosmos ID (use capital letters, exactly as registered)',
+          'name-mismatch': 'the name does not match this Cosmos ID (write it exactly as registered)',
           'duplicate': 'this Cosmos ID is already in the team',
           'busy': 'this person is already in another team for the hackathon'
         };
-        window.alert(`Member ${bad + 2}: ${memberChecks[bad] ? why[memberChecks[bad]!] : 'enter their Cosmos ID and name'}.`);
+        notify(`Member ${bad + 2}: ${memberChecks[bad] ? why[memberChecks[bad]!] : 'enter their Cosmos ID and name'}.`);
         return;
       }
     }
@@ -6758,28 +6888,18 @@ export default function App() {
         >
           {/* backdrop layers (fade out on ENTER to reveal the arena) */}
           <div className="gate-stage absolute inset-0 gate-bg">
-            {/* deep space: nebula light and two layers of stars */}
-            <div className="cz-stars absolute inset-0" />
-            <div className="cz-stars cz-stars-2 absolute inset-0" />
-            {GATE_MOTES.map((m, i) => (
-              <span
-                key={i}
-                className="gate-mote"
-                style={{
-                  left: `${m.left}%`, width: m.size, height: m.size,
-                  background: m.color,
-                  boxShadow: `0 0 ${m.size * 3}px ${m.color}`,
-                  animationDuration: `${m.dur}s`, animationDelay: `${m.delay}s`
-                }}
-              />
-            ))}
-            <div className="absolute inset-0" style={{ background: 'radial-gradient(ellipse at 50% 45%, transparent 55%, rgba(0,0,0,.75) 100%)' }} />
+            {/* the site's own star sky, and over it the loading screen's canvas, still running: its black hole has burst
+                open into a quiet sky of twinkling stars (index.html), under two slow searchlights */}
+            <div className="gate-sky"><DeepSky /></div>
+            <div className="gate-lights" aria-hidden="true"><i /><i /></div>
+            <div ref={gateGalaxyRef} className="gate-galaxy" />
+            <div className="gate-shade" />
           </div>
 
           {/* COSMOS'27 that zooms in and settles into the home hero's place on ENTER */}
           <div className="gate-title-burst absolute inset-0 flex items-center justify-center pointer-events-none px-4" aria-hidden="true">
             <div ref={burstRef} style={{ opacity: 0 }}>
-              <img src={BASE + 'assets/cosmos-logo.webp'} alt="" className="block w-[min(86vw,960px)] h-auto" draggable={false} />
+              <img src={BASE + 'assets/cosmos-logo-color.webp'} alt="" className="block w-[min(86vw,960px)] h-auto" draggable={false} />
             </div>
           </div>
 
@@ -6787,9 +6907,10 @@ export default function App() {
             className={`gate-content relative h-full flex flex-col items-center justify-center text-center px-5 ${gateReady && introDone ? '' : 'gate-hold'}`}
             style={{ gap: 'clamp(12px, 2.8vh, 28px)' }}
           >
-            <h1 className="gate-rise gate-fade m-0" style={{ animationDelay: '.1s' }}>
-              <img src={BASE + 'assets/cosmos-logo.webp'} alt="COSMOS'27 · Beyond Infinity" className="block mx-auto h-auto"
+            <h1 className="gate-rise gate-fade gate-logo-wrap m-0" style={{ animationDelay: '.1s' }}>
+              <img src={BASE + 'assets/cosmos-logo-color.webp'} alt="COSMOS'27 · Beyond Infinity" className="block mx-auto h-auto"
                 style={{ width: 'min(84vw, 720px)', maxHeight: '26vh', objectFit: 'contain' }} draggable={false} />
+              <span className="gate-logo-shine" aria-hidden="true" style={{ ['--logo' as string]: `url(${BASE}assets/cosmos-logo-color.webp)` }} />
             </h1>
 
             <div className="gate-rise gate-fade flex flex-col items-center gap-3" style={{ animationDelay: '.28s' }}>
@@ -6805,17 +6926,27 @@ export default function App() {
             <div className="emblem-in mt-[clamp(14px,3.5vh,34px)] flex flex-col items-center" style={{ animationDelay: '.1s' }}>
               <button ref={launchBtnRef} type="button" onClick={startLaunch} aria-label="Launch into COSMOS'27"
                 className={`gate-launch${launching ? ' gl-go' : ''}`} aria-busy={launching || undefined}>
-                <span className="gate-launch-glow" aria-hidden="true" />
                 <span className="gl-fill" aria-hidden="true" />
-                <Rocket className="gl-rocket w-5 h-5 -rotate-45" aria-hidden="true" />
-                <span className="gl-word">{launching ? 'Launching' : 'Launch'}</span>
-                {launching && <span ref={launchPctRef} className="gl-pct" aria-hidden="true">0%</span>}
+                <span ref={rocketRef} className="gl-rk" aria-hidden="true"><Rocket className="gl-rocket w-5 h-5 -rotate-45" /></span>
+                <span className="gl-word">Launch</span>
               </button>
 
             </div>
           </div>
         </div>
       )}
+
+      {/* a world's entrance film: opens from the planet, plays, and lands on the world's big planet */}
+      {film && (() => { const h = heroByKey(film.key); if (!h) return null; return (
+        <WorldIntro key={film.id} worldKey={film.key as 'supernova'} from={film.from} title={h.name} tagline={h.tagline} sound={soundEnabled}
+          onCovered={() => {
+            setIntro({ key: film.key, id: film.id });
+            if (activeHeroRef.current !== film.key) goHeroRef.current(film.key, undefined, true);
+          }}
+          onClosing={() => setIntro(null)}
+          onDone={() => setFilm(null)}
+          onSound={(on) => audioFX.dip(on)} />
+      ); })()}
 
       {/* Cinematic vignette + film grain */}
       <div
@@ -6850,7 +6981,7 @@ export default function App() {
               <button
                 key={h.key}
                 onClick={() => goHero(h.key)}
-                className={`transition-colors ${NAV_HOVER[h.theme]} ${activeHero === h.key ? THEME[h.theme].text : 'text-white'}`}
+                className={`transition-colors ${THEME[h.theme].text} nav-w ${activeHero === h.key ? 'nav-on' : ''}`}
               >
                 {h.name}
               </button>
@@ -6865,10 +6996,10 @@ export default function App() {
             <button
               onClick={goMyPass}
               title={profile ? `My pass · ${profile.id}` : 'Get your Cosmos ID'}
-              className={`cz-btn cz-btn-sm cz-hdr-id cz-wbtn hidden md:inline-flex ${subPage === 'mypass' ? 'is-on' : ''}`}
+              className={`cz-btn cz-btn-sm cz-idpill hidden md:inline-flex ${subPage === 'mypass' ? 'is-on' : ''}`}
               style={{ ['--c' as string]: active ? CURSOR_HEX[active.theme] : '#8aa9ff' }}
             >
-              <span className="cz-id-ico" aria-hidden="true"><QrCode className="w-3.5 h-3.5" /></span> <span className="hidden lg:inline">{profile ? <>My pass<span className="hidden min-[1700px]:inline"> · {profile.id}</span></> : 'Get Cosmos ID'}</span>
+              <span className="id-tile" aria-hidden="true"><QrCode className="w-4 h-4" /></span> <span className="hidden lg:inline">{profile ? <>My pass<span className="hidden min-[1700px]:inline"> · {profile.id}</span></> : 'Get Cosmos ID'}</span>
               {profile && <span className="w-2 h-2 rounded-full bg-emerald-500 ring-2 ring-black/20" aria-label="Signed in" />}
             </button>
           </div>
@@ -6877,7 +7008,7 @@ export default function App() {
           <button
             onClick={goMyPass}
             aria-label={profile ? `My pass, ${profile.id}` : 'Get your Cosmos ID'}
-            className={`sm:hidden relative ml-auto mr-2 p-2 rounded-full border ${subPage === 'mypass' ? t.ring : 'border-slate-700'} bg-slate-950/40 ${t.text}`}
+            className={`sm:hidden relative ml-auto mr-2 cz-idpill id-phone ${subPage === 'mypass' ? 'is-on' : ''}`}
           >
             <QrCode className="w-6 h-6" />
             {profile && <span className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-emerald-400 border border-slate-950" />}
@@ -6894,19 +7025,19 @@ export default function App() {
         </div>
 
         {mobileMenuOpen && (
-          <div className="xl:hidden border-b border-slate-800 bg-slate-950/95 p-4 space-y-1 font-mono text-xs max-h-[calc(100dvh-4rem)] overflow-y-auto overscroll-contain">
+          <div className="xl:hidden border-b border-slate-800 bg-slate-950/95 p-4 font-mono text-xs max-h-[calc(100dvh-4rem)] overflow-y-auto overscroll-contain">
             <button onClick={goHome} className="block w-full text-left py-3 text-slate-300 font-bold">HOME</button>
             {HEROES.map((h) => (
               <button key={h.key} onClick={() => goHero(h.key)} className={`block w-full text-left py-3 font-bold ${THEME[h.theme].text}`}>
                 {h.name} <span className="text-slate-500">· {h.tagline}</span>
               </button>
             ))}
-            <button onClick={goPasses} className="block w-full text-left py-2 text-slate-300 font-bold">PASSES <span className="text-slate-500">· Pricing &amp; access</span></button>
-            <button onClick={goFood} className="block w-full text-left py-2 text-slate-300 font-bold">FOOD &amp; STAY <span className="text-slate-500">· Accommodation &amp; meals</span></button>
-            <button onClick={goContact} className="block w-full text-left py-2 text-slate-300 font-bold">CONTACT <span className="text-slate-500">· Call the coordinators</span></button>
-            <button onClick={goCertificate} className="block w-full text-left py-2 text-slate-300 font-bold">CERTIFICATE <span className="text-slate-500">· Download yours</span></button>
-            <button onClick={goMyPass} className="block w-full text-left py-2 text-amber-300 font-bold">MY PASS <span className="text-slate-500">· {profile ? profile.id : 'Get your Cosmos ID'}</span></button>
-            <button onClick={() => openRegister()} className={`mt-3 w-full px-4 py-2.5 text-xs rounded-lg ${t.btn} font-black`}>REGISTER</button>
+            <button onClick={goPasses} className="block w-full text-left py-3 text-slate-300 font-bold">PASSES <span className="text-slate-500">· Pricing &amp; access</span></button>
+            <button onClick={goFood} className="block w-full text-left py-3 text-slate-300 font-bold">FOOD &amp; STAY <span className="text-slate-500">· Accommodation &amp; meals</span></button>
+            <button onClick={goContact} className="block w-full text-left py-3 text-slate-300 font-bold">CONTACT <span className="text-slate-500">· Call the coordinators</span></button>
+            <button onClick={goCertificate} className="block w-full text-left py-3 text-slate-300 font-bold">CERTIFICATE <span className="text-slate-500">· Download yours</span></button>
+            <button onClick={goMyPass} className="block w-full text-left py-3 text-amber-300 font-bold">MY PASS <span className="text-slate-500">· {profile ? profile.id : 'Get your Cosmos ID'}</span></button>
+            <button onClick={() => openRegister()} className={`key-white mt-3 w-full px-4 py-2.5 text-xs rounded-lg ${t.btn} font-black`}>REGISTER</button>
           </div>
         )}
       </header>
@@ -6937,28 +7068,20 @@ export default function App() {
               <div className={`hero-col h-full w-full max-w-[1240px] mx-auto flex flex-col items-center text-center ${entered ? 'scene-in' : ''}`}>
                 <img src={BASE + 'assets/kpr-hd.png'} alt="KPR Institute of Engineering and Technology" decoding="async"
                   className="kpr-bold shrink-0 w-auto object-contain" style={{ height: 'clamp(3.1rem, 9vh, 6rem)' }} />
-                <p className="cz-dept shrink-0 m-0 font-light text-[#c3c9d6]" style={{ marginTop: 'clamp(.5rem, 1.4vh, 1rem)', fontSize: 'clamp(0.85rem, min(1.5vw, 2.2vh), 1.1rem)' }}>
+                <p className="cz-dept shrink-0 m-0">
                   Department of Computer Science and Engineering
                 </p>
-                {/* the orbit system takes whatever height is left, so the whole home page fits one screen with no scroll */}
-                {/* the system may use the whole screen's width (not just the column); its height is the space left, so
-                    nothing overlaps the words above and below it */}
+                {/* the COSMOS'27 logo alone, as big as the space left between the words above and the buttons below allows,
+                    so the home page still fits one screen; the ENTER title flies in and lands exactly on it */}
                 <div className="cz-hero-stage relative flex-1 min-h-0 flex items-center justify-center" style={{ width: '100vw' }}>
-                  <div className="relative" style={{ width: 'min(118cqw, 204cqh)', aspectRatio: '1280 / 660' }}>
-                    <OrbitSystem onPick={goHero} />
-                    {/* the logo's place in the picture: the ENTER title flies in here */}
-                    <h1 ref={heroTitleRef} className="absolute m-0 pointer-events-none" style={{ left: '24.2%', width: '51.6%', top: '31.5%', height: '34.4%' }}>
-                      <span className="sr-only">COSMOS'27 · Beyond Infinity</span>
-                    </h1>
-                  </div>
+                  <h1 ref={heroTitleRef} className="cz-hero-logo gate-logo-wrap m-0 pointer-events-none">
+                    <img src={BASE + 'assets/cosmos-logo-color.webp'} alt="COSMOS'27 · Beyond Infinity" width={1532} height={527} className="block w-full h-auto" draggable={false} />
+                    <span className="gate-logo-shine" aria-hidden="true" style={{ ['--logo' as string]: `url(${BASE}assets/cosmos-logo-color.webp)` }} />
+                  </h1>
                 </div>
-                <GlideRow className="cz-hero-btns shrink-0 flex flex-wrap justify-center gap-3 sm:gap-4 mt-[1.8vh]">
-                  <Magnetic><PillButton variant="ghost" data-glide="" data-glide-home="" onClick={() => openRegister()} className="mag-btn"><span className="mag-in">Register now</span></PillButton></Magnetic>
-                  <Magnetic><PillLink variant="ghost" data-glide="" href="#roster" className="mag-btn"
-                    onClick={(e) => { e.preventDefault(); toExplored(); queueJump(() => jumpTo(document.getElementById('roster'))); }}>
-                    <span className="mag-in">Explore the worlds</span>
-                  </PillLink></Magnetic>
-                </GlideRow>
+                <div className="cz-hero-btns shrink-0 flex justify-center mt-[1.8vh]">
+                  <Magnetic><button type="button" onClick={() => openRegister()} className="cz-key cz-key-lg key-white"><span className="mag-in">Register now</span></button></Magnetic>
+                </div>
                 <div className="shrink-0 mt-[1.2vh] mb-[clamp(1.5rem,7vh,4.5rem)]"><Countdown /></div>
                 {/* phones: the rest of the fest is one swipe up (or a tap here) */}
                 <button type="button" onClick={explore} className="sm:hidden shrink-0 swipe-cue mx-auto mb-2 flex flex-col items-center gap-0.5 text-[#c3c9d6] text-xs" aria-label="Explore the fest">
@@ -6970,9 +7093,9 @@ export default function App() {
 
             </div>
 
-            {/* Second page (EXPLORE). Built in advance and kept hidden while the hero page is up, so EXPLORE only
-                reveals it (no build-up hitch at the click) and the hero still has nothing to scroll to. */}
-            <div className={homePhase === 'hero' && page2Primed ? 'page2-off' : undefined}>
+            {/* Second page (EXPLORE). While the hero page is up its headline waits just under the screen, already drawn, so the
+                switch only has to move it (see glidePages) and the hero still has nothing to scroll to. */}
+            <div className={homePhase === 'explored' ? 'page2' : 'page2 page2-warm'} {...(homePhase === 'hero' ? { inert: '' } : {})}>
             {/* the headline on its own Transformers backdrop */}
             {/* As its own page the section runs up under the header (its backdrop, not the 3D arena, shows there) */}
             <div className="relative -mt-20">
@@ -6993,8 +7116,8 @@ export default function App() {
                  same label style as "Choose your leader"; each update is a small armour plate. */
               <section id="announcements" aria-labelledby="announcements-title" className="ann-sec relative scroll-mt-24">
                 <div className="ann-bg absolute inset-0 pointer-events-none" aria-hidden="true" />
-                <div className="relative px-4 sm:px-6 lg:px-8 max-w-4xl mx-auto pt-16 pb-20 sm:pt-20 sm:pb-28">
-                  <div className="text-center mb-8 space-y-3">
+                <div className="relative sec-wrap sec-narrow">
+                  <div className="text-center sec-hd space-y-3">
                     <SectionLabel>Latest updates</SectionLabel>
                     <h2 id="announcements-title" className="sec-title">Announcements</h2>
                   </div>
@@ -7048,8 +7171,8 @@ export default function App() {
               <div className="roster-glow absolute inset-0 pointer-events-none" aria-hidden="true" />
               {/* energon conduit from the prize section down to the label */}
               <div className="pv-conduit absolute left-1/2 z-20 -top-5 h-[6.25rem] sm:-top-7 sm:h-[6.75rem]" aria-hidden="true"><i /><i /></div>
-              <div className="relative px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto pt-20 pb-16">
-                <div className="text-center max-w-3xl mx-auto mb-10 lg:mb-12 space-y-3">
+              <div className="relative sec-wrap sec-worlds">
+                <div className="text-center max-w-3xl mx-auto sec-hd space-y-3">
                   <SectionLabel n="01">4 worlds</SectionLabel>
                   <h2 className="sec-title">Four corners of the cosmos</h2>
                   <p className="text-slate-300 text-sm sm:text-base">
@@ -7067,7 +7190,7 @@ export default function App() {
                     // a world's board: no box. A rule of the world's colour down its left, a big faint number, the
                     // name, its story, two figures and a way in.
                     return (
-                      <button onClick={() => goHero(h.key)} className={`rs-board group w-full text-left relative ${cls}`} style={{ ['--c' as string]: hex } as React.CSSProperties}>
+                      <button onClick={() => goHero(h.key)} data-film-key={h.key} className={`rs-board group w-full text-left relative ${cls}`} style={{ ['--c' as string]: hex } as React.CSSProperties}>
                         <span className="rs-board-n" aria-hidden="true">{String(idx + 1).padStart(2, '0')}</span>
                         <div key={h.key} className={`relative ${swap ? 'rs-swap' : ''}`}>
                           <p className="rs-board-k">World {String(idx + 1).padStart(2, '0')} <span aria-hidden="true">/</span> {h.tagline}</p>
@@ -7124,20 +7247,19 @@ export default function App() {
                 dark-steel fade at the bottom, vignette edges) with the passes as a deck of
                 Cybertronian access keys: overlapping cut-corner cards, the one you point at slides
                 up out of the deck. Phones and tablets get a plain grid. */}
-            <section id="passes" className="relative scroll-mt-20 overflow-hidden">
+            <section id="passes" className="pass-page relative overflow-hidden">
               {/* The pass rack: the passes' own backdrop (the 3D arena belongs to the home page only) is dark steel
                   with a blueprint grid; the four passes hang from a steel bar on lanyards */}
               <div className="pv2-bg absolute inset-0 pointer-events-none" aria-hidden="true">
                 <div className="pv2-grid absolute inset-0" />
               </div>
-              <div className="relative px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto py-20 sm:py-24" data-jump-in>
-                <div className="text-center max-w-3xl mx-auto mb-12 lg:mb-14 space-y-3">
+              <div className="relative sec-wrap" data-jump-in>
+                <div className="text-center max-w-3xl mx-auto sec-hd space-y-3">
                   <SectionLabel n="02">Fest passes</SectionLabel>
                   <h2 className="sec-title">Choose your pass</h2>
                   <p className="text-slate-300 text-sm sm:text-base">
                     One pass, many worlds. Pick the access that fits your mission for Feb 11 – 12, 2027.
                   </p>
-                  <p className="hidden lg:block text-[10px] font-mono tracking-[0.4em] text-white">HOVER A PASS · CLICK TO BOOK</p>
                 </div>
 
                 <div className={`pass-deck ${deckPass === null ? 'is-rest' : ''}`} onMouseLeave={() => setDeckPass(null)}>
@@ -7146,12 +7268,6 @@ export default function App() {
                   {(['hackathon', 'exclusive', 'twoday', 'oneday'] as PassId[]).map((id, i, all) => {   // ₹499 · ₹499 · ₹399 · ₹299
                     const p = passById(id);
                     const hex = CURSOR_HEX[p.theme];
-                    const meta: Record<PassId, { term: string }> = {
-                      hackathon: { term: '24 hours · Teams of 3 – 4 · Mentor optional' },
-                      exclusive: { term: '2 days · All access' },
-                      oneday: { term: '1 day · Feb 11 or 12' },
-                      twoday: { term: '2 days · Feb 11 & 12' }
-                    };
                     const on = deckPass === i;
                     return (
                       <div
@@ -7179,41 +7295,40 @@ export default function App() {
                         {/* the clip: a crimp where the straps meet, a swivel ring and the hook */}
                         <i className="pass-clip"><b /><u /></i>
                       </span>
-                      <div className="pass-card" onClick={() => openRegister(p.id)}>
+                      {/* a printed ID card: the pass's name and its price are the two big things on it */}
+                      <div className="pass-card" data-focal onClick={() => openRegister(p.id)}>
                         <span className="pass-hole" aria-hidden="true" />
-                        <div className="pass-in">
-                          {/* Header strip: index, name, energon hazard stripes, access tag */}
-                          <div className="pass-head">
-                            <span className="pass-head-no" style={{ color: hex }}>{String(i + 1).padStart(2, '0')}</span>
-                            <h3 className="text-sm sm:text-base font-black tracking-[0.12em] uppercase text-white whitespace-nowrap">{p.name}</h3>
+                        <div className="pid">
+                          <div className="pid-top">
+                            <img src={COSMOS_LOGO_SM} alt="" className="pid-logo" draggable={false} />
+                            <p className="pid-when">{p.pickDay ? 'FEB 11 or 12' : 'FEB 11 – 12'}<small>KPRIET · 2027</small></p>
                           </div>
-                          <div className="relative p-6 sm:p-7 flex flex-col flex-1">
-                            <p className="pass-term" style={{ ['--c' as string]: hex } as React.CSSProperties}>{meta[id].term.split(' · ').map((part, k) => <span key={k}>{part}</span>)}</p>
-                            <p className="mt-2 text-slate-300 text-sm leading-relaxed min-h-[2.75rem]">{p.blurb}</p>
-                            <div className="mt-5 flex items-baseline gap-2">
-                              <span className="font-num font-bold leading-none text-4xl sm:text-5xl text-white">{inr(p.price)}</span>
-                              <span className="flex flex-col leading-tight">
-                                <span className="text-[11px] text-slate-400">{p.team ? 'Per Member' : 'Per Participant'}</span>
-                                {/* deliberately quiet: the price is what should catch the eye */}
-                                <span className="text-[9px] tracking-wide text-slate-500">Excludes GST</span>
-                              </span>
-                            </div>
-                            <ul className="mt-5 space-y-2.5 text-sm text-slate-300 flex-1">
-                              {p.perks.map((perk) => (
-                                <li key={perk} className="flex items-start gap-2.5">
-                                  <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rotate-45" style={{ background: hex }} /> {perk}
-                                </li>
-                              ))}
-                            </ul>
-                            <button
-                              onClick={(e) => { e.stopPropagation(); openRegister(p.id); }}
-                              className="pass-book mt-7 self-start inline-flex items-center gap-2 font-mono text-[11px] font-bold tracking-[0.3em] py-3 -my-3"
-                              style={{ color: hex }}
-                            >
-                              BOOK PASS <ChevronRight className="w-4 h-4" />
-                            </button>
-                            {/* Big outlined index, bottom-right, like a stamped part number */}
-                            <span className="pass-num" aria-hidden="true">{String(i + 1).padStart(2, '0')}</span>
+                          <div className="pid-row" aria-hidden="true">
+                            <span className="pid-face">
+                              <svg viewBox="0 0 202 202">
+                                <circle cx="101" cy="100" r="92" fill="#fff" opacity=".22" />
+                                <path d="M14 236c2-54 30-78 87-78s85 24 87 78z" fill="#f4f1ff" /><path d="M62 166h78v24q-39 18-78 0z" fill="#cfc8e6" />
+                                <rect x="24" y="80" width="18" height="44" rx="8" fill="#b9b0d6" /><rect x="160" y="80" width="18" height="44" rx="8" fill="#b9b0d6" />
+                                <circle cx="101" cy="100" r="68" fill="#fff" /><path d="M101 32a68 68 0 0 1 0 136 74 74 0 0 0 0-136z" fill="#ddd7ee" />
+                                <rect x="47" y="64" width="108" height="76" rx="37" fill="#17122e" /><path d="M58 100c0-18 12-28 30-28h22c-26 6-36 20-38 46-9-2-14-8-14-18z" fill={hex} />
+                                <circle cx="132" cy="88" r="5" fill="#fff" /><circle cx="121" cy="80" r="2.5" fill="#fff" />
+                              </svg>
+                            </span>
+                            <span className="pid-code">{String(i + 1).padStart(2, '0')}<i /></span>
+                          </div>
+                          <h3 className="pid-name">{p.name.split(' ').map((w) => <span key={w}>{w}</span>)}</h3>
+                          <p className="pid-text">{p.blurb}</p>
+                          <ul className="pid-perks">
+                            {p.perks.filter((perk) => !perk.startsWith('₹')).map((perk) => (   /* the price has its own place below */
+                              <li key={perk}>
+                                <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="10" fill={hex} /><path d="M5.5 10.3l3 3 6-6.4" stroke="#17102a" strokeWidth="2.4" fill="none" /></svg>
+                                {perk}
+                              </li>
+                            ))}
+                          </ul>
+                          <div className="pid-pay">
+                            <p className="pid-price"><b>{inr(p.price)}</b><span>{p.team ? 'per member' : 'per person'}<small>excludes GST</small></span></p>
+                            <button type="button" onClick={(e) => { e.stopPropagation(); openRegister(p.id); }} className="pid-go" aria-label={`Book the ${p.name.toLowerCase()}`}>Book pass</button>
                           </div>
                         </div>
                       </div>
@@ -7250,7 +7365,9 @@ export default function App() {
           /* Two parts: the stage (the leader's identity on the left, a few readouts on the far right, the middle
              left clear for the robot) and, scrolling down, the full briefing of its events (tabs when it has more
              than one). */
-          <section key={active.key} className="leader-page">
+          <section key={active.key} className={`leader-page${introPlaying ? ' wi-hold' : ''}`}>
+            {/* the film's last frame stays on as a faint sky over the top of the page, so the film and the page are one place */}
+            <div className="wp-ambient" aria-hidden="true" style={{ backgroundImage: `url(${worldStill(active.key, 'last')})` }} />
             <div className="relative min-h-[calc(100svh-5rem)] px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto pt-8 pb-4 lg:pb-24 flex flex-col">
               <div className="flex-1 grid lg:grid-cols-[minmax(0,26rem)_1fr_19rem] gap-8 items-center">
                 {/* Left: who this leader is */}
@@ -7262,6 +7379,13 @@ export default function App() {
                     {active.name}
                   </h1>
                   <p className={`text-lg sm:text-2xl font-extrabold tracking-wide uppercase ${t.text}`}>{active.tagline}</p>
+                  {filmWanted() && (
+                    <button type="button" className="wi-replay" data-film-key={active.key} style={{ ['--c' as string]: ARENA_COLORS[active.key as 'supernova'].color } as React.CSSProperties}
+                      onClick={(e) => startFilm(active.key, e.currentTarget.getBoundingClientRect())}>
+                      <span className="wi-still" aria-hidden="true" style={{ backgroundImage: `url(${worldStill(active.key, 'first')})` }}><i /></span>
+                      <span className="wi-replay-t">Watch the film<b>How {ARENA_COLORS[active.key as 'supernova'].name} began</b></span>
+                    </button>
+                  )}
                   {/* phones and tablets: an open window where the robot stands, between the name and the rest */}
                   <div className="lg:hidden h-[46svh] flex items-center justify-center" aria-hidden="true">
                     <div className="h-full max-h-[22rem] aspect-square"><WorldPlanet arena={active.key as 'supernova'} /></div>
@@ -7269,15 +7393,15 @@ export default function App() {
                   <div className="leader-mob-panel space-y-5">
                   <p className="text-slate-300 leading-relaxed text-sm sm:text-base max-w-md">{active.lore}</p>
                   <div className="pt-1">
-                    <button onClick={() => openRegister(active.kind === 'main' ? 'hackathon' : 'oneday')} className={`px-7 py-3.5 ${t.btn} text-xs sm:text-sm font-black tracking-widest`}>
-                      REGISTER FOR {active.name}
+                    <button onClick={() => openRegister(active.kind === 'main' ? 'hackathon' : 'oneday')} className={`${t.btn} cz-key-lg key-still`}>
+                      Register for {ARENA_COLORS[active.key as 'supernova'].name}
                     </button>
                   </div>
                   <div className="flex flex-wrap gap-3">
                     {HEROES.filter((h) => h.key !== active.key).map((h) => (
-                      <button key={h.key} onClick={() => goHero(h.key)} className={`group inline-flex items-center gap-2 px-5 py-3 ${THEME[h.theme].btn} text-[11px] sm:text-xs font-black tracking-widest`}>
-                        {h.name}
-                        <ChevronRight className="w-4 h-4 transition-transform group-hover:translate-x-0.5" />
+                      <button key={h.key} onClick={() => goHero(h.key)} data-film-key={h.key} className={`wk ${THEME[h.theme].btn}`}>
+                        <span className={`wk-port wk-${h.key}`} aria-hidden="true"><i /></span>
+                        {ARENA_COLORS[h.key as 'supernova'].name}
                       </button>
                     ))}
                   </div>
@@ -7406,7 +7530,7 @@ export default function App() {
                   </p>
                 </div>
                 <button onClick={goMyPass} className="idkey w-full">
-                  <span className="idkey-chip" aria-hidden="true"><QrCode className="w-4 h-4" /></span> <span>GET COSMOS ID</span>
+                  <QrCode className="w-5 h-5" aria-hidden="true" /> <span>Get Cosmos ID</span>
                 </button>
               </div>
             ) : !registerSuccess ? (
@@ -7557,10 +7681,10 @@ export default function App() {
                             className="w-full px-3 py-3 rounded-xl bg-slate-950 border border-slate-800 text-slate-200 text-sm font-mono focus:outline-none focus:border-slate-500"
                           />
                           <input
-                            type="text" required placeholder="NAME IN CAPITALS"
+                            type="text" required placeholder="FULL NAME" autoCapitalize="characters"
                             aria-label={`Member ${i + 2} name`}
                             value={m.name}
-                            onChange={(e) => setMember({ name: e.target.value })}
+                            onChange={(e) => setMember({ name: capsName(e) })}
                             className="w-full px-3 py-3 rounded-xl bg-slate-950 border border-slate-800 text-slate-200 text-sm focus:outline-none focus:border-slate-500"
                           />
                         </div>
@@ -7676,7 +7800,7 @@ export default function App() {
               }
             ] as { title: string; links: { label: string; on?: () => void; href?: string; download?: string }[] }[]).map((col) => (
               <div key={col.title} className="space-y-4">
-                <p className="font-plex text-[11px] font-semibold tracking-[0.35em] text-slate-500">{col.title}</p>
+                <p className="ft-head">{col.title}</p>
                 <ul className="space-y-0.5 sm:space-y-2">
                   {col.links.map((l) => {
                     // phones: a taller tap area (py) with the gaps between links trimmed to match
@@ -7704,7 +7828,7 @@ export default function App() {
             ))}
             {/* Social keys: the link an admin set in the panel (Events tab), else KPRIET's own page */}
             <div className="space-y-4">
-              <p className="font-plex text-[11px] font-semibold tracking-[0.35em] text-slate-500">FOLLOW</p>
+              <p className="ft-head">FOLLOW</p>
               <div className="flex items-center gap-3">
                 {(['youtube', 'instagram', 'linkedin'] as SocialId[]).map((id) => {
                   const net = SOCIAL_NETWORKS.find((n) => n.id === id)!;
@@ -7726,7 +7850,7 @@ export default function App() {
 
           {/* The COSMOS'27 logo, centred and as wide as the page allows, fading into the dark at its foot */}
           <div className="ft-logo mt-8 mb-4 flex justify-center select-none" aria-hidden="true">
-            <img src={BASE + 'assets/cosmos-logo.webp'} alt="" loading="lazy" decoding="async" draggable={false}
+            <img src={BASE + 'assets/cosmos-logo-color.webp'} alt="" loading="lazy" decoding="async" draggable={false}
               className="h-auto w-auto max-w-[min(92%,880px)]" style={{ maxHeight: 'min(24vh, 300px)' }} />
           </div>
 
@@ -7751,30 +7875,14 @@ export default function App() {
 
       {/* ============ AUDIO PILL — bottom-right music toggle (phones use the action bar) ============ */}
       {gate === 'gone' && (
-        // the music: a small round button holding a sound wave that moves while it plays and lies flat when muted;
-        // its name shows beside it when pointed at
+        // the music: a rainbow equalizer that moves with the real sound and sinks when muted
         <button
           onClick={toggleSound}
           aria-label={soundEnabled ? 'Mute music' : 'Play music'}
           aria-pressed={soundEnabled}
-          className={`snd-btn hidden lg:grid fixed right-6 bottom-6 z-50 ${soundEnabled ? 'is-on' : ''}`}
+          className={`snd-btn hidden lg:grid fixed right-5 bottom-5 z-50 ${soundEnabled ? 'is-on' : ''}`}
         >
-          {/* a live waveform: three sine waves of different sizes and speeds, fading out at both ends, as audio
-              players draw it; one flat line while muted */}
-          <svg viewBox="0 0 40 20" className="snd-wave" aria-hidden="true">
-            <defs>
-              <linearGradient id="sndFade" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stopColor="#fff" stopOpacity="0" /><stop offset=".3" stopColor="#fff" /><stop offset=".7" stopColor="#fff" /><stop offset="1" stopColor="#fff" stopOpacity="0" /></linearGradient>
-              <mask id="sndMask" maskUnits="userSpaceOnUse" x="0" y="0" width="40" height="20"><rect width="40" height="20" fill="url(#sndFade)" /></mask>
-            </defs>
-            <g mask="url(#sndMask)">
-              <g className="snd-wave-g">
-                <path className="snd-l" d="M-40.0 10.00 L-39.5 8.98 L-39.0 7.99 L-38.5 7.05 L-38.0 6.18 L-37.5 5.40 L-37.0 4.74 L-36.5 4.21 L-36.0 3.82 L-35.5 3.58 L-35.0 3.50 L-34.5 3.58 L-34.0 3.82 L-33.5 4.21 L-33.0 4.74 L-32.5 5.40 L-32.0 6.18 L-31.5 7.05 L-31.0 7.99 L-30.5 8.98 L-30.0 10.00 L-29.5 11.02 L-29.0 12.01 L-28.5 12.95 L-28.0 13.82 L-27.5 14.60 L-27.0 15.26 L-26.5 15.79 L-26.0 16.18 L-25.5 16.42 L-25.0 16.50 L-24.5 16.42 L-24.0 16.18 L-23.5 15.79 L-23.0 15.26 L-22.5 14.60 L-22.0 13.82 L-21.5 12.95 L-21.0 12.01 L-20.5 11.02 L-20.0 10.00 L-19.5 8.98 L-19.0 7.99 L-18.5 7.05 L-18.0 6.18 L-17.5 5.40 L-17.0 4.74 L-16.5 4.21 L-16.0 3.82 L-15.5 3.58 L-15.0 3.50 L-14.5 3.58 L-14.0 3.82 L-13.5 4.21 L-13.0 4.74 L-12.5 5.40 L-12.0 6.18 L-11.5 7.05 L-11.0 7.99 L-10.5 8.98 L-10.0 10.00 L-9.5 11.02 L-9.0 12.01 L-8.5 12.95 L-8.0 13.82 L-7.5 14.60 L-7.0 15.26 L-6.5 15.79 L-6.0 16.18 L-5.5 16.42 L-5.0 16.50 L-4.5 16.42 L-4.0 16.18 L-3.5 15.79 L-3.0 15.26 L-2.5 14.60 L-2.0 13.82 L-1.5 12.95 L-1.0 12.01 L-0.5 11.02 L0.0 10.00 L0.5 8.98 L1.0 7.99 L1.5 7.05 L2.0 6.18 L2.5 5.40 L3.0 4.74 L3.5 4.21 L4.0 3.82 L4.5 3.58 L5.0 3.50 L5.5 3.58 L6.0 3.82 L6.5 4.21 L7.0 4.74 L7.5 5.40 L8.0 6.18 L8.5 7.05 L9.0 7.99 L9.5 8.98 L10.0 10.00 L10.5 11.02 L11.0 12.01 L11.5 12.95 L12.0 13.82 L12.5 14.60 L13.0 15.26 L13.5 15.79 L14.0 16.18 L14.5 16.42 L15.0 16.50 L15.5 16.42 L16.0 16.18 L16.5 15.79 L17.0 15.26 L17.5 14.60 L18.0 13.82 L18.5 12.95 L19.0 12.01 L19.5 11.02 L20.0 10.00 L20.5 8.98 L21.0 7.99 L21.5 7.05 L22.0 6.18 L22.5 5.40 L23.0 4.74 L23.5 4.21 L24.0 3.82 L24.5 3.58 L25.0 3.50 L25.5 3.58 L26.0 3.82 L26.5 4.21 L27.0 4.74 L27.5 5.40 L28.0 6.18 L28.5 7.05 L29.0 7.99 L29.5 8.98 L30.0 10.00 L30.5 11.02 L31.0 12.01 L31.5 12.95 L32.0 13.82 L32.5 14.60 L33.0 15.26 L33.5 15.79 L34.0 16.18 L34.5 16.42 L35.0 16.50 L35.5 16.42 L36.0 16.18 L36.5 15.79 L37.0 15.26 L37.5 14.60 L38.0 13.82 L38.5 12.95 L39.0 12.01 L39.5 11.02 L40.0 10.00" strokeOpacity="1" />
-                <path className="snd-lb" d="M-40.0 10.00 L-39.5 9.02 L-39.0 8.09 L-38.5 7.27 L-38.0 6.60 L-37.5 6.12 L-37.0 5.85 L-36.5 5.81 L-36.0 6.01 L-35.5 6.42 L-35.0 7.03 L-34.5 7.80 L-34.0 8.70 L-33.5 9.67 L-33.0 10.66 L-32.5 11.61 L-32.0 12.47 L-31.5 13.19 L-31.0 13.74 L-30.5 14.08 L-30.0 14.20 L-29.5 14.08 L-29.0 13.74 L-28.5 13.19 L-28.0 12.47 L-27.5 11.61 L-27.0 10.66 L-26.5 9.67 L-26.0 8.70 L-25.5 7.81 L-25.0 7.03 L-24.5 6.42 L-24.0 6.01 L-23.5 5.81 L-23.0 5.85 L-22.5 6.12 L-22.0 6.60 L-21.5 7.27 L-21.0 8.09 L-20.5 9.02 L-20.0 10.00 L-19.5 10.98 L-19.0 11.91 L-18.5 12.73 L-18.0 13.40 L-17.5 13.88 L-17.0 14.15 L-16.5 14.19 L-16.0 13.99 L-15.5 13.58 L-15.0 12.97 L-14.5 12.20 L-14.0 11.30 L-13.5 10.33 L-13.0 9.34 L-12.5 8.39 L-12.0 7.53 L-11.5 6.81 L-11.0 6.26 L-10.5 5.92 L-10.0 5.80 L-9.5 5.92 L-9.0 6.26 L-8.5 6.81 L-8.0 7.53 L-7.5 8.39 L-7.0 9.34 L-6.5 10.33 L-6.0 11.30 L-5.5 12.19 L-5.0 12.97 L-4.5 13.58 L-4.0 13.99 L-3.5 14.19 L-3.0 14.15 L-2.5 13.88 L-2.0 13.40 L-1.5 12.73 L-1.0 11.91 L-0.5 10.98 L0.0 10.00 L0.5 9.02 L1.0 8.09 L1.5 7.27 L2.0 6.60 L2.5 6.12 L3.0 5.85 L3.5 5.81 L4.0 6.01 L4.5 6.42 L5.0 7.03 L5.5 7.81 L6.0 8.70 L6.5 9.67 L7.0 10.66 L7.5 11.61 L8.0 12.47 L8.5 13.19 L9.0 13.74 L9.5 14.08 L10.0 14.20 L10.5 14.08 L11.0 13.74 L11.5 13.19 L12.0 12.47 L12.5 11.61 L13.0 10.66 L13.5 9.67 L14.0 8.70 L14.5 7.80 L15.0 7.03 L15.5 6.42 L16.0 6.01 L16.5 5.81 L17.0 5.85 L17.5 6.12 L18.0 6.60 L18.5 7.27 L19.0 8.09 L19.5 9.02 L20.0 10.00 L20.5 10.98 L21.0 11.91 L21.5 12.73 L22.0 13.40 L22.5 13.88 L23.0 14.15 L23.5 14.19 L24.0 13.99 L24.5 13.58 L25.0 12.97 L25.5 12.19 L26.0 11.30 L26.5 10.33 L27.0 9.34 L27.5 8.39 L28.0 7.53 L28.5 6.81 L29.0 6.26 L29.5 5.92 L30.0 5.80 L30.5 5.92 L31.0 6.26 L31.5 6.81 L32.0 7.53 L32.5 8.39 L33.0 9.34 L33.5 10.33 L34.0 11.30 L34.5 12.20 L35.0 12.97 L35.5 13.58 L36.0 13.99 L36.5 14.19 L37.0 14.15 L37.5 13.88 L38.0 13.40 L38.5 12.73 L39.0 11.91 L39.5 10.98 L40.0 10.00" strokeOpacity=".55" />
-                <path className="snd-lc" d="M-40.0 10.00 L-39.5 9.20 L-39.0 8.47 L-38.5 7.90 L-38.0 7.53 L-37.5 7.40 L-37.0 7.53 L-36.5 7.90 L-36.0 8.47 L-35.5 9.20 L-35.0 10.00 L-34.5 10.80 L-34.0 11.53 L-33.5 12.10 L-33.0 12.47 L-32.5 12.60 L-32.0 12.47 L-31.5 12.10 L-31.0 11.53 L-30.5 10.80 L-30.0 10.00 L-29.5 9.20 L-29.0 8.47 L-28.5 7.90 L-28.0 7.53 L-27.5 7.40 L-27.0 7.53 L-26.5 7.90 L-26.0 8.47 L-25.5 9.20 L-25.0 10.00 L-24.5 10.80 L-24.0 11.53 L-23.5 12.10 L-23.0 12.47 L-22.5 12.60 L-22.0 12.47 L-21.5 12.10 L-21.0 11.53 L-20.5 10.80 L-20.0 10.00 L-19.5 9.20 L-19.0 8.47 L-18.5 7.90 L-18.0 7.53 L-17.5 7.40 L-17.0 7.53 L-16.5 7.90 L-16.0 8.47 L-15.5 9.20 L-15.0 10.00 L-14.5 10.80 L-14.0 11.53 L-13.5 12.10 L-13.0 12.47 L-12.5 12.60 L-12.0 12.47 L-11.5 12.10 L-11.0 11.53 L-10.5 10.80 L-10.0 10.00 L-9.5 9.20 L-9.0 8.47 L-8.5 7.90 L-8.0 7.53 L-7.5 7.40 L-7.0 7.53 L-6.5 7.90 L-6.0 8.47 L-5.5 9.20 L-5.0 10.00 L-4.5 10.80 L-4.0 11.53 L-3.5 12.10 L-3.0 12.47 L-2.5 12.60 L-2.0 12.47 L-1.5 12.10 L-1.0 11.53 L-0.5 10.80 L0.0 10.00 L0.5 9.20 L1.0 8.47 L1.5 7.90 L2.0 7.53 L2.5 7.40 L3.0 7.53 L3.5 7.90 L4.0 8.47 L4.5 9.20 L5.0 10.00 L5.5 10.80 L6.0 11.53 L6.5 12.10 L7.0 12.47 L7.5 12.60 L8.0 12.47 L8.5 12.10 L9.0 11.53 L9.5 10.80 L10.0 10.00 L10.5 9.20 L11.0 8.47 L11.5 7.90 L12.0 7.53 L12.5 7.40 L13.0 7.53 L13.5 7.90 L14.0 8.47 L14.5 9.20 L15.0 10.00 L15.5 10.80 L16.0 11.53 L16.5 12.10 L17.0 12.47 L17.5 12.60 L18.0 12.47 L18.5 12.10 L19.0 11.53 L19.5 10.80 L20.0 10.00 L20.5 9.20 L21.0 8.47 L21.5 7.90 L22.0 7.53 L22.5 7.40 L23.0 7.53 L23.5 7.90 L24.0 8.47 L24.5 9.20 L25.0 10.00 L25.5 10.80 L26.0 11.53 L26.5 12.10 L27.0 12.47 L27.5 12.60 L28.0 12.47 L28.5 12.10 L29.0 11.53 L29.5 10.80 L30.0 10.00 L30.5 9.20 L31.0 8.47 L31.5 7.90 L32.0 7.53 L32.5 7.40 L33.0 7.53 L33.5 7.90 L34.0 8.47 L34.5 9.20 L35.0 10.00 L35.5 10.80 L36.0 11.53 L36.5 12.10 L37.0 12.47 L37.5 12.60 L38.0 12.47 L38.5 12.10 L39.0 11.53 L39.5 10.80 L40.0 10.00" strokeOpacity=".35" />
-              </g>
-              <path className="snd-flat" d="M0 10 H40" />
-            </g>
-          </svg>
+          <Equalizer levels={audioFX.levels} on={soundEnabled} width={98} height={36} bars={20} />
           <span className="snd-tip" aria-hidden="true">{soundEnabled ? 'Music on' : 'Music off'}</span>
         </button>
       )}
@@ -7811,12 +7919,12 @@ export default function App() {
             aria-label={soundEnabled ? 'Mute music' : 'Play music'}
             className="flex flex-col items-center gap-0.5 py-1.5 rounded-lg text-[9px] font-mono font-bold tracking-widest text-slate-400 active:scale-95"
           >
-            {soundEnabled ? <Volume2 className={`w-5 h-5 ${t.text}`} /> : <VolumeX className="w-5 h-5" />}
+            <Equalizer levels={audioFX.levels} on={soundEnabled} width={26} height={20} bars={7} mirror={false} />
             {soundEnabled ? 'SOUND' : 'MUTED'}
           </button>
           <button
             onClick={() => openRegister()}
-            className={`py-3 rounded-xl ${t.btn} text-[11px] font-black tracking-widest active:scale-95`}
+            className={`key-white py-3 rounded-xl ${t.btn} text-[11px] font-black tracking-widest active:scale-95`}
           >
             REGISTER
           </button>

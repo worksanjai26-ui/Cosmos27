@@ -1,11 +1,11 @@
 // COSMOS'27 shared building blocks (direction E · Celestial Orbit).
 // Styles live in src/index.css (.cz-*); colours and fonts are also Tailwind tokens (space, chrome, supernova,
 // nebula, bigbang, orbit; font-display, font-body). Everything here is flat SVG/CSS: no WebGL.
-import { useEffect, useId, useRef, type ReactNode, type CSSProperties, type ButtonHTMLAttributes, type AnchorHTMLAttributes, type RefObject } from 'react';
+import { useEffect, useId, useRef, type ReactNode, type CSSProperties, type ButtonHTMLAttributes, type AnchorHTMLAttributes } from 'react';
 
 const BASE = import.meta.env.BASE_URL;
-export const COSMOS_LOGO = BASE + 'assets/cosmos-logo.webp';      // full wordmark with "Beyond Infinity" (transparent)
-export const COSMOS_LOGO_SM = BASE + 'assets/cosmos-logo-sm.webp'; // 800 px wide, for headers and small places
+export const COSMOS_LOGO = BASE + 'assets/cosmos-logo-color.webp';      // full wordmark with "Beyond Infinity" (transparent)
+export const COSMOS_LOGO_SM = BASE + 'assets/cosmos-logo-sm-color.webp'; // 800 px wide, for headers and small places
 export const COSMOS_MARK = BASE + 'assets/cosmos-mark.webp';      // square black-hole mark (badges, seals, icons)
 
 export type ArenaKey = 'supernova' | 'nebula' | 'bigbang' | 'orbit';
@@ -97,147 +97,6 @@ export function Planet({ arena, size = 40, className }: { arena: ArenaKey; size?
   const a = ARENA_COLORS[arena];
   return <span aria-hidden="true" className={cx('cz-planet', className)}
     style={{ width: size, height: size, ['--a' as string]: a.color, ['--l' as string]: a.light, ['--s' as string]: size + 'px' } as CSSProperties} />;
-}
-
-/** True while orbit motion should be still: reduced motion, a hidden tab or the picture off screen (it runs on every tier: four transforms a frame). */
-function useStill(ref: RefObject<Element>, onChange: (still: boolean) => void) {
-  const cb = useRef(onChange);
-  cb.current = onChange;
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
-    let onScreen = true;
-    const sync = () => cb.current(mq.matches || !onScreen || document.hidden);
-    const io = new IntersectionObserver(([e]) => { onScreen = e.isIntersecting; sync(); });
-    io.observe(el);
-    const mo = new MutationObserver(sync);
-    mo.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
-    mq.addEventListener('change', sync);
-    document.addEventListener('visibilitychange', sync);
-    sync();
-    return () => { io.disconnect(); mo.disconnect(); mq.removeEventListener('change', sync); document.removeEventListener('visibilitychange', sync); };
-  }, [ref]);
-}
-
-
-/**
- * The home page's solar system: the COSMOS'27 logo at the centre, the four arenas circling it on tilted rings.
- * A planet grows as it swings towards you and passes behind the logo on the far side, and each turns on its own
- * axis (its surface bands drift across it); an asteroid belt lies between the middle orbits. Moved by one small
- * requestAnimationFrame loop (4 transforms a frame); still for reduced motion and when off screen. `onPick` makes each planet a button (for example to open that arena).
- */
-// the dust ring and the asteroid belt round the home logo (centre 640,372), each dot a tiny circle in one of a few
-// paths by brightness; built once
-const BELTS = (() => {
-  const C = { x: 640, y: 372 }, groups: Record<string, string> = {};
-  const dot = (x: number, y: number, r: number, o: number) => {
-    const k = o.toFixed(2);
-    groups[k] = (groups[k] ?? '') + `M${(x - r).toFixed(1)} ${y.toFixed(1)}a${r.toFixed(2)} ${r.toFixed(2)} 0 1 0 ${(2 * r).toFixed(2)} 0a${r.toFixed(2)} ${r.toFixed(2)} 0 1 0 ${(-2 * r).toFixed(2)} 0`;
-  };
-  for (let j = 0; j < 120; j++) {
-    const t = j * 2.39996 + .7, w = ((j * 4421) % 89) / 89, rr = 690 + (w - .5) * 60;
-    dot(C.x + Math.cos(t) * rr, C.y + Math.sin(t) * rr * (316 / 690), .5 + ((j * 17) % 4) * .22, [.08, .12, .16][j % 3]);
-  }
-  for (let j = 0; j < 260; j++) {
-    const t = j * 2.39996, w = ((j * 7919) % 97) / 97, rr = 505 + (w - .5) * 44;
-    dot(C.x + Math.cos(t) * rr, C.y + Math.sin(t) * rr * (200 / 505), .6 + ((j * 31) % 5) * .28, [.2, .3, .42][j % 3]);
-  }
-  return Object.entries(groups).map(([o, d]) => ({ o: Number(o), d }));
-})();
-
-export function OrbitSystem({ onPick, className }: { onPick?: (arena: ArenaKey) => void; className?: string }) {
-  const svgRef = useRef<SVGSVGElement>(null);
-  const uid = useId().replace(/:/g, '');
-  const C = { x: 640, y: 372 }, TILT = (-7 * Math.PI) / 180, cosT = Math.cos(TILT), sinT = Math.sin(TILT);
-  const RINGS = [
-    { rx: 360, ry: 118, dur: 30, a0: 2.2, r: 30 },
-    { rx: 462, ry: 172, dur: 44, a0: -0.55, r: 27 },
-    { rx: 556, ry: 228, dur: 60, a0: 3.75, r: 34 },
-    { rx: 632, ry: 286, dur: 84, a0: 0.35, r: 25 }
-  ];
-  // planet position at angle t: on the ellipse, then tilted; depth 0 (far) .. 1 (near)
-  const at = (i: number, t: number) => {
-    const g = RINGS[i], dx = g.rx * Math.cos(t), dy = g.ry * Math.sin(t);
-    return { x: C.x + dx * cosT - dy * sinT, y: C.y + dx * sinT + dy * cosT, depth: (Math.sin(t) + 1) / 2 };
-  };
-  const place = (svg: SVGSVGElement, i: number, t: number) => {
-    const p = at(i, t), sc = 0.72 + 0.48 * p.depth, front = p.depth >= 0.5;
-    const tr = `translate(${p.x.toFixed(1)} ${p.y.toFixed(1)}) scale(${sc.toFixed(3)})`;
-    const lit = `rotate(${((Math.atan2(p.y - C.y, p.x - C.x) * 180) / Math.PI).toFixed(1)})`;
-    svg.querySelectorAll<SVGGElement>(`[data-pl="${i}"]`).forEach((n) => {
-      n.setAttribute('transform', tr);
-      n.style.visibility = (n.dataset.layer === 'front') === front ? 'visible' : 'hidden';
-      n.querySelector('[data-night]')?.setAttribute('transform', lit);
-    });
-  };
-  const angles = useRef(RINGS.map((g) => g.a0));
-  const raf = useRef(0);
-  useStill(svgRef, (still) => {
-    cancelAnimationFrame(raf.current);
-    const svg = svgRef.current;
-    if (!svg) return;
-    RINGS.forEach((_, i) => place(svg, i, angles.current[i]));
-    if (still) return;
-    let last = performance.now();
-    const tick = (now: number) => {
-      const dt = Math.min(0.1, (now - last) / 1000);
-      last = now;
-      // held still while the page glides between home and the fest page: redrawing the big system every frame
-      // on top of the moving page was what made the glide judder
-      if (document.documentElement.classList.contains('cz-glide')) { raf.current = requestAnimationFrame(tick); return; }
-      RINGS.forEach((g, i) => { angles.current[i] += (dt * 2 * Math.PI) / g.dur; place(svg, i, angles.current[i]); });
-      raf.current = requestAnimationFrame(tick);
-    };
-    raf.current = requestAnimationFrame(tick);
-  });
-  useEffect(() => () => cancelAnimationFrame(raf.current), []);
-
-  const half = (g: (typeof RINGS)[number], far: boolean) =>
-    far ? `M ${C.x - g.rx} ${C.y} A ${g.rx} ${g.ry} 0 0 1 ${C.x + g.rx} ${C.y}` : `M ${C.x + g.rx} ${C.y} A ${g.rx} ${g.ry} 0 0 1 ${C.x - g.rx} ${C.y}`;
-  const tilt = `rotate(${(TILT * 180) / Math.PI} ${C.x} ${C.y})`;
-  const planet = (k: ArenaKey, i: number, layer: 'front' | 'back') => {
-    const a = ARENA_COLORS[k], g = RINGS[i], p = at(i, g.a0), front = p.depth >= 0.5;
-    const pick = onPick ? () => onPick(k) : undefined;
-    return (
-      <g key={k + layer} data-pl={i} data-layer={layer} transform={`translate(${p.x} ${p.y}) scale(${0.72 + 0.48 * p.depth})`}
-        style={{ visibility: (layer === 'front') === front ? 'visible' : 'hidden', cursor: pick ? 'pointer' : undefined }}
-        className="cz-planet-g" role={pick ? 'button' : undefined} tabIndex={pick ? 0 : undefined} aria-label={pick ? `Open ${a.name}` : undefined}
-        onClick={pick} onKeyDown={pick ? (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(); } } : undefined}>
-        <g className="cz-pl">
-          <g transform={`scale(${(g.r / 58).toFixed(4)})`}>
-            <PlanetBody arena={k} uid={`${uid}-${layer}`} core />
-            {/* night side: lit from the centre of the system, the far side in shadow (turned each frame) */}
-            <circle r="58.5" fill={`url(#${uid}-night)`} data-night />
-          </g>
-          <text y={g.r + 30} textAnchor="middle" className="cz-pl-name" fill="#ffffff">{a.name}</text>
-        </g>
-      </g>
-    );
-  };
-  return (
-    <svg ref={svgRef} role="img" aria-label="COSMOS'27 at the centre, with the four arenas SuperNova, Nebula, BigBang and Orbit circling it like planets"
-      viewBox="0 50 1280 660" className={cx('cz-orbits w-full h-auto overflow-visible', className)}>
-      <defs>
-        <linearGradient id={`${uid}-night`} x1="0" y1="0" x2="1" y2="0" gradientUnits="objectBoundingBox">
-          <stop offset="0" stopColor="#03040a" stopOpacity="0" /><stop offset=".5" stopColor="#03040a" stopOpacity=".08" />
-          <stop offset=".72" stopColor="#03040a" stopOpacity=".55" /><stop offset="1" stopColor="#03040a" stopOpacity=".82" />
-        </linearGradient>
-      </defs>
-      {/* a faint ring of dust beyond the outer orbit, and the asteroid belt between the second and third orbits:
-          a few paths of dots (grouped by brightness), not hundreds of separate circles */}
-      <g transform={tilt} className="cz-belt">
-        {BELTS.map((b, k) => <path key={k} d={b.d} fill="#cfd8ee" fillOpacity={b.o} />)}
-      </g>
-      {/* far halves of the rings and the far-side planets: behind the logo */}
-      <g transform={tilt}>{RINGS.map((g, i) => <path key={i} d={half(g, true)} fill="none" stroke="#ffffff" strokeOpacity={0.1 - i * 0.015} />)}</g>
-      {ARENA_ORDER.map((k, i) => planet(k, i, 'back'))}
-      <image href={COSMOS_LOGO} x={C.x - 330} y={C.y - 114} width="660" height="227" />
-      {/* near halves and near-side planets: in front of it */}
-      <g transform={tilt}>{RINGS.map((g, i) => <path key={i} d={half(g, false)} fill="none" stroke="#ffffff" strokeOpacity={0.32 - i * 0.05} />)}</g>
-      {ARENA_ORDER.map((k, i) => planet(k, i, 'front'))}
-    </svg>
-  );
 }
 
 /**

@@ -20,6 +20,9 @@ const KEY = env.VITE_SUPABASE_ANON_KEY as string | undefined;
 // tried without a project. `?nomock` turns it off (plain browser-only demo). It is never part of a production build.
 const MOCK = import.meta.env.DEV && !(URL_ && KEY) && !new URLSearchParams(window.location.search).has('nomock');
 
+// The practice accounts are only offered when they are asked for with `?mock`: otherwise SIGN IN WITH GOOGLE means Google.
+const PRACTICE = MOCK && new URLSearchParams(window.location.search).has('mock');
+
 export const BACKEND_ENABLED = MOCK || !!(URL_ && KEY);
 
 /* "Remember me": with it on (the default) the sign-in survives closing the browser; with it off it lasts only
@@ -46,7 +49,7 @@ let clientPromise: Promise<SupabaseClient> | null = null;
 
 export const getClient = (): Promise<SupabaseClient> => {
   if (!BACKEND_ENABLED) return Promise.reject(new Error('The backend is not configured'));
-  if (MOCK) return (clientPromise ??= import('./mockSupabase').then((m) => m.createMock()));
+  if (MOCK) return (clientPromise ??= import('./mockSupabase').then((m) => m.createMock(PRACTICE)));
   clientPromise ??= import('@supabase/supabase-js').then(({ createClient }) =>
     // PKCE returns "?code=" instead of putting tokens in the URL hash, which this site uses for its pages.
     createClient(URL_!, KEY!, { auth: { flowType: 'pkce', persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, storage } })

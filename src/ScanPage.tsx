@@ -1,9 +1,10 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { ScanLine, LogOut, Camera, CameraOff, Check, X, Keyboard, CircleCheck, CircleX } from 'lucide-react';
+import { ScanLine, ArrowLeft, LogOut, Camera, CameraOff, Check, X, Keyboard, CircleCheck, CircleX } from 'lucide-react';
 import {
   BACKEND_ENABLED, AuthUser, StaffInfo, Lookup, watchUser, signInWithGoogle, signOutUser, backendError,
   fetchMyStaff, lookupParticipant, markPresent, markAbsent
 } from './backend';
+import { Note } from './Note';
 import { openSite, markEntered, markStaffView } from './siteSwitch';
 import { EVENT_SCHEDULE } from './schedule';
 import { HEROES, FEST_DAYS } from './App';
@@ -43,7 +44,7 @@ function SignIn({ message }: { message?: string }) {
         <h1 className="text-xl font-black tracking-wide uppercase">Scanner sign in</h1>
         <p className="text-xs text-slate-400">{message ?? 'For event coordinators and organisers. Use the Google account you were added with.'}</p>
       </div>
-      {error && <p role="alert" className="text-xs text-rose-400 font-mono">{error}</p>}
+      {error && <Note>{error}</Note>}
       <button
         onClick={() => { setBusy(true); signInWithGoogle().catch((e) => setError(backendError(e))).finally(() => setBusy(false)); }}
         disabled={busy}
@@ -183,7 +184,7 @@ function Scanner({ user, staff }: { user: AuthUser; staff: StaffInfo }) {
         };
         tick();
       } catch {
-        setCamError('Cannot open the camera. Allow camera access for this site, or use the manual box below.');
+        setCamError('Cannot open the camera. Allow camera access for this site, or type the Cosmos ID.');
         setCamOn(false);
       }
     };
@@ -206,11 +207,99 @@ function Scanner({ user, staff }: { user: AuthUser; staff: StaffInfo }) {
   }
   const already = review ? (mode === 'entry' ? atGate : !!booked?.attended) : false;
 
-  const flashTone = { ok: 'border-emerald-500/50 bg-emerald-500/10 text-emerald-300', warn: 'border-amber-500/50 bg-amber-500/10 text-amber-200', bad: 'border-rose-500/50 bg-rose-500/10 text-rose-300' };
 
   return (
-    <div className="max-w-6xl mx-auto space-y-5">
-      <div className={`${panel} p-4 flex items-center justify-between gap-3`}>
+    /* one screen, no page scrolling: the camera fills the left, everything else is on the right (stacked on phones).
+       The participant's card opens over the camera, so YES / NO is always in view. */
+    <div className="scan-app">
+      <div className={`${panel} scan-cam`}>
+      {flash && <Note tone={flash.tone}>{flash.text}</Note>}
+        <div className="scan-view relative rounded-xl overflow-hidden bg-slate-950 border border-slate-800 flex items-center justify-center">
+          <video ref={videoRef} playsInline muted className={`absolute inset-0 w-full h-full object-cover ${camOn ? '' : 'hidden'}`} />
+          <canvas ref={canvasRef} className="hidden" />
+          {camOn ? (
+            <>
+              <div className="absolute inset-[18%] border-2 border-amber-400/80 rounded-xl pointer-events-none" />
+              <span className="absolute left-0 right-0 top-[18%] h-0.5 bg-amber-400/70 animate-pulse pointer-events-none" />
+            </>
+          ) : (
+            <p className="text-xs font-mono text-slate-500 px-6 text-center">Camera is off</p>
+          )}
+        </div>
+        <button
+          onClick={() => setCamOn((o) => !o)}
+          className="w-full py-3.5 rounded-xl bg-gradient-to-r from-amber-400 via-yellow-300 to-amber-500 text-black text-xs font-black tracking-widest flex items-center justify-center gap-2"
+        >
+          {camOn ? <><CameraOff className="w-4 h-4" /> STOP CAMERA</> : <><Camera className="w-4 h-4" /> START SCANNING</>}
+        </button>
+        {camError && <Note>{camError}</Note>}
+      {/* The participant on screen: details, booked events, then YES / NO. */}
+      {review && (
+        <div role="dialog" aria-label="Participant" className="scan-review rounded-2xl border border-amber-500/50 bg-slate-900 overflow-hidden">
+          <div className="p-5 space-y-1">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-[10px] font-mono tracking-widest text-slate-400">PARTICIPANT</p>
+              {review.manual && <span className="px-2 py-0.5 rounded border border-amber-500/40 text-[10px] font-mono text-amber-300">TYPED ID</span>}
+            </div>
+            <p className="text-2xl font-black tracking-wide text-white">{review.name}</p>
+            <p className="text-xs font-mono text-slate-300">{review.optimus_id} · {review.college}</p>
+          </div>
+
+          <div className="scan-review-body px-5 pb-4 space-y-3">
+            <div className="flex items-center justify-between gap-3 rounded-xl bg-slate-950 border border-slate-800 px-4 py-2.5">
+              <span className="text-xs font-mono text-slate-400">GATE · DAY {day + 1}</span>
+              <span className={`text-[11px] font-mono font-bold tracking-widest ${atGate ? 'text-emerald-300' : 'text-amber-300'}`}>{atGate ? 'CHECKED IN' : 'NOT CHECKED IN'}</span>
+            </div>
+
+            <div className="rounded-xl bg-slate-950 border border-slate-800 overflow-hidden">
+              <p className="px-4 py-2 text-[10px] font-mono tracking-widest text-slate-500 border-b border-slate-800">REGISTERED EVENTS</p>
+              {review.events.length === 0 && <p className="px-4 py-3 text-sm text-slate-400">No events booked.</p>}
+              <ul className="divide-y divide-slate-800/80">
+                {review.events.map((e) => {
+                  const here = mode === 'event' && e.event_id === eventId;
+                  return (
+                    <li key={e.event_id} className={`flex items-center justify-between gap-3 px-4 py-2.5 ${here ? 'bg-amber-500/10' : ''}`}>
+                      <span className="min-w-0">
+                        <span className={`block text-sm font-bold truncate ${here ? 'text-amber-200' : 'text-slate-100'}`}>{e.title}{here && ' ← THIS EVENT'}</span>
+                        <span className="block text-[10px] font-mono tracking-widest text-slate-500">{FEST_DAYS[e.day]}</span>
+                      </span>
+                      <span className={`shrink-0 text-[10px] font-mono font-bold tracking-widest ${e.attended ? 'text-emerald-300' : 'text-slate-400'}`}>{e.attended ? 'ATTENDED' : 'BOOKED'}</span>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+
+            {mode === 'event' && !blocker && !atGate && (
+              <Note tone="warn">Not checked in at the gate on this day. You can still mark them present; please send them to the gate desk.</Note>
+            )}
+            {blocker && <Note>{blocker}</Note>}
+            {already && !blocker && <Note tone="info">Already marked present for this {mode === 'entry' ? 'day' : 'event'}.</Note>}
+          </div>
+
+          <div className="grid grid-cols-2 gap-3 p-5 pt-0">
+            <button
+              onClick={() => answer(true)}
+              disabled={busy || !!blocker}
+              className="py-4 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-base font-black tracking-widest flex items-center justify-center gap-2 disabled:opacity-40"
+            >
+              <Check className="w-6 h-6" /> YES
+            </button>
+            <button
+              onClick={() => answer(false)}
+              disabled={busy}
+              className="py-4 rounded-2xl bg-rose-600 hover:bg-rose-500 text-white text-base font-black tracking-widest flex items-center justify-center gap-2 disabled:opacity-40"
+            >
+              <X className="w-6 h-6" /> NO
+            </button>
+          </div>
+          <button onClick={cancelReview} disabled={busy} className="w-full pb-4 text-[11px] font-mono tracking-widest text-slate-500 hover:text-white">CANCEL · SCAN SOMEONE ELSE</button>
+        </div>
+      )}
+      </div>
+
+      <div className="scan-side">
+      <div className={`${panel} scan-who px-4 py-3 flex items-center justify-between gap-3`}>
         <div className="min-w-0">
           <p className="text-[10px] font-mono tracking-widest text-slate-500">{staff.role === 'scanner' ? 'ATTENDANCE ACCESS' : staff.role.toUpperCase()}</p>
           <p className="text-sm font-bold text-slate-100 truncate">{user.email}</p>
@@ -218,7 +307,7 @@ function Scanner({ user, staff }: { user: AuthUser; staff: StaffInfo }) {
         <ScanLine className="w-6 h-6 text-amber-400 shrink-0" />
       </div>
 
-      <div className={`${panel} p-4 space-y-4`}>
+      <div className={`${panel} scan-mark p-4 space-y-3`}>
         <div>
           <span className={lbl}>WHAT ARE YOU MARKING</span>
           <div className="grid grid-cols-2 gap-2">
@@ -245,103 +334,12 @@ function Scanner({ user, staff }: { user: AuthUser; staff: StaffInfo }) {
         </div>
       </div>
 
-      {/* The participant on screen: details, booked events, then YES / NO. */}
-      {review && (
-        <div role="dialog" aria-label="Participant" className="rounded-2xl border border-amber-500/50 bg-slate-900 shadow-[0_0_45px_rgba(200,215,255,0.12)] overflow-hidden">
-          <div className="p-5 space-y-1">
-            <div className="flex items-center justify-between gap-2">
-              <p className="text-[10px] font-mono tracking-widest text-slate-400">PARTICIPANT</p>
-              {review.manual && <span className="px-2 py-0.5 rounded border border-amber-500/40 text-[10px] font-mono text-amber-300">TYPED ID</span>}
-            </div>
-            <p className="text-2xl font-black tracking-wide text-white">{review.name}</p>
-            <p className="text-xs font-mono text-slate-300">{review.optimus_id} · {review.college}</p>
-          </div>
-
-          <div className="px-5 pb-4 space-y-3">
-            <div className="flex items-center justify-between gap-3 rounded-xl bg-slate-950 border border-slate-800 px-4 py-2.5">
-              <span className="text-xs font-mono text-slate-400">GATE · DAY {day + 1}</span>
-              <span className={`text-[11px] font-mono font-bold tracking-widest ${atGate ? 'text-emerald-300' : 'text-amber-300'}`}>{atGate ? 'CHECKED IN' : 'NOT CHECKED IN'}</span>
-            </div>
-
-            <div className="rounded-xl bg-slate-950 border border-slate-800 overflow-hidden">
-              <p className="px-4 py-2 text-[10px] font-mono tracking-widest text-slate-500 border-b border-slate-800">REGISTERED EVENTS</p>
-              {review.events.length === 0 && <p className="px-4 py-3 text-sm text-slate-400">No events booked.</p>}
-              <ul className="divide-y divide-slate-800/80">
-                {review.events.map((e) => {
-                  const here = mode === 'event' && e.event_id === eventId;
-                  return (
-                    <li key={e.event_id} className={`flex items-center justify-between gap-3 px-4 py-2.5 ${here ? 'bg-amber-500/10' : ''}`}>
-                      <span className="min-w-0">
-                        <span className={`block text-sm font-bold truncate ${here ? 'text-amber-200' : 'text-slate-100'}`}>{e.title}{here && ' ← THIS EVENT'}</span>
-                        <span className="block text-[10px] font-mono tracking-widest text-slate-500">{FEST_DAYS[e.day]}</span>
-                      </span>
-                      <span className={`shrink-0 text-[10px] font-mono font-bold tracking-widest ${e.attended ? 'text-emerald-300' : 'text-slate-400'}`}>{e.attended ? 'ATTENDED' : 'BOOKED'}</span>
-                    </li>
-                  );
-                })}
-              </ul>
-            </div>
-
-            {mode === 'event' && !blocker && !atGate && (
-              <p className="rounded-lg bg-amber-500/15 border border-amber-500/40 px-3 py-2 text-xs text-amber-200">
-                Not checked in at the gate on this day. You can still mark them present; please send them to the gate desk.
-              </p>
-            )}
-            {blocker && <p className="rounded-lg bg-rose-500/10 border border-rose-500/40 px-3 py-2 text-sm text-rose-300">{blocker}</p>}
-            {already && !blocker && <p className="rounded-lg bg-slate-800 px-3 py-2 text-xs text-slate-300">Already marked present for this {mode === 'entry' ? 'day' : 'event'}.</p>}
-          </div>
-
-          <div className="grid grid-cols-2 gap-3 p-5 pt-0">
-            <button
-              onClick={() => answer(true)}
-              disabled={busy || !!blocker}
-              className="py-5 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-base font-black tracking-widest flex items-center justify-center gap-2 disabled:opacity-40"
-            >
-              <Check className="w-6 h-6" /> YES
-            </button>
-            <button
-              onClick={() => answer(false)}
-              disabled={busy}
-              className="py-5 rounded-2xl bg-rose-600 hover:bg-rose-500 text-white text-base font-black tracking-widest flex items-center justify-center gap-2 disabled:opacity-40"
-            >
-              <X className="w-6 h-6" /> NO
-            </button>
-          </div>
-          <button onClick={cancelReview} disabled={busy} className="w-full pb-4 text-[11px] font-mono tracking-widest text-slate-500 hover:text-white">CANCEL · SCAN SOMEONE ELSE</button>
-        </div>
-      )}
-
-      {flash && <p role="status" className={`rounded-xl border px-4 py-3 text-sm ${flashTone[flash.tone]}`}>{flash.text}</p>}
-
-      <div className={`${panel} p-4 grid gap-4 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] items-stretch`}>
-        <div className="space-y-3 min-w-0">
-        <div className="relative aspect-[4/3] sm:aspect-video rounded-xl overflow-hidden bg-slate-950 border border-slate-800 flex items-center justify-center">
-          <video ref={videoRef} playsInline muted className={`absolute inset-0 w-full h-full object-cover ${camOn ? '' : 'hidden'}`} />
-          <canvas ref={canvasRef} className="hidden" />
-          {camOn ? (
-            <>
-              <div className="absolute inset-[18%] border-2 border-amber-400/80 rounded-xl pointer-events-none" />
-              <span className="absolute left-0 right-0 top-[18%] h-0.5 bg-amber-400/70 animate-pulse pointer-events-none" />
-            </>
-          ) : (
-            <p className="text-xs font-mono text-slate-500 px-6 text-center">Camera is off</p>
-          )}
-        </div>
-        <button
-          onClick={() => setCamOn((o) => !o)}
-          className="w-full py-3.5 rounded-xl bg-gradient-to-r from-amber-400 via-yellow-300 to-amber-500 text-black text-xs font-black tracking-widest flex items-center justify-center gap-2"
-        >
-          {camOn ? <><CameraOff className="w-4 h-4" /> STOP CAMERA</> : <><Camera className="w-4 h-4" /> START SCANNING</>}
-        </button>
-        {camError && <p role="alert" className="text-xs text-rose-400 font-mono">{camError}</p>}
-        </div>
-
         <form
           onSubmit={(e) => { e.preventDefault(); const id = manual.trim().toUpperCase(); if (id) { lookup(id); setManual(''); } }}
-          className="scan-type flex flex-col gap-3 min-w-0"
+          className="scan-type min-w-0"
         >
-          <div>
-            <p className="text-[10px] font-mono font-bold tracking-[0.3em] text-amber-300">NO QR?</p>
+          <div className="scan-type-t">
+            <p className="text-sm font-bold text-white">No QR?</p>
             <p className="mt-1 text-xs text-slate-400 leading-relaxed">Type the participant's Cosmos ID and find them.</p>
           </div>
           <div className="relative">
@@ -356,12 +354,11 @@ function Scanner({ user, staff }: { user: AuthUser; staff: StaffInfo }) {
               className="w-full pl-9 pr-3 py-3 rounded-xl bg-slate-950 border border-slate-800 text-slate-200 text-sm font-mono focus:outline-none focus:border-slate-500"
             />
           </div>
-          <button type="submit" disabled={busy || !!review} className="py-3 rounded-xl bg-slate-800 border border-slate-700 text-slate-100 text-xs font-mono font-bold tracking-widest hover:text-white disabled:opacity-50 sm:mt-auto">FIND PARTICIPANT</button>
+          <button type="submit" disabled={busy || !!review} className="key-sm">Find participant</button>
         </form>
-      </div>
 
       {log.length > 0 && (
-        <div className={`${panel} overflow-hidden`}>
+        <div className={`${panel} scan-log`}>
           <p className="px-4 py-2.5 bg-slate-900 border-b border-slate-800 text-[10px] font-mono tracking-widest text-slate-400">THIS SESSION</p>
           <ul className="divide-y divide-slate-800/80">
             {log.map((x) => (
@@ -376,6 +373,7 @@ function Scanner({ user, staff }: { user: AuthUser; staff: StaffInfo }) {
           </ul>
         </div>
       )}
+      </div>
     </div>
   );
 }
@@ -425,7 +423,7 @@ export default function ScanPage() {
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 font-sans">
       <header className="border-b border-slate-800 bg-slate-950/90 sticky top-0 z-10">
-        <div className="max-w-6xl mx-auto px-4 h-14 flex items-center justify-between gap-3">
+        <div className="scan-top max-w-[82rem] mx-auto px-4 h-14 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2">
             <ScanLine className="w-5 h-5 text-amber-400" />
             <span className="font-black tracking-[0.2em] text-sm">COSMOS'27 <span className="text-amber-400">SCAN</span></span>
@@ -434,19 +432,19 @@ export default function ScanPage() {
             <a
               href={import.meta.env.BASE_URL}
               onClick={(e) => { e.preventDefault(); openSite(); }}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-700 text-slate-300 hover:text-white text-xs font-mono"
+              className="key-sm key-blue"
             >
-              ← SITE
+              <ArrowLeft aria-hidden="true" /> Site
             </a>
             {user && (
-              <button onClick={() => signOutUser()} className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-slate-800 text-slate-300 hover:text-white text-xs font-mono">
-                <LogOut className="w-3.5 h-3.5" /> SIGN OUT
+              <button onClick={() => signOutUser()} className="key-sm">
+                <LogOut aria-hidden="true" /> Sign out
               </button>
             )}
           </div>
         </div>
       </header>
-      <main className="px-4 py-6 pb-16">{body}</main>
+      <main className="scan-main px-4 py-6 pb-16">{body}</main>
     </div>
   );
 }
