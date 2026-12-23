@@ -7,7 +7,7 @@ The site is themed around the Transformers: a live 3D stage of four leaders, eac
 commanding one arena of events. Visitors enter through an animated gate, explore
 the arenas, pick a fest pass and register.
 
-**Live site:** https://worksanjai26-ui.github.io/Optimus27/
+**Live site:** https://worksanjai26-ui.github.io/cosmos27/
 
 ## Features
 
@@ -82,7 +82,7 @@ Open the URL it prints, e.g. http://localhost:5178/.
 | Command | What it does |
 |---|---|
 | `npm run dev` | Dev server with hot reload, served from `/` |
-| `npm run build` | Production build into `dist/`, served from `/Optimus27/` |
+| `npm run build` | Production build into `dist/`, served from `/cosmos27/` |
 | `npm run preview` | Serve the production build locally (best for judging real speed) |
 
 ## Performance
@@ -134,7 +134,7 @@ http://localhost:5178/?quality=high   # full effects, mirror floor
 │   └── sfx/transform.mp3    Transformation sound
 ├── tailwind.config.js
 ├── postcss.config.js
-├── vite.config.ts           /Optimus27/ base path; three.js and React split into own chunks
+├── vite.config.ts           /cosmos27/ base path; three.js and React split into own chunks
 └── .github/workflows/deploy.yml   GitHub Pages deployment
 ```
 
@@ -150,7 +150,7 @@ Fest data lives near the top of `src/App.tsx`:
 - `CERTIFICATES_OPEN` — when the certificate download opens.
 
 Public files must be referenced through the `BASE` prefix (e.g.
-`BASE + 'assets/cosmos-mark.webp'`) so they also load under `/Optimus27/` on GitHub Pages.
+`BASE + 'assets/cosmos-mark.webp'`) so they also load under `/cosmos27/` on GitHub Pages.
 
 ### Optional 3D vehicle models
 

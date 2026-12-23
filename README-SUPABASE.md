@@ -49,8 +49,8 @@ A mistaken scan can be undone; the row is kept as a record.
    *Authentication > Providers > Google* (it looks like `https://<project-ref>.supabase.co/auth/v1/callback`).
    Copy the **Client ID** and **Client secret** into that Supabase page and switch Google on.
 4. **Allow the website's address.** *Authentication > URL Configuration*: set *Site URL* to
-   `https://worksanjai26-ui.github.io/Optimus27/` and add these under *Redirect URLs*:
-   `https://worksanjai26-ui.github.io/Optimus27/**` and `http://localhost:5178/**`.
+   `https://worksanjai26-ui.github.io/cosmos27/` and add these under *Redirect URLs*:
+   `https://worksanjai26-ui.github.io/cosmos27/**`, `https://cosmos27.vercel.app/**` and `http://localhost:5178/**`.
 5. **Give the keys to the site.** *Project Settings > API*: copy the **Project URL** and the **anon public** key.
    (Never use the `service_role` key in the website.)
    - Local: copy `.env.example` to `.env.local` and fill it in.
@@ -80,9 +80,9 @@ Event ids: `hackathon`, `paper`, `project`, `poster`, `presentation-4`, `worksho
 
 ## The scanner and the admin panel
 
-- **Scanner:** `https://worksanjai26-ui.github.io/Optimus27/#scan`. Open it on a phone, sign in with the staff Google
+- **Scanner:** `https://worksanjai26-ui.github.io/cosmos27/#scan`. Open it on a phone, sign in with the staff Google
   account, choose *Gate entry* or *Event* (and the event), pick the day, and press *Start scanning*.
-- **Admin panel:** `https://worksanjai26-ui.github.io/Optimus27/#admin`. The **EXCEL** button downloads one workbook:
+- **Admin panel:** `https://worksanjai26-ui.github.io/cosmos27/#admin`. The **EXCEL** button downloads one workbook:
   Participants, a sheet per pass, **Gate Entry** and **Event Attendance**.
 - **Chief guests and sponsors:** the **GUESTS & SPONSORS** tab of the admin panel. Add each guest (photo, name,
   designation, label such as Chief Guest) and each sponsor (logo, name, tier, optional website), reorder them and

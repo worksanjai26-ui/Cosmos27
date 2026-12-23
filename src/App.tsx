@@ -3294,7 +3294,7 @@ function CertificatePage({ profile, onMyPass }: { profile: Profile | null; onMyP
         pages.push(page);
         const url = URL.createObjectURL(new Blob([page.jpeg], { type: 'image/jpeg' }));
         const pdf = URL.createObjectURL(certificatesPdf([page], `COSMOS27 - ${ev.title} - ${nm}`));
-        certs.push({ eventId: ev.id, title: ev.title, arena: ev.heroName, url, pdf, file: `OPTIMUS27-${id}-${ev.id}.pdf` });
+        certs.push({ eventId: ev.id, title: ev.title, arena: ev.heroName, url, pdf, file: `COSMOS27-${id}-${ev.id}.pdf` });
       }
       const allPdf = pages.length > 1 ? URL.createObjectURL(certificatesPdf(pages, `COSMOS27 certificates - ${nm}`)) : null;
       setResults({ name: nm, id, certs, missed, allPdf });
@@ -3417,7 +3417,7 @@ function CertificatePage({ profile, onMyPass }: { profile: Profile | null; onMyP
           {results.allPdf && (
             <a
               href={results.allPdf}
-              download={`OPTIMUS27-${results.id}-certificates.pdf`}
+              download={`COSMOS27-${results.id}-certificates.pdf`}
               className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-gradient-to-r from-amber-400 via-yellow-300 to-amber-500 text-black text-[11px] font-black tracking-widest"
             >
               <Download className="w-4 h-4" /> DOWNLOAD ALL ({results.certs.length}) AS ONE PDF
