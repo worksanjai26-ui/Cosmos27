@@ -5855,8 +5855,8 @@ export default function App() {
   useEffect(() => installSmoothWheel(), []);
   // while the entry screen is up: fetch every world's picture and 3D code, so none has to load when it is opened
   useEffect(() => {
-    const id = window.setTimeout(async () => {
-      await warmPlanets();
+    const id = window.setTimeout(() => {
+      warmPlanets();
       // and the 3D scene each page opens with
       const first = HEROES.map((h) => [[...h.events].sort((x, y) => (EVENT_SCHEDULE[x.id]?.day ?? 0) - (EVENT_SCHEDULE[y.id]?.day ?? 0))[0]?.id ?? '', CURSOR_HEX[h.theme]] as [string, string]);
       import('./three/eventStage').then((m) => m.warmStages([...first, ['trophy', '#ffd35a'], ['meal', '#f5b942'], ['seal', '#b4233f']])).catch(() => {});

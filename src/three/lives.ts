@@ -1,13 +1,15 @@
 /* ------------------------------------------------------------------ *
- *  Three places in space that tell a story from the moment a visitor arrives:
+ *  Four places in space that tell a story from the moment a visitor arrives:
  *  - supernova  an old star swallows the planet circling it, swells into a red giant, falls in on itself and
  *               explodes; the torn shell flies out and glows until a new star gathers in it, and it begins again
  *  - nebula     a dying star blows off its shells, which settle into the Helix Nebula (public/worlds/helix.webp)
- *  - bigbang    one tiny point in the dark bursts into fire, cools, and becomes a universe of threads and galaxies
+ *  - bigbang    one tiny point in the dark bursts into fire, cools, and becomes a universe of threads and galaxies;
+ *               then other universes burst open round it, each with a colour of its own
+ *  - orbit      planets, moons and a belt of rock circling a young blue star along their paths
  *  The points are moved on the graphics card; each frame only sets a few numbers (userData.step).
  * ------------------------------------------------------------------ */
 import * as THREE from 'three';
-import { add, FACING, FLAT, onBall, seeded, sheet, stars, type PlaceMaker, type Step } from './placeKit';
+import { add, FACING, FLAT, onBall, seeded, sheet, stars, type PlaceMaker, type Step, type Uniforms } from './placeKit';
 
 const clamp = (x: number) => Math.min(1, Math.max(0, x));
 const ease = (a: number, b: number, x: number) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); };
@@ -23,16 +25,9 @@ const NOISE = `
   float fbm(vec3 p) { float v = 0.0, a = 0.5; for (int i = 0; i < 5; i++) { v += a * noise(p); p = p * 2.03 + 11.7; a *= 0.5; } return v; }
 `;
 
-/* ---------------- SuperNova ---------------- */
-const SWALLOW = 5.2, FALL = 7.3, BOOM = 8.0, GATHER = 25, NOVA_LOOP = 32, STAR = 0.385;
-
-export const supernova: PlaceMaker = ({ u, on, sky, many }) => {
-  const R = seeded(1054);
-  const t = { value: 0 }, boom = { value: -1 }, red = { value: 0 }, white = { value: 0 }, pull = { value: 0 }, bright = { value: 1 };
-  const uniforms = { ...u, on, map: { value: sky }, t, boom, red, white, pull, bright };
-
-  // --- the star
-  const star = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
+/** A burning star's face; `red` ages it, `white` heats it. `blue`: a young, hot one. */
+const starFace = (uniforms: Uniforms, blue = false) => {
+  const face = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
     uniforms, vertexShader: FACING, transparent: true, depthWrite: false, depthTest: false,
     fragmentShader: `
       uniform float on, time, red, white, bright; varying vec2 vP;
@@ -44,27 +39,41 @@ export const supernova: PlaceMaker = ({ u, on, sky, many }) => {
         // boiling granules, slower and coarser as the star grows old
         float wide = mix(10.5, 5.4, red), g = fbm(p * wide + fbm(p * wide * 0.45 + time * 0.05) * 2.2 - time * 0.035);
         float spots = smoothstep(0.6, 0.8, fbm(p * 2.4 + 5.0 + time * 0.012));
-        vec3 dark = mix(vec3(0.54, 0.22, 0.03), vec3(0.34, 0.035, 0.01), red), mid = mix(vec3(0.97, 0.68, 0.22), vec3(0.93, 0.24, 0.05), red), hot = mix(vec3(1.0, 0.95, 0.77), vec3(1.0, 0.66, 0.28), red);
+        vec3 dark = mix(${blue ? 'vec3(0.10, 0.30, 0.74)' : 'vec3(0.54, 0.22, 0.03)'}, vec3(0.34, 0.035, 0.01), red), mid = mix(${blue ? 'vec3(0.42, 0.72, 1.0)' : 'vec3(0.97, 0.68, 0.22)'}, vec3(0.93, 0.24, 0.05), red), hot = mix(${blue ? 'vec3(0.93, 0.98, 1.0)' : 'vec3(1.0, 0.95, 0.77)'}, vec3(1.0, 0.66, 0.28), red);
         vec3 col = mix(dark, mid, smoothstep(0.28, 0.56, g)); col = mix(col, hot, smoothstep(0.55, 0.73, g));
         col *= 1.0 - 0.5 * spots;
         float rim = pow(1.0 - n.z, 2.4);
-        col = col * (0.6 + 0.56 * sqrt(n.z)) + mix(vec3(1.0, 0.66, 0.24), vec3(1.0, 0.26, 0.07), red) * rim * 0.85;
+        col = col * (0.6 + 0.56 * sqrt(n.z)) + mix(${blue ? 'vec3(0.45, 0.75, 1.0)' : 'vec3(1.0, 0.66, 0.24)'}, vec3(1.0, 0.26, 0.07), red) * rim * 0.85;
         col = mix(col, vec3(0.86, 0.93, 1.0) * (1.05 + 0.3 * g), white);
         gl_FragColor = vec4(col, on * bright * smoothstep(1.0, 0.975, r));
       }`
   }));
-  star.frustumCulled = false;
-  star.renderOrder = 0;
-  const crown = sheet(9, 9, FACING, `
+  face.frustumCulled = false;
+  face.renderOrder = 0;
+  return face;
+};
+const starCrown = (uniforms: Uniforms, blue = false) => sheet(9, 9, FACING, `
     uniform sampler2D map; uniform float on, time, red, white, bright; varying vec2 vP;
     float ray(float a, float d) { return dot(texture2D(map, vec2(a, d)).rgb, vec3(0.75)); }
     void main() {
       float r = length(vP), an = atan(vP.y, vP.x) * 0.31831, o = max(r - 0.96, 0.0);
       float k = ray(an + 0.5, 0.35 + r * 0.012 - time * 0.004) * 0.7 + ray(an * 2.0 + 0.2, 0.6 + r * 0.03 - time * 0.009) * 0.5;
       float g = exp(-o * 7.0) * 0.6 + exp(-o * 1.9) * (0.12 + 0.75 * k * k) * smoothstep(4.4, 1.2, r);
-      vec3 c = mix(mix(vec3(1.0, 0.66, 0.24), vec3(1.0, 0.27, 0.09), red), vec3(0.72, 0.85, 1.0), white);
+      vec3 c = mix(mix(${blue ? 'vec3(0.42, 0.70, 1.0)' : 'vec3(1.0, 0.66, 0.24)'}, vec3(1.0, 0.27, 0.09), red), vec3(0.72, 0.85, 1.0), white);
       gl_FragColor = vec4(c * g * on * bright * (1.0 + white * 0.8), 1.0);
     }`, uniforms, -5);
+
+/* ---------------- SuperNova ---------------- */
+const SWALLOW = 5.2, FALL = 7.3, BOOM = 8.0, GATHER = 25, NOVA_LOOP = 32, STAR = 0.385;
+
+export const supernova: PlaceMaker = ({ u, on, sky, many }) => {
+  const R = seeded(1054);
+  const t = { value: 0 }, boom = { value: -1 }, red = { value: 0 }, white = { value: 0 }, pull = { value: 0 }, bright = { value: 1 };
+  const uniforms = { ...u, on, map: { value: sky }, t, boom, red, white, pull, bright };
+
+  // --- the star
+  const star = starFace(uniforms);
+  const crown = starCrown(uniforms);
 
   // --- the planet that comes too close, and what is torn from it. One path for both: \`way\` in GLSL, \`path\` here
   const plane = new THREE.Group();
@@ -357,7 +366,7 @@ export const bigbang: PlaceMaker = ({ u, on, sky, many }) => {
     }`, uniforms, 3);
 
   // young galaxies lighting up where the threads meet
-  const n = Math.round(40 + 40 * many), pos = new Float32Array(n * 3), look = new Float32Array(n * 4);
+  const n = Math.round(90 + 60 * many), pos = new Float32Array(n * 3), look = new Float32Array(n * 4);
   for (let i = 0; i < n; i++) {
     onBall(R, q).multiplyScalar(0.3 + R() * 1.25).toArray(pos, i * 3);
     look.set([R(), 0.35 + R() * 0.65, R() * 6.28, 0.9 + R() * R() * R() * 4.2], i * 4);
@@ -417,14 +426,181 @@ export const bigbang: PlaceMaker = ({ u, on, sky, many }) => {
   great.add(spiral, suns);
   great.rotation.set(0.72, 0, -0.3);
 
+  // Then other universes, each its own small bang and its own spiral. [across, up, near, size, when, tilt, turn, colours]
+  const others = new THREE.Group();
+  const OTHERS: [number, number, number, number, number, number, number, number, number][] = [
+    [-0.52, 0.5, -0.1, 0.30, 4.2, 0.9, 0.5, 0xffd9a0, 0xff6f5a], [0.5, 0.47, -0.2, 0.27, 5.0, 1.0, -0.7, 0xd8fff2, 0x35c9c0],
+    [-0.42, -0.5, 0.1, 0.25, 5.7, 0.6, -0.4, 0xffe2f2, 0xf05fb4], [0.42, -0.53, 0, 0.32, 6.4, 0.75, 0.6, 0xfff0c8, 0xf2a53c],
+    [-1.32, 0.52, -0.3, 0.34, 7.0, 0.8, -0.2, 0xe4e0ff, 0x8a7bff], [1.12, 0.36, -0.2, 0.30, 7.6, 1.1, 0.3, 0xffe0d0, 0xff5f7e],
+    [-1.0, -0.62, 0, 0.30, 8.2, 0.7, 0.9, 0xd6f0ff, 0x3f9dff], [1.2, -0.5, 0.1, 0.34, 8.8, 0.65, -0.5, 0xe8ffe0, 0x4fd08a],
+    [0.24, 0.98, -0.2, 0.30, 7.3, 0.8, 0.4, 0xffe6c4, 0xc48aff], [-0.2, -1.02, 0, 0.32, 8.5, 0.9, -0.6, 0xe0f4ff, 0x58b8ff],
+    [-0.86, 0.06, -0.5, 0.17, 9.4, 1.0, 0.2, 0xffe8f4, 0xff7ab0], [0.84, -0.12, -0.5, 0.18, 9.9, 0.9, 1.1, 0xf0ecff, 0x9a86ff]
+  ];
+  const tone = (hex: number) => ({ value: new THREE.Color().setHex(hex, THREE.LinearSRGBColorSpace) });
+  OTHERS.forEach(([x, y, z, size, when, tilt, roll, core, rim], i) => {
+    const own = { ...uniforms, map: { value: sky }, when: { value: when }, own: { value: i * 0.37 }, core: tone(core), rim: tone(rim) };
+    const disc = sheet(2, 2, FLAT, `
+      uniform sampler2D map; uniform float on, time, boom, end, when, own; uniform vec3 core, rim; varying vec2 vP;
+      void main() {
+        float age = boom - when, r = length(vP); if (age <= 0.0 || r > 1.0) discard;
+        float made = smoothstep(0.2, 4.5, age), open_ = 0.12 + 0.88 * (1.0 - exp(-age * 0.8)); r /= open_; if (r > 1.0) discard;
+        float turned = time * 0.03 / (0.35 + r) + (1.0 - made) * 2.6 + own * 9.0, c = cos(turned), s = sin(turned); vec2 q = mat2(c, -s, s, c) * vP / open_;
+        float n = dot(texture2D(map, q * 0.2 + own).rgb, vec3(0.62)), n2 = dot(texture2D(map, q.yx * 0.45 + own * 1.7).rgb, vec3(0.62));
+        float arm = pow(0.5 + 0.5 * cos(atan(q.y, q.x) * 2.0 - log(r + 0.07) * (3.6 + 2.0 * fract(own * 3.1)) + (n - 0.3) * 1.5), 1.7);
+        float d = exp(-r * 10.0) * 1.3 + mix(0.5, arm, made) * exp(-r * 2.7) * (0.35 + 1.9 * n2) + exp(-r * 4.5) * 0.2;
+        vec3 k = mix(core, rim, smoothstep(0.03, 0.42, r)); k = mix(k, vec3(0.55, 0.62, 1.0), smoothstep(0.4, 0.95, r) * 0.45);
+        gl_FragColor = vec4(k * d * smoothstep(1.0, 0.5, r) * smoothstep(0.0, 0.5, age) * (1.0 + 1.2 * exp(-age * 1.1)) * (1.0 - end) * on * 1.1, 1.0);
+      }`, own, 1);
+    disc.rotation.x = -tilt * 0.62;
+    // its own small bang: a spark, and a thin bubble of light opening round it
+    const pop = sheet(2.6, 2.6, FACING, `
+      uniform float on, boom, when; uniform vec3 rim, core; varying vec2 vP;
+      void main() {
+        float age = boom - when, r = length(vP); if (age < -0.8 || age > 6.0) discard;
+        float point = exp(-r * 40.0) * smoothstep(-0.8, 0.0, age) * exp(-max(age, 0.0) * 1.2) * 1.3, g = 0.0;
+        if (age > 0.0) { g = exp(-r * r * 9.0) * exp(-age * 1.8) * 0.6; float w = 1.15 * (1.0 - exp(-age * 0.7)); g += exp(-pow((r - w) * 16.0, 2.0)) * exp(-age * 0.75) * 0.6 + smoothstep(w, w * 0.5, r) * smoothstep(0.0, w, r) * exp(-age * 0.8) * 0.12; }
+        gl_FragColor = vec4((core * point + rim * g) * smoothstep(1.3, 1.15, r) * on, 1.0);
+      }`, own, 2);
+    const one = new THREE.Group();
+    one.add(disc, pop);
+    one.position.set(x, y * 0.9, z); one.rotation.z = roll; one.scale.setScalar(size * 1.12);
+    others.add(one);
+  });
+
   const root = new THREE.Group();
-  root.add(fire, web, flying, great, galaxies, seed);
+  root.add(fire, web, flying, great, others, galaxies, seed);
   root.userData.step = ((age) => {
     const x = age % BANG_LOOP;
     t.value = x; boom.value = x >= BANG ? x - BANG : -1; end.value = ease(END, BANG_LOOP - 0.6, x);
     // the old universe fades as the next point begins to shine
     web.visible = flying.visible = galaxies.visible = great.visible = x >= BANG;
+    others.children.forEach((o, i) => { o.visible = boom.value > OTHERS[i][4] - 0.8; });
     fire.visible = boom.value >= 0 && boom.value < 11;
   }) as Step;
+  return [root];
+};
+
+/* ---------------- Orbit ---------------- */
+type World = { at: number; size: number; from: number; look: number; a: number; b: number; c: number; air: number; ring?: boolean; moons?: [far: number, size: number, speed: number][] };
+// from the star outwards: how far, how big, where it starts, its surface (0 rock, 1 land and sea, 2 bands) and colours
+const WORLDS: World[] = [
+  { at: 0.275, size: 0.017, from: 0.6, look: 0, a: 0x4a3b34, b: 0x9a8472, c: 0xd8c3a8, air: 0xc9b8a8 },
+  { at: 0.37, size: 0.028, from: 3.4, look: 2, a: 0x8a5a2a, b: 0xd9a860, c: 0xf8e2b0, air: 0xffd998 },
+  { at: 0.485, size: 0.033, from: 5.4, look: 1, a: 0x0d3560, b: 0x3f6b45, c: 0xf2f7ff, air: 0x74b4ff, moons: [[0.066, 0.0085, 1.5]] },
+  { at: 0.6, size: 0.024, from: 1.9, look: 0, a: 0x5a2114, b: 0xb4532c, c: 0xe8a070, air: 0xff9a6a },
+  { at: 0.755, size: 0.066, from: 4.3, look: 2, a: 0x14304f, b: 0x568bb8, c: 0xdce9f0, air: 0x86bfec, ring: true, moons: [[0.178, 0.010, 0.75], [0.21, 0.007, -0.55]] },
+  { at: 0.92, size: 0.046, from: 0.1, look: 2, a: 0x2a1c56, b: 0x6d58b8, c: 0xcbbcff, air: 0xa28cff, moons: [[0.088, 0.008, 0.9]] }
+];
+const TILT = 0.5;
+
+/** `belt`: the rocks circling outside the last planet (places.ts). */
+export const orbitSystem = (o: Parameters<PlaceMaker>[0], belt: THREE.Object3D[]) => {
+  const { u, on, sky } = o, t = { value: 0 }, zero = { value: 0 }, full = { value: 1 };
+  const uniforms = { ...u, on, t, map: { value: sky } };
+  const lean = new THREE.Group(), root = new THREE.Group();
+  lean.rotation.set(TILT, 0, -0.16);
+  root.add(lean);
+
+  const lit = { ...uniforms, red: zero, white: zero, bright: full };
+  const face = starFace(lit, true), crown = starCrown(lit, true);
+  lean.add(face, crown);
+
+  // the paths: a fine line each, and a tail of light drawn along it behind its planet. The far half lies behind the star
+  const n = WORLDS.length, far = { value: WORLDS.map((w) => w.at) }, turn = { value: WORLDS.map((w) => w.from) }, open = { value: WORLDS.map(() => 0) };
+  for (const near of [false, true]) {
+    const paths = sheet(2.2, 2.2, FLAT, `
+      uniform float on, far[${n}], turn[${n}], open_[${n}]; varying vec2 vP;
+      void main() {
+        if (vP.y ${near ? '>' : '<='} 0.0) discard;
+        float r = length(vP), an = atan(-vP.y, vP.x), px = max(length(vec2(dFdx(r), dFdy(r))), 0.0002); vec3 c = vec3(0.0);
+        for (int i = 0; i < ${n}; i++) {
+          float d = abs(r - far[i]) / px; if (d > 26.0) continue;
+          float behind = mod(turn[i] - an, 6.28318), tail = exp(-behind * 1.35), drawn = smoothstep(0.0, 0.12, open_[i] * 6.6 - behind);
+          float line = exp(-d * d * 0.7), soft = exp(-d * 0.26);
+          c += (vec3(0.30, 0.52, 0.92) * line * 0.55 + vec3(0.62, 0.86, 1.0) * (line * 1.1 + soft * 0.3) * tail) * drawn;
+        }
+        gl_FragColor = vec4(c * on, 1.0);
+      }`, { on, far, turn, open_: open }, near ? 1 : -3);
+    paths.rotation.x = -Math.PI / 2;
+    lean.add(paths);
+  }
+
+  const ball = (size: number, look: number, w: { a: number; b: number; c: number; air: number }, ring = false) => {
+    const own = (hex: number) => ({ value: new THREE.Color().setHex(hex, THREE.LinearSRGBColorSpace) }), sun = { value: new THREE.Vector3(0, 0, 1) };
+    const half = ring ? 2.4 : 1.35;
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(half * 2, half * 2), new THREE.ShaderMaterial({
+      defines: { LOOK: look, RING: ring ? 1 : 0 }, uniforms: { on, time: u.time, sun, ca: own(w.a), cb: own(w.b), cc: own(w.c), air: own(w.air) },
+      vertexShader: FACING, transparent: true, depthWrite: false, depthTest: false,
+      fragmentShader: `
+        uniform float on, time; uniform vec3 sun, ca, cb, cc, air; varying vec2 vP;
+        ${NOISE}
+        void main() {
+          float r = length(vP); vec4 o = vec4(0.0); vec3 n = vec3(vP, sqrt(max(1.0 - r * r, 0.0)));
+          float edge = fwidth(r) * 1.2;
+          if (r < 1.0) {
+            float an = time * 0.35, c = cos(an), s = sin(an); vec3 p = vec3(n.x, n.y * 0.94 - n.z * 0.34, n.y * 0.34 + n.z * 0.94); p = vec3(p.x * c - p.z * s, p.y, p.x * s + p.z * c);
+            vec3 col;
+            #if LOOK == 0
+              float h = fbm(p * 3.4 + fbm(p * 2.2)); col = mix(ca, cb, smoothstep(0.32, 0.6, h)); col = mix(col, cc, smoothstep(0.58, 0.72, h)) * (0.7 + 0.6 * fbm(p * 13.0));
+            #elif LOOK == 1
+              float land = smoothstep(0.48, 0.53, fbm(p * 2.5 + 3.0)); col = mix(ca, cb, land); col = mix(col, cc, smoothstep(0.52, 0.68, fbm(p * 3.6 + vec3(time * 0.03, 2.0, 0.0)))); col = mix(col, cc, smoothstep(0.82, 0.92, abs(p.y)));
+            #else
+              vec3 q = p + 0.16 * vec3(fbm(p * 2.6), fbm(p * 2.6 + 7.0), 0.0); float band = fbm(vec3(q.y * 6.5, q.y * 2.0, 0.0) + q * 0.6);
+              col = mix(ca, cb, smoothstep(0.28, 0.54, band)); col = mix(col, cc, smoothstep(0.55, 0.72, band));
+            #endif
+            float l = smoothstep(-0.2, 0.75, dot(n, sun)), rim = pow(1.0 - n.z, 2.6);
+            col = col * (0.14 + 1.25 * l) + air * rim * (0.14 + 0.95 * l);
+            o = vec4(col, smoothstep(1.0, 1.0 - edge, r));
+          }
+          float halo = exp(-max(r - 1.0, 0.0) * 13.0) * smoothstep(1.35, 1.1, r) * step(1.0 - edge, r) * (0.15 + 0.6 * smoothstep(-0.4, 0.9, dot(normalize(vec3(vP, 0.2)), sun)));
+          o.rgb = mix(air, o.rgb, o.a); o.a = max(o.a, halo * 0.55);
+          #if RING
+            vec3 up = normalize(vec3(-0.22, 0.90, 0.40)); float z = -(up.x * vP.x + up.y * vP.y) / up.z, d = length(vec3(vP, z));
+            if (d > 1.3 && d < 2.3 && (r > 1.0 || z > 0.0)) {
+              float k = d - 1.3, band = 0.55 + 0.45 * noise(vec3(k * 26.0, 0.5, 0.5)) * noise(vec3(k * 9.0, 2.5, 0.5)) * 2.0;
+              float a = smoothstep(0.0, 0.07, k) * smoothstep(1.0, 0.86, k) * (1.0 - 0.85 * exp(-pow((k - 0.62) * 26.0, 2.0))) * 0.8;
+              // the planet's own shadow lies across its ring
+              vec3 at = vec3(vP, z); float along = dot(at, sun), dark = along < 0.0 ? smoothstep(0.92, 1.05, length(at - sun * along)) : 1.0;
+              vec3 ice = mix(cb, cc, band) * (0.22 + 0.85 * dark); o.rgb = mix(o.rgb, ice, a); o.a = max(o.a, a);
+            }
+          #endif
+          gl_FragColor = vec4(o.rgb, o.a * on);
+        }`
+    }));
+    m.frustumCulled = false;
+    m.scale.setScalar(size * 1.28);
+    lean.add(m);
+    return { m, sun: sun.value };
+  };
+  const worlds = WORLDS.map((w) => ({ w, ...ball(w.size, w.look, w, w.ring), moons: (w.moons ?? []).map(([d, size, speed]) => ({ d, size, speed, ...ball(size, 0, { a: 0x4a4e5a, b: 0x9aa2b0, c: 0xe4e8f0, air: 0xaab4c8 }) })) }));
+
+  const rocks = new THREE.Group();
+  rocks.add(...belt);
+  rocks.scale.setScalar(1.14);
+  lean.add(rocks);
+
+  const back = new THREE.Vector3(), tilt = new THREE.Euler(TILT, 0, -0.16);
+  const light = (sun: THREE.Vector3, p: THREE.Vector3) => { back.copy(p).negate().normalize().applyEuler(tilt); back.z += 1.05; sun.copy(back.normalize()); };
+  root.userData.step = ((age) => {
+    t.value = age;
+    const born = ease(0, 1.6, age);
+    face.scale.setScalar(0.15 * born + 0.001); crown.scale.setScalar(0.15 * born + 0.001);
+    worlds.forEach(({ w, m, sun, moons }, i) => {
+      // thrown out from the star one after another as the page opens, then round and round: the inner ones faster
+      const out = ease(0.5 + i * 0.28, 2.6 + i * 0.32, age), a = w.from + age * 0.085 / Math.pow(w.at, 1.5) + (1 - out) * -2.2, d = w.at * out;
+      turn.value[i] = a % (Math.PI * 2); far.value[i] = Math.max(d, 0.001); open.value[i] = ease(0.8 + i * 0.28, 3.4 + i * 0.32, age);
+      m.position.set(Math.cos(a) * d, 0, Math.sin(a) * d);
+      m.visible = out > 0.02;
+      m.renderOrder = (m.position.z > 0 ? 4 : -2) + m.position.z * 0.9;
+      light(sun, m.position);
+      moons.forEach((k, j) => {
+        const b = age * k.speed + j * 2 + i;
+        k.m.position.set(m.position.x + Math.cos(b) * k.d * out, Math.sin(b) * k.d * 0.25 * out, m.position.z + Math.sin(b) * k.d * out);
+        k.m.visible = m.visible; k.m.renderOrder = m.renderOrder + (Math.sin(b) > 0 ? 0.05 : -0.05);
+        light(k.sun, k.m.position);
+      });
+    });
+  }) as Step;
+  root.userData.step(0);
   return [root];
 };

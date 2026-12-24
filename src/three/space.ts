@@ -280,10 +280,10 @@ export function mountSpace(host: HTMLElement, base: string, first: SpaceScene, s
   let alive = true, ready = false, raf = 0, last = 0, W = 0, H = 0, wide = true, base0 = 1, sharp = 1, slow = 0, seen = 0, drops = 0, moving = false, drawn = 1;
   const spot = new THREE.Vector3();
 
-  // The three worlds whose story is told around the middle of the page: where that is, measured once when the page
+  // The four worlds whose story is told around the middle of the page: where that is, measured once when the page
   // opens and when the window changes (a share of the window across and down, and the size of the planet's own box).
-  const STORY: Partial<Record<SpaceScene, number>> = { supernova: 2.6, nebula: 3.5, bigbang: 3.7 };   // unit, in planet radii
-  const STILL_AT: Partial<Record<SpaceScene, number>> = { supernova: 13, nebula: 60, bigbang: 17 };   // reduced motion: one picture
+  const STORY: Partial<Record<SpaceScene, number>> = { supernova: 2.6, nebula: 3.5, bigbang: 3.7, orbit: 2.85 };   // unit, in planet radii
+  const STILL_AT: Partial<Record<SpaceScene, number>> = { supernova: 13, nebula: 60, bigbang: 17, orbit: 30 };   // reduced motion: one picture
   let middle: { x: number; y: number; r: number } | null = null, soon = 0;
   const findMiddle = () => {
     if (!(kind in STORY)) return;
@@ -319,7 +319,7 @@ export function mountSpace(host: HTMLElement, base: string, first: SpaceScene, s
       if (unit && middle) {
         // it scrolls away with the page, more slowly, and stays as a faint sky behind the text
         g.position.x = middle.x * across; g.position.y = middle.y * tall + Math.min(s, 1.4) * tall * 0.42;
-        g.scale.setScalar(middle.r * tall * unit * (phone && p.key === 'nebula' ? 0.86 : 1));
+        g.scale.setScalar(middle.r * tall * unit * (phone ? (p.key === 'nebula' ? 0.86 : p.key === 'orbit' ? 0.72 : 1) : 1));
         g.rotation.set(Math.sin(s * 0.4) * 0.16, p.key === 'nebula' ? 0 : s * 0.3, 0);
       }
       if (p.key === kind && p.way > -0.4) p.age += dt;

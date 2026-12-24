@@ -1,8 +1,7 @@
 // COSMOS'27 shared building blocks (direction E · Celestial Orbit).
 // Styles live in src/index.css (.cz-*); colours and fonts are also Tailwind tokens (space, chrome, supernova,
 // nebula, bigbang, orbit; font-display, font-body). Everything here is flat SVG/CSS: no WebGL.
-import type { PlanetHandle } from './three/planet';
-import { useEffect, useState, useRef, type ReactNode, type CSSProperties, type ButtonHTMLAttributes, type AnchorHTMLAttributes } from 'react';
+import { type ReactNode, type CSSProperties, type ButtonHTMLAttributes, type AnchorHTMLAttributes } from 'react';
 
 const BASE = import.meta.env.BASE_URL;
 export const COSMOS_LOGO = BASE + 'assets/cosmos-logo.webp';      // full wordmark with "Beyond Infinity" (transparent)
@@ -89,61 +88,24 @@ export function OrbitBadge({ value, label, size = 104, lit, className }: { value
   );
 }
 
-/** The picture of a world's planet, taken from the live 3D one at its first moment (src/three/planet.ts), so the two
- *  can stand in for each other unseen. The sphere is 58 of the box's 100; the picture reaches 35 past it on every side
- *  for the glow and the rings. */
+/** The picture of a world, for its small buttons and for its page where there is no 3D. The world is the middle 58 of
+ *  the box's 100; the picture reaches 35 past the box on every side for the glow round it. */
 const planetPicture = (arena: ArenaKey) => `${import.meta.env.BASE_URL}worlds/${arena}-planet.webp`;
-/** Fetch the pictures and the 3D code early, so opening a world has nothing left to wait for. */
-export const warmPlanets = () => {
-  ARENA_ORDER.forEach((a) => { const i = new Image(); i.src = planetPicture(a as ArenaKey); i.decode?.().catch(() => {}); warmed.push(i); });
-  return import('./three/planet').then((m) => m.warmPlanets()).catch(() => {});
-};
+/** Fetch the pictures early, so a button that shows one never pops in. */
+export const warmPlanets = () => ARENA_ORDER.forEach((a) => { const i = new Image(); i.src = planetPicture(a as ArenaKey); i.decode?.().catch(() => {}); warmed.push(i); });
 const warmed: HTMLImageElement[] = [];
 
 export function Planet({ arena, size = 40, className }: { arena: ArenaKey; size?: number; className?: string }) {
   return <span aria-hidden="true" className={cx('wp-mini', className)} style={{ width: size, height: size }}><img className="wp-pic" src={planetPicture(arena)} alt="" decoding="async" /></span>;
 }
 
-/** These worlds are not a planet but a story told in space itself (src/three/lives.ts): the page only keeps their place
- *  free, and shows their picture where there is no 3D (html.space-off). */
-const IN_SPACE: readonly string[] = ['supernova', 'nebula', 'bigbang'];
-const inSpace = (arena: string) => IN_SPACE.includes(arena) && !document.documentElement.classList.contains('space-off');
-
-/** A world's planet, big, for the top of its page. The sphere's own box is the element marked data-world-planet, so a
- *  planet flying in lands exactly on it. */
+/** A world's own place in the middle of its page. What is seen there is drawn in space itself (src/three/lives.ts), which
+ *  finds this place by data-world-planet; the picture shows only where there is no 3D (html.space-off). */
 export function WorldPlanet({ arena }: { arena: ArenaKey }) {
-  const host = useRef<HTMLDivElement>(null);
-  const [solid, setSolid] = useState(false);
-  // Its picture is there from the first frame, and the live 3D planet starts from exactly that picture, so there is
-  // no change to see. Where WebGL is missing, the picture stays.
-  useEffect(() => {
-    const el = host.current;
-    if (!el || IN_SPACE.includes(arena) || typeof IntersectionObserver === 'undefined') return;
-    let handle: PlanetHandle | null = null, stopped = false, asked = false, near = false;
-    const open = () => {
-      if (asked) return;
-      asked = true;
-      import('./three/planet').then((m) => {
-        if (stopped) return;
-        handle = m.mountPlanet(el, arena, () => { if (!stopped) setSolid(true); });
-        handle?.setVisible(near);
-      }, () => { /* the picture stays */ });
-    };
-    const watcher = new IntersectionObserver(([entry]) => {
-      near = entry.isIntersecting;
-      if (near) open();
-      handle?.setVisible(near);
-    });
-    watcher.observe(el);
-    return () => { stopped = true; watcher.disconnect(); handle?.dispose(); setSolid(false); };
-  }, [arena]);
+  const picture = arena === 'orbit' ? `${import.meta.env.BASE_URL}worlds/orbit-system.webp` : planetPicture(arena);
   return (
-    <div className={`wp relative w-full aspect-square ${solid ? 'is-3d' : ''} ${IN_SPACE.includes(arena) ? 'wp-space' : ''}`}>
-      <div className="wp-flat absolute inset-0">
-        <img className="wp-pic" src={planetPicture(arena)} alt="" decoding="sync" {...{ fetchpriority: 'high' }} draggable={false} />
-      </div>
-      <div ref={host} className="wp-3d" aria-hidden="true" />
-      {/* the sphere's exact box (58 of 100 of the half-width): where a planet flying in from the home orbit lands */}
+    <div className="wp wp-space relative w-full aspect-square">
+      <div className="wp-flat absolute inset-0"><img className="wp-pic" src={picture} alt="" decoding="async" loading="lazy" draggable={false} /></div>
       <div data-world-planet={arena} className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full pointer-events-none" style={{ width: '58%', height: '58%' }} />
     </div>
   );
@@ -165,12 +127,10 @@ const orbitDot = (key: string) => document.querySelector(`[data-orbit-core="${ke
 // the big planet that is actually shown (a page can hold a phone copy and a laptop copy; one has no size)
 const bigPlanet = (key: string) => [...document.querySelectorAll(`[data-world-planet="${key}"]`)].find((e) => e.getBoundingClientRect().width > 2) as HTMLElement | undefined ?? null;
 type SwapFlight = { to: string; from: DOMRect; art: HTMLElement; dir: 1 | -1 };
-/** The planet as it looks at this moment, to fly in its place. */
+/** The picture of a world, to fly in its place. Drawn in 3D it needs none: space itself flies from one to the next. */
 const planetArt = (el: Element | null | undefined): HTMLElement | undefined => {
-  const wp = el?.closest('.wp');
-  if (wp && inSpace(wp.querySelector('[data-world-planet]')?.getAttribute('data-world-planet') ?? '')) return undefined;
-  const live = wp?.classList.contains('is-3d') ? (wp.querySelector('.wp-canvas') as (HTMLCanvasElement & { snap?: () => HTMLCanvasElement }) | null) : null;
-  const art = live?.snap?.() ?? (wp?.querySelector('img.wp-pic')?.cloneNode() as HTMLElement | undefined);
+  if (!document.documentElement.classList.contains('space-off')) return undefined;
+  const art = el?.closest('.wp')?.querySelector('img.wp-pic')?.cloneNode() as HTMLElement | undefined;
   if (art) art.className = 'wp-pic';
   return art;
 };

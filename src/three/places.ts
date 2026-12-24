@@ -1,7 +1,7 @@
 /* ------------------------------------------------------------------ *
  *  Where each page is in space (the home page's galaxy is in space.ts):
- *  - supernova, nebula and bigbang tell a story of their own: lives.ts
- *  - orbit        a belt of tumbling rock and ice sweeping round the page
+ *  - supernova, nebula, bigbang and orbit's planets move by the clock: lives.ts
+ *  - orbit        planets circling a star (lives.ts), and here the belt of tumbling rock and ice outside them
  *  - food         two suns circling each other, one drawing a stream of fire from the other
  *  - mypass       a globular cluster: a swarm of old stars packed round a bright heart
  *  - certificate  a star being born in a turning disc of gold dust
@@ -10,10 +10,11 @@
 import * as THREE from 'three';
 
 import { add, FACING, FLAT, glow, onBall, seeded, sheet, stars, type PlaceKey, type PlaceMaker } from './placeKit';
-import { bigbang, nebula, supernova } from './lives';
+import { bigbang, nebula, orbitSystem, supernova } from './lives';
 export type { PlaceKey } from './placeKit';
 
-const orbit: PlaceMaker = ({ u, on, many }) => {
+const orbit: PlaceMaker = (o) => orbitSystem(o, belt(o));
+const belt: PlaceMaker = ({ u, on, many }) => {
   const R = seeded(1801), uniforms = { ...u, on };
   // one lumpy rock, drawn many times at its own size, tilt and speed
   const rock = new THREE.IcosahedronGeometry(1, many > 0.6 ? 3 : 2), pos = rock.attributes.position as THREE.BufferAttribute, v = new THREE.Vector3();
@@ -35,7 +36,7 @@ const orbit: PlaceMaker = ({ u, on, many }) => {
   g.setAttribute('put', new THREE.InstancedBufferAttribute(put, 4));
   g.setAttribute('spin', new THREE.InstancedBufferAttribute(spin, 4));
   g.instanceCount = n;
-  const belt = new THREE.Mesh(g, new THREE.ShaderMaterial({
+  const rocks = new THREE.Mesh(g, new THREE.ShaderMaterial({
     uniforms, transparent: true, depthWrite: true, depthTest: true,
     vertexShader: `
       uniform float time; attribute vec4 put, spin; varying vec3 vW, vO; varying float vD, vTone;
@@ -59,14 +60,14 @@ const orbit: PlaceMaker = ({ u, on, many }) => {
         gl_FragColor = vec4(c * 0.86, on * smoothstep(2.0, 7.0, vD));
       }`
   }));
-  belt.frustumCulled = false;
-  belt.renderOrder = 1;
+  rocks.frustumCulled = false;
+  rocks.renderOrder = 1;
   const dust = stars(Math.round(26000 * many), (_, p) => {
     const a = R() * Math.PI * 2, r = 0.98 + (R() + R() + R() - 1.5) * 0.42;
     p.set(Math.cos(a) * r, (R() + R() - 1) * 0.03, Math.sin(a) * r);
     return [0.06 + R() * R() * 0.18, R() > 0.4 ? 0x9cc4ff : 0xe8f1ff, 0.5];
   }, 'p = turn(p, time * 0.045 / pow(length(p.xz), 1.5)); a = 0.7 + 0.3 * sin(time + r * 60.0);', uniforms, R);
-  return [dust, belt];
+  return [dust, rocks];
 };
 
 const SUN = (hot: string, cool: string) => `
