@@ -34,7 +34,8 @@ import {
   Moon,
   Sun,
   Sunrise,
-  Crown as PatchCrown, Handshake as PatchHands, Cpu as PatchChip, BookOpen as PatchBook, Camera as PatchCamera, Utensils as PatchFood
+  Crown as PatchCrown, Handshake as PatchHands, Cpu as PatchChip, BookOpen as PatchBook, Camera as PatchCamera, Utensils as PatchFood,
+  Check
 } from 'lucide-react';
 import { Note } from './Note';
 import { notify, capsName, CollegeField, collegeError } from './formKit';
@@ -2858,12 +2859,6 @@ html.custom-scroll::-webkit-scrollbar { display: none; }
 .tf-energon { background: linear-gradient(180deg, #ecfeff 0%, #a9c2ff 35%, #8aa9ff 60%, #0891b2 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .tf-decepticon { background: linear-gradient(180deg, #ffe4e6 0%, #fca5a5 35%, #ef4444 60%, #b91c1c 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }
 /* click flash: a bright energon pulse ripples across the words, one after another */
-.tf-zap .tf-word { animation: tfZap .7s ease-out both; animation-delay: calc(var(--i) * 60ms); }
-@keyframes tfZap {
-  0% { filter: brightness(1); }
-  30% { filter: brightness(1.9) drop-shadow(0 0 18px rgba(169,194,255,.85)); }
-  100% { filter: brightness(1); }
-}
 .tf-emblem { transform: translate(-50%, -50%) scale(calc(0.75 + var(--p) * 0.35)) rotate(calc((1 - var(--p)) * -20deg)); will-change: transform; }
 /* Every part that moves while EXPLORE (or the way back) assembles the headline sits on its own layer. The section has
    a fade mask, so a part painted into it would make the browser repaint the whole full-screen section on every
@@ -2942,7 +2937,6 @@ html.custom-scroll::-webkit-scrollbar { display: none; }
   .tr-3d, .tr-cup, .tr-base, .tr-stem, .tr-hL, .tr-hR, .tr-star, .tr-sparks, .eq-bar { animation: none !important; }
   .click-burst { display: none; }
   .pv-vault, .pv-conduit i { animation: none; }
-  .tf-zap .tf-word { animation: none; }
   .prize-trophy, .prize-rise, .prize-plus, .tr-cup, .tr-base, .tr-stem, .tr-hL, .tr-hR, .tr-star { opacity: 1 !important; transform: none !important; }
   .tr-sparks { display: none; }
   .lift-card:hover, .stat-tile:hover { transform: none; }
@@ -4103,10 +4097,11 @@ function TechnoFestSection({ full = false }: { full?: boolean }) {
   ];
   const [scheme, setScheme] = useState(0);
   const [zap, setZap] = useState(0);   // bumps on every click to restart the flash animation
-  const lines: { words: string[]; cls: string }[] = [
-    { words: ['THE', 'BIGGEST'], cls: SCHEMES[scheme][0] },
-    { words: ['NATIONAL', 'LEVEL'], cls: SCHEMES[scheme][1] },
-    { words: ['TECHNO', 'FEST'], cls: SCHEMES[scheme][2] }
+  const before = SCHEMES[(scheme + SCHEMES.length - 1) % SCHEMES.length];   // the colours it is turning over from
+  const lines: { words: string[]; cls: string; old: string }[] = [
+    { words: ['THE', 'BIGGEST'], cls: SCHEMES[scheme][0], old: before[0] },
+    { words: ['NATIONAL', 'LEVEL'], cls: SCHEMES[scheme][1], old: before[1] },
+    { words: ['TECHNO', 'FEST'], cls: SCHEMES[scheme][2], old: before[2] }
   ];
   const facts = [
     { label: 'Dates', value: 'Feb 11–12', sub: '2027 · two days' },
@@ -4130,7 +4125,7 @@ function TechnoFestSection({ full = false }: { full?: boolean }) {
       <div className="pv-conduit absolute left-1/2 bottom-0 h-20 sm:h-24" aria-hidden="true"><i /><i /></div>
 
       {/* Fills the screen under the header: this is the page EXPLORE lands on */}
-      <div className="relative min-h-[calc(100svh-5rem)] flex flex-col items-center justify-center sm:justify-start px-4 pb-20 pt-3 sm:pt-4 text-center">
+      <div className="tf-page relative min-h-[calc(100svh-5rem)] sm:min-h-0 flex flex-col items-center justify-center sm:justify-start px-4 pb-20 sm:pb-10 pt-3 sm:pt-4 text-center">
         {/* a fine line of starlight with a sparkle at its heart, above the college line */}
         <div className="cz-divider mb-5 sm:mb-6" aria-hidden="true"><i /><b /><i /></div>
         <p className="tf-kicker font-sans text-sm sm:text-lg font-semibold tracking-[0.06em] text-slate-200">
@@ -4138,6 +4133,7 @@ function TechnoFestSection({ full = false }: { full?: boolean }) {
         </p>
         <h2
           key={zap}
+          aria-label="The biggest national level techno fest"
           onClick={() => { setScheme((n) => (n + 1) % SCHEMES.length); setZap((n) => n + 1); }}
           className={`cz-headline mt-5 font-bold uppercase leading-[1.02] cursor-pointer select-none ${zap ? 'tf-zap' : ''}`}
           style={{ fontSize: 'clamp(2.3rem, 6.4vw, 6rem)', letterSpacing: '.01em' }}
@@ -4150,10 +4146,17 @@ function TechnoFestSection({ full = false }: { full?: boolean }) {
                 return (
                   <span
                     key={word}
-                    className={`tf-word inline-block ${line.cls}`}
+                    className="tf-word inline-block"
                     style={{ ['--i' as string]: i, ['--from' as string]: from, marginRight: k === 0 ? '0.18em' : 0 }}
                   >
-                    {word}
+                    {/* every letter is a tile with the old colour on one face and the new one on the next: a click turns
+                        them over one after another, in a wave across the three lines */}
+                    {[...word].map((ch, c) => (
+                      <span key={c} className="tf-l" style={{ ['--w' as string]: c + (k ? line.words[0].length + 1 : 0) } as React.CSSProperties}>
+                        {zap > 0 && <span className={`tf-l-old ${line.old}`} aria-hidden="true">{ch}</span>}
+                        <span className={`tf-l-new ${line.cls}`}>{ch}</span>
+                      </span>
+                    ))}
                   </span>
                 );
               })}
@@ -4163,12 +4166,10 @@ function TechnoFestSection({ full = false }: { full?: boolean }) {
         <p className="tf-kicker mt-5 sm:mt-6 text-sm sm:text-lg font-medium tracking-[0.3em] text-slate-300 uppercase">
           Touch and feel the <span className="text-white font-bold">techno fest</span>
         </p>
-        {/* the fest in four figures, each on a COSMOS hull plate (two cut corners, a rim in its world's colour) */}
+        {/* the fest in four figures, each a solid plate in one world's colour (gold, pink, violet, blue) */}
         <div className="tf-plates mt-10 w-full max-w-4xl">
           {facts.map((f, k) => (
             <div key={f.label} className="tf-pl tf-win" style={{ ['--c' as string]: ['#f5b942', '#e0529c', '#a874ff', '#4ea8ff'][k % 4], ['--l' as string]: ['#ffd98a', '#ffa8d3', '#d2bcff', '#a9d4ff'][k % 4] } as React.CSSProperties}>
-              {/* each box is a window onto one world: its planet rising at the bottom corner, lit along its rim */}
-              <i className="tf-win-planet" aria-hidden="true" />
               <span className="tf-pl-k"><b>{String(k + 1).padStart(2, '0')}</b>{f.label}</span>
               <span className="tf-pl-v">{f.value}</span>
               <span className="tf-pl-s">{f.sub}</span>
@@ -4277,6 +4278,7 @@ function HomeSatellites({ announcements }: { announcements: Announcement[] }) {
   const day = (iso: string) => new Date(iso).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' });
   const facts: [string, string][] = [
     ['Date', 'Feb 11 – 12, 2027'],
+    ['Venue', 'KPRIET, Coimbatore'],
     ['Coordinates', '11.0782° N, 77.1386° E']
   ];
   // the satellite each board hangs from: a gold-foil body, two solar arrays of blue cells on silver frames, a dish
@@ -5085,7 +5087,22 @@ function SectionLabel({ n, children }: { n?: string; children: React.ReactNode }
 }
 
 // One rail. The fill and the lit nodes follow the scroll position directly (no React state per frame).
-function TimelineRail({ items, compact }: { items: TlItem[]; compact?: boolean }) {
+// The warning under "Registrations close": how few days are left, and the way to act on it.
+function Deadline({ closes, onRegister }: { closes: string; onRegister?: () => void }) {
+  const days = Math.ceil((Date.parse(closes) - Date.now()) / 864e5);
+  return (
+    <div className="dl">
+      <span className="dl-n"><b>{days}</b>{days === 1 ? 'day' : 'days'}</span>
+      <div className="dl-b">
+        <p className="dl-t"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 22.5 21H1.5Z" /><path d="M12 10v5M12 17.8v.2" /></svg>{days === 1 ? 'Last day to register' : `Only ${days} days left`}</p>
+        <p className="dl-s">Apply soon. After Jan 29 you cannot book a pass for COSMOS'27.</p>
+        {onRegister && <button type="button" onClick={onRegister} className="dl-go">Register now<ChevronRight aria-hidden="true" /></button>}
+      </div>
+    </div>
+  );
+}
+
+function TimelineRail({ items, compact, onRegister }: { items: TlItem[]; compact?: boolean; onRegister?: () => void }) {
   const railRef = useRef<HTMLOListElement>(null);
   useEffect(() => {
     const rail = railRef.current;
@@ -5138,7 +5155,7 @@ function TimelineRail({ items, compact }: { items: TlItem[]; compact?: boolean }
             <h3 className="tl-title">{it.title}</h3>
             {it.text && <p className="tl-text">{it.text}</p>}
             {it.closes && Date.parse(it.closes) > Date.now() && (
-              <span className="tl-left" data-focal><b>{Math.ceil((Date.parse(it.closes) - Date.now()) / 864e5)}</b> days left to register</span>
+              <Deadline closes={it.closes} onRegister={onRegister} />
             )}
             {it.times && (
               <ul className="tl-times">
@@ -5170,7 +5187,7 @@ function TimelineRail({ items, compact }: { items: TlItem[]; compact?: boolean }
   );
 }
 
-function TimelineSection() {
+function TimelineSection({ onRegister }: { onRegister: () => void }) {
   const [tab, setTab] = useState<'events' | 'hackathon'>('events');
   const tabsRef = useRef<HTMLDivElement>(null);
   const [pill, setPill] = useState<React.CSSProperties>({ opacity: 0 });
@@ -5196,7 +5213,7 @@ function TimelineSection() {
       <div className="relative sec-wrap">
         <div className="tl-block">
           {head('03', 'Timeline', <>KEY<br />DATES</>, <p>From registration to the two fest days, Feb 11 – 12, 2027. All times are in Indian Standard Time.</p>)}
-          <TimelineRail items={KEY_DATES} />
+          <TimelineRail items={KEY_DATES} onRegister={onRegister} />
         </div>
         <div className="tl-block">
           {head('04', 'Schedule', <>{tab === 'events' ? 'EVENT' : 'HACKATHON'}<br />SCHEDULE</>, (
@@ -5810,41 +5827,27 @@ function PrizePoolSection() {
           </div>
           {/* Career opportunity for the hackathon's prize winners: a mission ticket, its stub torn along a dotted line */}
           <div className="mt-10 sm:mt-12 flex justify-center">
-            <div className="ix-lamp" data-focal><div className="ix-ticket ix-real">
-              <div className="ix-main">
-                <div className="ix-head">
-                  <span className="ix-brand">COSMOS<b>'27</b></span>
-                  <span className="ix-kind">Career pass</span>
-                </div>
-                <p className="ix-t">Internship opportunities</p>
-                <p className="ix-s">For the CosmoHack prize winners</p>
-                <dl className="ix-fields">
+            <div className="tk" style={{ ['--tk' as string]: `url(${BASE}assets/ticket.webp)`, ['--tks' as string]: `url(${BASE}assets/ticket-sm.webp)` } as React.CSSProperties}>
+              <div className="tk-main">
+                <p className="tk-t">Internship opportunities</p>
+                <p className="tk-s">For the CosmoHack prize winners</p>
+                <dl className="tk-f">
                   <div><dt>Holder</dt><dd>Hackathon winners</dd></div>
                   <div><dt>Class</dt><dd>Internship</dd></div>
                   <div><dt>Issued</dt><dd>Feb 12, 2027</dd></div>
                 </dl>
               </div>
-              <div className="ix-stub" aria-hidden="true">
-                <span className="ix-admit">Admit one</span>
-                {/* a barcode, as on a real ticket's stub */}
-                <svg viewBox="0 0 44 30" className="ix-code" preserveAspectRatio="none">
-                  {[2, 1, 3, 1, 1, 2, 4, 1, 2, 1, 3, 2, 1, 1, 3, 1, 2, 1, 1].reduce<{ x: number; el: React.ReactNode[] }>((acc, w, k) => {
-                    if (k % 2 === 0) acc.el.push(<rect key={k} x={acc.x} y="0" width={w * .8} height="30" fill="currentColor" />);
-                    acc.x += w * .8 + .7; return acc;
-                  }, { x: 0, el: [] }).el}
-                </svg>
-                <span className="ix-serial">CH-27-W</span>
-              </div>
-              <span className="ix-foil" aria-hidden="true" />
-            </div></div>
+              <div className="tk-stub" aria-hidden="true"><span>Admit one</span><span>CH-27-W</span></div>
+              <span className="tk-shine" aria-hidden="true" />
+            </div>
           </div>
         </div>
 
         {/* Technical / non-technical events: each a small orbit of three medal planets, gold, silver and bronze */}
         <div className="prize-rise mt-14 sm:mt-16 grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6 w-full max-w-3xl" style={{ animationDelay: '.62s' }}>
           {[
-            { title: 'Technical events', note: 'Presentations', c: '#4ea8ff', l: '#a9d4ff', prizes: [5000, 3000, 2000] },
-            { title: 'Non-technical events', note: 'IPL Auction · Photography · Gaming', c: '#e0529c', l: '#ffa8d3', prizes: [1500, 1000, 500] }
+            { title: 'Technical events', art: 'tech', note: 'Presentations', c: '#4ea8ff', l: '#a9d4ff', prizes: [5000, 3000, 2000] },
+            { title: 'Non-technical events', art: 'fun', note: 'IPL Auction · Photography · Gaming', c: '#e0529c', l: '#ffa8d3', prizes: [1500, 1000, 500] }
           ].map((ev) => (
             <div key={ev.title} className="pz-orbit" style={{ ['--c' as string]: ev.c, ['--l' as string]: ev.l } as React.CSSProperties}>
               <div className="flex items-center justify-center gap-2.5">
@@ -5855,7 +5858,8 @@ function PrizePoolSection() {
                 {/* 2nd · 1st · 3rd, the winner raised in the middle */}
                 {[1, 0, 2].map((i) => (
                   <li key={i} className={`pz-medal pz-medal-${i + 1}`}>
-                    <span className="pz-ball" aria-hidden="true"><b>{i + 1}</b></span>
+                    {/* a planet wearing its medal, ribbon in the section's colour (a ready-made picture: cheap to draw) */}
+                    <img src={`${BASE}assets/prize-${ev.art}-${i + 1}.webp`} alt="" width={325} height={338} className="pz-planet" decoding="async" draggable={false} />
                     <span className="pz-rank">{['1st', '2nd', '3rd'][i]} prize</span>
                     <span className={`pz-amt ${['pz-gold', 'pz-silver', 'pz-bronze'][i]}`}>
                       <CountUp id={`pz:${ev.title}:${i}`} value={ev.prizes[i]} delay={i * 70} />
@@ -6740,6 +6744,8 @@ export default function App() {
     const TURN = 460, FLY = 950, t0 = performance.now();
     const home = rk.offsetLeft, size = rk.offsetWidth, wide = btn.offsetWidth, back = 16 - home, out = wide - home + size;
     const box = btn.getBoundingClientRect();
+    // the word's letters, and where each stands on the button: the rocket's flame burns each one away as it passes
+    const letters = [...btn.querySelectorAll<HTMLElement>('.gl-word i')].map((el) => { const b = el.getBoundingClientRect(); return { el, at: b.left - box.left + b.width / 2 }; });
     let gone = false;
     const step = (now: number) => {
       const t = now - t0, turn = Math.min(1, t / TURN), fly = Math.min(1, Math.max(0, t - TURN) / FLY);
@@ -6748,6 +6754,7 @@ export default function App() {
       rk.style.transform = `translateX(${x.toFixed(1)}px) rotate(${(90 * tip).toFixed(1)}deg) scale(${(1 + .6 * turn).toFixed(3)})`;
       rk.style.setProperty('--burn', (turn * .45 + fly * .9).toFixed(3));
       btn.style.setProperty('--lp', fly ? Math.min(1, Math.max(0, (home + x + size / 2) / wide)).toFixed(4) : '0');
+      if (fly > 0) for (const l of letters) if (home + x + size * .6 >= l.at) l.el.classList.add('is-gone');
       if (fly > 0 && !gone) { gone = true; galaxy?.launch(); }              // the galaxy rushes past with it
       if (fly > 0 && fly < 1) galaxy?.puff(box.left + home + x, box.top + box.height / 2, 5, 120);
       if (fly < 1) { requestAnimationFrame(step); return; }
@@ -6775,6 +6782,7 @@ export default function App() {
     setRegisterSuccess(false);
     setIsRegisterOpen(true);
   };
+  const registerNow = useCallback(() => openRegister(), []);   // the same function every time, so the timeline is not drawn again
 
   const submittingRef = useRef(false);
   const handleRegisterSubmit = (e: React.FormEvent) => {
@@ -6899,7 +6907,7 @@ export default function App() {
           {/* COSMOS'27 that zooms in and settles into the home hero's place on ENTER */}
           <div className="gate-title-burst absolute inset-0 flex items-center justify-center pointer-events-none px-4" aria-hidden="true">
             <div ref={burstRef} style={{ opacity: 0 }}>
-              <img src={BASE + 'assets/cosmos-logo-color.webp'} alt="" className="block w-[min(86vw,960px)] h-auto" draggable={false} />
+              <img src={BASE + 'assets/cosmos-logo.webp'} alt="" className="block w-[min(86vw,960px)] h-auto" draggable={false} />
             </div>
           </div>
 
@@ -6908,9 +6916,9 @@ export default function App() {
             style={{ gap: 'clamp(12px, 2.8vh, 28px)' }}
           >
             <h1 className="gate-rise gate-fade gate-logo-wrap m-0" style={{ animationDelay: '.1s' }}>
-              <img src={BASE + 'assets/cosmos-logo-color.webp'} alt="COSMOS'27 · Beyond Infinity" className="block mx-auto h-auto"
+              <img src={BASE + 'assets/cosmos-logo.webp'} alt="COSMOS'27 · Beyond Infinity" className="block mx-auto h-auto"
                 style={{ width: 'min(84vw, 720px)', maxHeight: '26vh', objectFit: 'contain' }} draggable={false} />
-              <span className="gate-logo-shine" aria-hidden="true" style={{ ['--logo' as string]: `url(${BASE}assets/cosmos-logo-color.webp)` }} />
+              <span className="gate-logo-shine" aria-hidden="true" style={{ ['--logo' as string]: `url(${BASE}assets/cosmos-logo.webp)` }} />
             </h1>
 
             <div className="gate-rise gate-fade flex flex-col items-center gap-3" style={{ animationDelay: '.28s' }}>
@@ -6928,7 +6936,7 @@ export default function App() {
                 className={`gate-launch${launching ? ' gl-go' : ''}`} aria-busy={launching || undefined}>
                 <span className="gl-fill" aria-hidden="true" />
                 <span ref={rocketRef} className="gl-rk" aria-hidden="true"><Rocket className="gl-rocket w-5 h-5 -rotate-45" /></span>
-                <span className="gl-word">Launch</span>
+                <span className="gl-word">{[...'Launch'].map((ch, i) => <i key={i}>{ch}</i>)}</span>
               </button>
 
             </div>
@@ -7075,8 +7083,8 @@ export default function App() {
                     so the home page still fits one screen; the ENTER title flies in and lands exactly on it */}
                 <div className="cz-hero-stage relative flex-1 min-h-0 flex items-center justify-center" style={{ width: '100vw' }}>
                   <h1 ref={heroTitleRef} className="cz-hero-logo gate-logo-wrap m-0 pointer-events-none">
-                    <img src={BASE + 'assets/cosmos-logo-color.webp'} alt="COSMOS'27 · Beyond Infinity" width={1532} height={527} className="block w-full h-auto" draggable={false} />
-                    <span className="gate-logo-shine" aria-hidden="true" style={{ ['--logo' as string]: `url(${BASE}assets/cosmos-logo-color.webp)` }} />
+                    <img src={BASE + 'assets/cosmos-logo.webp'} alt="COSMOS'27 · Beyond Infinity" width={1532} height={527} className="block w-full h-auto" draggable={false} />
+                    <span className="gate-logo-shine" aria-hidden="true" style={{ ['--logo' as string]: `url(${BASE}assets/cosmos-logo.webp)` }} />
                   </h1>
                 </div>
                 <div className="cz-hero-btns shrink-0 flex justify-center mt-[1.8vh]">
@@ -7216,7 +7224,12 @@ export default function App() {
                         <div data-stage-row={cur.key} className="relative h-full min-h-0">
                           {/* the swarm (OrbMorph) forms this world here */}
                           <div className="roster-bot absolute inset-x-0 top-10 bottom-20" aria-hidden="true" />
-                          <span className="rs-count">World <b>{String(rosterIdx + 1).padStart(2, '0')}</b><i>/ {String(STAGE_ORDER.length).padStart(2, '0')}</i></span>
+                          {/* which world this is: the four planets strung on one orbit, the current one grown and ringed */}
+                          <div className="wk4" role="img" aria-label={`World ${rosterIdx + 1} of ${STAGE_ORDER.length}`}>
+                            {STAGE_ORDER.map(({ key }, i) => (
+                              <i key={key} className={i === rosterIdx ? 'is-on' : ''} style={{ ['--c' as string]: CURSOR_HEX[heroByKey(key)!.theme] } as React.CSSProperties} />
+                            ))}
+                          </div>
                           <ol className="rs-rail" aria-label="Worlds">
                             {STAGE_ORDER.map(({ key }, i) => {
                               const h = heroByKey(key)!;
@@ -7340,7 +7353,7 @@ export default function App() {
             </section>
 
 
-            <TimelineSectionMemo rev={contentRev} />
+            <TimelineSectionMemo rev={contentRev} onRegister={registerNow} />
 
             <GuestsSectionMemo guests={GUESTS} rev={contentRev} />
 
@@ -7506,9 +7519,10 @@ export default function App() {
             aria-modal="true"
             aria-label="Registration"
             onClick={(e) => e.stopPropagation()}
-            className={`reg-hud hud-box hud-box-xl w-full ${profile && !registerSuccess && !regClosed ? 'max-w-lg lg:max-w-5xl' : 'max-w-lg'}`}
+            className={`reg-hud hud-box hud-box-xl w-full ${profile && !registerSuccess && !regClosed ? 'reg-book max-w-lg lg:max-w-5xl' : 'max-w-lg'}`}
+            style={{ ['--pc' as string]: CURSOR_HEX[pass.theme] } as React.CSSProperties}
           >
-          <div className="hud-box-in reg-scroll p-6 sm:p-8 lg:px-9 lg:py-6 space-y-6 lg:space-y-4 relative max-h-[92vh] overflow-y-auto">
+          <div className={`hud-box-in reg-scroll relative max-h-[92vh] overflow-y-auto ${profile && !registerSuccess && !regClosed ? '' : 'p-6 sm:p-8 lg:px-9 lg:py-6 space-y-6 lg:space-y-4'}`}>
             <button onClick={() => { setIsRegisterOpen(false); setRegisterSuccess(false); }} aria-label="Close" className="reg-close absolute top-5 right-5 p-2 text-slate-300 hover:text-white">
               <X className="w-5 h-5" />
             </button>
@@ -7534,45 +7548,46 @@ export default function App() {
                 </button>
               </div>
             ) : !registerSuccess ? (
-              <form onSubmit={handleRegisterSubmit} className="space-y-4">
-                <div className="space-y-1 lg:pr-14">
-                  <HudLabel>Fest pass registration</HudLabel>
-                  <div className="lg:flex lg:items-end lg:justify-between lg:gap-6">
-                    <h3 className="hud-title text-4xl sm:text-5xl pt-1">Get your fest pass</h3>
-                    <p className="text-xs text-slate-400 lg:pb-1.5 lg:text-right">COSMOS'27 · KPR Institute of Engineering and Technology · Feb 11 – 12, 2027</p>
-                  </div>
+              <form onSubmit={handleRegisterSubmit} className="reg-form">
+                {/* the band across the top, in the chosen pass's colour, as on the printed passes */}
+                <div className="reg-band">
+                  <p>Fest pass registration</p>
+                  <h3>Get your fest pass</h3>
+                  <span>Feb 11 – 12, 2027 · KPR Institute of Engineering and Technology</span>
                 </div>
 
-                <div className="grid lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] gap-x-7 gap-y-3 pt-1 items-start">
-                  <div className="space-y-3 lg:space-y-2.5 min-w-0">
+                <div className="reg-cols">
+                  <div className="reg-left">
                   <div>
-                    <label className="reg-lbl">SELECT PASS</label>
+                    <label className="reg-lbl">Choose your pass</label>
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                       {PASSES.map((p) => {
                         const on = p.id === formData.pass;
-                        const ptk = THEME[p.theme];
                         return (
                           <button
                             key={p.id}
                             type="button"
                             aria-pressed={on}
                             onClick={() => setFormData((f) => ({ ...f, pass: p.id, events: [] }))}
-                            className={`reg-tile text-left px-3 py-2.5 rounded-xl border transition-colors ${on ? `${ptk.ring} bg-slate-950` : 'border-slate-800 bg-slate-950/80 hover:border-slate-600'}`}
+                            className="reg-tile"
+                            style={{ ['--pc' as string]: CURSOR_HEX[p.theme] } as React.CSSProperties}
                           >
-                            <span className={`block text-[10px] font-mono font-bold tracking-widest ${on ? ptk.text : 'text-slate-400'}`}>{p.name}</span>
-                            <span className="block mt-1 hud-val text-2xl">
-                              {inr(p.price)}<span className="text-[10px] font-mono font-normal normal-case tracking-normal text-slate-500"> / {p.team ? 'member' : 'person'}</span>
-                            </span>
+                            <span className="reg-tile-n">{p.name.replace(' PASS', '')}</span>
+                            <span className="reg-tile-p">{inr(p.price)}</span>
+                            <span className="reg-tile-u">per {p.team ? 'member' : 'person'}</span>
                           </button>
                         );
                       })}
                     </div>
-                    <p className="mt-2 text-[11px] text-slate-400 lg:line-clamp-2">{pass.blurb} {pass.perks.join(' · ')}.</p>
+                    <div className="reg-incl">
+                      <p>{pass.blurb}</p>
+                      <ul>{pass.perks.map((k) => <li key={k}><Check aria-hidden="true" />{k}</li>)}</ul>
+                    </div>
                   </div>
 
                   {pass.pickDay && (
                     <div>
-                      <label className="reg-lbl">CHOOSE YOUR DAY</label>
+                      <label className="reg-lbl">Choose your day</label>
                       <div className="grid grid-cols-2 gap-2">
                         {FEST_DAYS.map((d, i) => (
                           <button
@@ -7599,16 +7614,11 @@ export default function App() {
                       text={pt.text}
                     />
                   )}
-                  {pass.id === 'exclusive' && (
-                    <p className="text-[11px] text-slate-400">
-                      All presentations, workshops and non-technical events are included on both days. Your QR will list them all.
-                    </p>
-                  )}
 
                   {pass.team && (
                     <div className="grid lg:grid-cols-2 gap-3">
                     <div>
-                      <label className="reg-lbl">TEAM NAME</label>
+                      <label className="reg-lbl">Team name</label>
                       <input
                         type="text" required placeholder="e.g., Cyber Knights"
                         value={formData.teamName}
@@ -7617,7 +7627,7 @@ export default function App() {
                       />
                     </div>
                     <div>
-                      <label className="reg-lbl">TEAM SIZE</label>
+                      <label className="reg-lbl">Team size</label>
                       <div className="grid grid-cols-2 gap-2">
                         {Array.from({ length: pass.team.max - pass.team.min + 1 }, (_, i) => pass.team!.min + i).map((n) => (
                           <button
@@ -7632,22 +7642,8 @@ export default function App() {
                         ))}
                       </div>
                     </div>
-                    <p className="hidden lg:block lg:col-span-2 text-[11px] text-slate-500">Every teammate needs their own Cosmos ID. Ask them to get one from MY PASS first.</p>
                     </div>
                   )}
-
-                  </div>
-                  <div className="space-y-3 lg:space-y-2.5 min-w-0">
-                  {/* The signed-in participant: team leader on a team pass, the pass holder otherwise. */}
-                  <HudBox label={pass.team ? 'Team leader' : 'Pass holder'} inner="px-4 py-3.5">
-                    <div className="mt-2 flex items-center justify-between gap-3">
-                      <div className="min-w-0">
-                        <p className="hud-val text-2xl truncate">{profile?.name}</p>
-                        <p className="mt-1 text-[11px] text-slate-400 truncate">{profile?.college}</p>
-                      </div>
-                      <span className="shrink-0 hud-sub text-xs">{profile?.id}</span>
-                    </div>
-                  </HudBox>
 
                   {pass.team && teamMembers.map((m, i) => {
                     const check = memberChecks[i];
@@ -7694,31 +7690,32 @@ export default function App() {
                     );
                   })}
                   {pass.team && (
-                    <p className="lg:hidden text-[11px] text-slate-500">Every teammate needs their own Cosmos ID. Ask them to get one from MY PASS first.</p>
+                    <p className="reg-note">Every teammate needs their own Cosmos ID. Ask them to get one from MY PASS first.</p>
                   )}
+                  </div>
 
-                  {/* Order summary */}
-                  <HudBox label="Summary" inner="px-4 py-3.5"><div className="mt-2.5 font-mono text-xs space-y-1.5">
-                    <div className="flex justify-between gap-3 text-slate-400">
-                      <span>{pass.name}</span>
-                      <span>{inr(pass.price)} × {passQty} {pass.team ? 'members' : 'person'}</span>
+                  {/* what is being booked, printed on a ticket: the holder above the tear line, the price below it */}
+                  <div className="reg-right">
+                    <div className="reg-tk">
+                      <div className="reg-tk-top">
+                        <small>{pass.team ? 'Team leader' : 'Pass holder'}</small>
+                        <b>{profile?.name}</b>
+                        <span>{profile?.college}</span>
+                        <em>{profile?.id}</em>
+                      </div>
+                      <div className="reg-tk-low">
+                        <dl>
+                          <div><dt>Pass</dt><dd>{pass.name}</dd></div>
+                          <div><dt>Valid</dt><dd>{passValid}</dd></div>
+                          <div><dt>Price</dt><dd>{inr(pass.price)} × {passQty} {pass.team ? 'members' : 'person'}</dd></div>
+                        </dl>
+                        <p className="reg-tk-sum"><span>Total<small>Excludes GST</small></span><b>{inr(passTotal)}</b></p>
+                      </div>
                     </div>
-                    <div className="flex justify-between gap-3 text-slate-400">
-                      <span>VALID</span>
-                      <span>{passValid}</span>
+                    <div className="reg-acts">
+                      <button type="submit" className="tfb tfb-gold reg-go">Generate pass · {inr(passTotal)}</button>
+                      <button type="button" className="reg-cancel" onClick={() => { setIsRegisterOpen(false); setRegisterSuccess(false); }}>Cancel</button>
                     </div>
-                    <div className="flex justify-between gap-3 pt-2 mt-1 border-t border-slate-800 text-sm">
-                      <span className="font-bold text-slate-200">TOTAL</span>
-                      <span className="text-right leading-tight">
-                        <span className="block hud-val text-3xl text-amber-300">{inr(passTotal)}</span>
-                        <span className="block text-[9px] font-normal tracking-wide text-slate-500">Excludes GST</span>
-                      </span>
-                    </div>
-                  </div></HudBox>
-
-                <button type="submit" className="tfb tfb-gold w-full py-4 text-xs tracking-[0.2em] mt-2">
-                  GENERATE PASS · {inr(passTotal)}
-                </button>
                   </div>
                 </div>
               </form>
@@ -7850,7 +7847,7 @@ export default function App() {
 
           {/* The COSMOS'27 logo, centred and as wide as the page allows, fading into the dark at its foot */}
           <div className="ft-logo mt-8 mb-4 flex justify-center select-none" aria-hidden="true">
-            <img src={BASE + 'assets/cosmos-logo-color.webp'} alt="" loading="lazy" decoding="async" draggable={false}
+            <img src={BASE + 'assets/cosmos-logo.webp'} alt="" loading="lazy" decoding="async" draggable={false}
               className="h-auto w-auto max-w-[min(92%,880px)]" style={{ maxHeight: 'min(24vh, 300px)' }} />
           </div>
 

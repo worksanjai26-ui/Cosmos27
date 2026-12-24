@@ -4,7 +4,7 @@
    (a section that re-rendered) are picked up on the next scan. */
 const LOOPS = [
   '.pass-deck', '.faq-coin-spin', '.tape-run', '.rk-fire', '.rk-fire-core', '.rk-glow', '.cz-divider',
-  '.cz-spin', '.cz-travel', '.cz-sat', '.wp-corona', '.wp-shell', '.pv-conduit', '.cz-sunglow'
+  '.cz-spin', '.cz-travel', '.cz-sat', '.wp-corona', '.wp-shell', '.pv-conduit', '.cz-sunglow', '.tk', '.dl', '.cz-medal'
 ].join(',');
 
 export function startOffscreenPause() {

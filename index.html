@@ -13,7 +13,7 @@
     <meta name="theme-color" content="#04050b" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Bai+Jamjuree:ital,wght@0,300;0,400;0,500;0,600;0,700;1,500&family=Manrope:wght@400;500;600;700;800&family=Michroma&family=Oxanium:wght@500;600;700;800&display=swap" rel="stylesheet" />
+    <link href="https://fonts.googleapis.com/css2?family=Bai+Jamjuree:ital,wght@0,300;0,400;0,500;0,600;0,700;1,500&family=Manrope:wght@400;500;600;700;800&family=Michroma&family=Oxanium:wght@500;600;700;800&family=Space+Grotesk:wght@500;600;700&family=Unbounded:wght@600;800&display=swap" rel="stylesheet" />
     <!-- Preload the COSMOS mark so the ENTER button shows immediately on refresh -->
     <link rel="preload" as="image" href="/assets/cosmos-mark.webp" type="image/webp" fetchpriority="high" />
     <style>
@@ -56,6 +56,10 @@
       #splash { position: fixed; inset: 0; z-index: 9999; overflow: hidden; contain: strict; background-color: #020308; }
       #sp-sky { position: absolute; inset: 0; width: 100%; height: 100%; display: block; pointer-events: none; }
       #splash .sp-body { position: absolute; left: 0; right: 0; top: 74%; display: flex; flex-direction: column; align-items: center; opacity: 0; animation: spFade .5s ease .1s forwards; }
+      /* the count sits inside the black hole (its centre is 41% down the screen, its size follows the hole's) */
+      #splash .sp-core { position: absolute; left: 50%; top: 41%; transform: translate(-50%, -50%); opacity: 0; animation: spFade .5s ease .1s forwards; }
+      #splash.sp-out .sp-core { animation: spClear .25s ease both; }
+      #splash .sp-core .sp-pct { font-size: max(18px, calc(min(112vw, 100vh) * .052)); letter-spacing: .02em; }
       #splash .sp-pct { font-family: 'Oxanium', system-ui, sans-serif; font-weight: 700; font-size: clamp(30px, 6vmin, 46px); line-height: 1; color: #fff; font-variant-numeric: tabular-nums; text-shadow: 0 0 24px rgba(168,116,255,.7); }
       #splash .sp-bar { position: relative; width: min(56vw, 260px); height: 2px; margin: 16px 0 18px; border-radius: 2px; background: rgba(190,208,255,.16); }
       #splash .sp-bar i { position: absolute; inset: 0; border-radius: 2px; transform: scaleX(var(--p, 0)); transform-origin: 0 50%; background: linear-gradient(90deg, #4ea8ff, #a874ff 35%, #e0529c 68%, #f5b942); }
@@ -83,8 +87,8 @@
     <div id="splash" role="status" aria-label="Loading COSMOS'27">
       <canvas id="sp-sky" aria-hidden="true"></canvas>
       <div class="sp-quick" aria-hidden="true"><img src="%BASE_URL%assets/cosmos-mark.webp" alt="" /><span><i></i></span></div>
+      <div class="sp-core" aria-hidden="true"><div class="sp-pct" id="sp-pct">0%</div></div>
       <div class="sp-body" aria-hidden="true">
-        <div class="sp-pct" id="sp-pct">0%</div>
         <div class="sp-bar"><i></i><b></b></div>
         <div class="sp-name">COSMOS'27</div>
       </div>
@@ -197,6 +201,18 @@
             g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1;
             g.fillStyle = '#010206'; g.beginPath(); g.arc(cx, cy, hr, 0, TAU); g.fill();
             g.globalCompositeOperation = 'lighter';
+            // inside the hole: three arms of light spiralling down into it, faint at the rim and gone at the centre,
+            // with a deep violet glow under them (the count sits in the middle, see .sp-core)
+            var vf = fade * Math.pow(1 - o, 3) * (.45 + .55 * p);
+            if (vf > .01) {
+              g.save(); g.beginPath(); g.arc(cx, cy, hr * .98, 0, TAU); g.clip();
+              put(haze[3], cx, cy, hr * 1.9, .3 * vf); put(haze[1], cx, cy, hr * 1.2, .12 * vf);
+              for (var k = 0; k < 3; k++) for (var j = 0; j < 46; j++) {
+                var q = ((j / 46) + T * .22) % 1, rr = hr * (.95 - q * .78), an = k * TAU / 3 + q * 4.6 - T * 1.25;
+                put(grain[(k + j) % 3], cx + Math.cos(an) * rr, cy + Math.sin(an) * rr, U * .026 * (1 - q * .6), (1 - q) * (.35 + .65 * (1 - q)) * .95 * vf);
+              }
+              g.restore();
+            }
             for (i = 0; i < 150; i++) { var ra = i / 150 * TAU + T * .9, lit = clamp((p * 1.15 - i / 150) * 8); put(grain[i % 3 ? 0 : 1], cx + Math.cos(ra) * hr * 1.04, cy + Math.sin(ra) * hr * 1.04, U * .02, lit * (.62 + .38 * Math.sin(T * 5 + i * .42)) * fade * Math.pow(1 - o, 4)); }
           }
           for (i = 0; i < M; i++) grainAt(dust[i], true, i);

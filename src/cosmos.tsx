@@ -4,8 +4,8 @@
 import { useEffect, useId, useRef, type ReactNode, type CSSProperties, type ButtonHTMLAttributes, type AnchorHTMLAttributes } from 'react';
 
 const BASE = import.meta.env.BASE_URL;
-export const COSMOS_LOGO = BASE + 'assets/cosmos-logo-color.webp';      // full wordmark with "Beyond Infinity" (transparent)
-export const COSMOS_LOGO_SM = BASE + 'assets/cosmos-logo-sm-color.webp'; // 800 px wide, for headers and small places
+export const COSMOS_LOGO = BASE + 'assets/cosmos-logo.webp';      // full wordmark with "Beyond Infinity" (transparent)
+export const COSMOS_LOGO_SM = BASE + 'assets/cosmos-logo-sm.webp'; // 800 px wide, for headers and small places
 export const COSMOS_MARK = BASE + 'assets/cosmos-mark.webp';      // square black-hole mark (badges, seals, icons)
 
 export type ArenaKey = 'supernova' | 'nebula' | 'bigbang' | 'orbit';

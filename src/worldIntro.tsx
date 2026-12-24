@@ -190,7 +190,11 @@ export function WorldIntro({ worldKey, from, title, tagline, sound, onCovered, o
       </div>
       <div className="wi-foot">
         <span className="wi-track"><span ref={barRef} className="wi-run" /></span>
-        <button type="button" className="wi-skip" onClick={() => close.current()}>Skip film<svg viewBox="0 0 20 14" aria-hidden="true"><path d="M1 1.2v11.6L9 7zM9 1.2v11.6L17 7zM17 1h2.4v12H17z" /></svg></button>
+        {/* like a streaming player's "Skip intro": a plain square button, the key that does the same, and an arrow */}
+        <button type="button" className="wi-skip" onClick={() => close.current()}>
+          <kbd aria-hidden="true">Esc</kbd><span>Skip intro</span>
+          <svg viewBox="0 0 16 12" aria-hidden="true"><path d="M1 6h12M9 1.5 13.5 6 9 10.5" /></svg>
+        </button>
       </div>
     </div>
   );

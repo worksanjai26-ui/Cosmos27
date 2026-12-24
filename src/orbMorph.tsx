@@ -4,7 +4,8 @@ import { useEffect, useRef, type RefObject } from 'react';
    line; as each world comes to the middle of the screen the same dots stream into that world's shape, in its colour,
    in the open half beside its card. Every frame each dot eases towards where the current shape wants it, so a fast
    scroll simply re-aims dots that are still on their way: the swarm never has to finish one shape before the next.
-   Plain 2D canvas, about 2 400 dots on strong machines (1 500 on weak ones), and it only runs while on screen. */
+   Drawn by the graphics card in one call (WebGL points; plain canvas where there is none), about 6 000 dots on strong
+   machines (1 800 on weak ones), and it only runs while on screen. */
 
 type P3 = [number, number, number];
 type Shape = 'line' | 'supernova' | 'nebula' | 'bigbang' | 'orbit';
@@ -19,7 +20,7 @@ const COLORS: Record<Shape, [number, number, number]> = {
 };
 const ACCENTS: Record<Shape, [number, number, number]> = {
   line: [226, 232, 248],
-  supernova: [255, 104, 168],
+  supernova: [120, 150, 255],   // the blue shock front, as in the X-ray pictures
   nebula: [96, 196, 255],
   bigbang: [255, 228, 176],
   orbit: [255, 212, 120]
@@ -30,62 +31,80 @@ const rng0 = (seed: number) => () => { seed = (seed * 16807) % 2147483647; retur
 // warmed up: with a small seed the first few numbers all come out tiny (every filament / galaxy would land together)
 const rng = (seed: number) => { const f = rng0(seed); for (let k = 0; k < 4; k++) f(); return f; };
 
-/* The shapes, drawn after real pictures of each:
-   supernova  a star bursting: tapering rays from a white-hot heart, a broken shock ring and embers beyond it
+/* The shapes:
+   supernova  a star blowing apart: a white-hot star with long rays of light, its matter streaming out of it (white,
+              then gold, then rose as it cools) and the round blue blast wave it drives ahead
    nebula     a ring nebula (like the Ring or the Helix): a glowing ring of gas round a bluer inner glow, a pale star
               at the centre and faint wisps beyond the ring
-   bigbang    the universe flying apart from one point: a hot core, matter streaming out in every direction, shock
-              fronts rippling outwards and the first galaxies forming at the edge
-   orbit      a planet and the dotted path of its orbit */
-function buildShape(kind: Shape, n: number): { pts: P3[]; tone: Uint8Array } {
+   bigbang    the picture every textbook uses: a flash at one point on the left, opening like a trumpet into the
+              universe, with the first galaxies forming and drifting towards its wide end
+   orbit      a planet and the dotted path of its orbit
+   `move` marks dots that travel: 1 out of the exploding star, 2 its blast wave, 3 along the trumpet; `fixed` ones do
+   not turn with the shape. */
+type Built = { pts: P3[]; rgb: Float32Array; size: Float32Array; move: Uint8Array; phase: Float32Array; fixed: Uint8Array; side: Float32Array; glow: Float32Array };
+const HORN = (u: number) => .36 * (1 - Math.exp(-u / .055)) + .1 * u + .26 * u * u * u * u;   // the trumpet's radius along its length
+const HORN_X = (u: number) => -1.2 + 2.4 * u;
+const mix = (a: P3, b: P3, t: number): P3 => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+const WHITE: P3 = [255, 250, 236], GOLD: P3 = [255, 190, 70], ROSE: P3 = [255, 84, 110], BLUE: P3 = [96, 150, 255], VIOLET: P3 = [168, 116, 255], PINK: P3 = [255, 130, 205];
+function buildShape(kind: Shape, n: number): Built {
   const r = rng(kind.length * 7919 + 13);
-  const pts: P3[] = [];
-  const tone = new Uint8Array(n);
+  const pts: P3[] = [], rgb = new Float32Array(n * 3), size = new Float32Array(n).fill(1), move = new Uint8Array(n), phase = new Float32Array(n), fixed = new Uint8Array(n), side = new Float32Array(n), glow = new Float32Array(n);
+  const paint = (i: number, c: readonly number[], sz = 1) => { rgb[i * 3] = c[0]; rgb[i * 3 + 1] = c[1]; rgb[i * 3 + 2] = c[2]; size[i] = sz; };
   const gauss = () => { let u = 0; for (let k = 0; k < 4; k++) u += r(); return (u - 2) / 2; };
   const onSphere = (i: number, total: number, rad: number): P3 => {
     const y = Math.max(-1, Math.min(1, 1 - (2 * (i + .5)) / total)), s = Math.sqrt(1 - y * y), a = i * 2.399963;
     return [Math.cos(a) * s * rad, y * rad, Math.sin(a) * s * rad];
   };
-  const randDirFrom = (q: () => number): P3 => { const u = q() * 2 - 1, a = q() * Math.PI * 2, s = Math.sqrt(1 - u * u); return [Math.cos(a) * s, u, Math.sin(a) * s]; };
   const randDir = (): P3 => { const u = r() * 2 - 1, a = r() * Math.PI * 2, s = Math.sqrt(1 - u * u); return [Math.cos(a) * s, u, Math.sin(a) * s]; };
+  const main = COLORS[kind], accent = ACCENTS[kind];
+  // the last few are not dots but big soft puffs of light, which give the explosions their glow (tiny and dark elsewhere)
+  const puffs = 90;
   for (let i = 0; i < n; i++) {
+    const f = i / (n - puffs);
+    paint(i, main);
+    if (f >= 1) {
+      const k = i - (n - puffs), q = k / puffs, a = r() * Math.PI * 2;
+      if (kind === 'supernova') {
+        const rad = q < .2 ? r() * .08 : q < .65 ? .2 + r() * .4 : .8 + r() * .14;
+        pts.push([Math.cos(a) * rad, Math.sin(a) * rad, 0]); paint(i, q < .2 ? mix(GOLD, WHITE, .4) : q < .65 ? mix(GOLD, ROSE, rad * 1.7) : mix(BLUE, VIOLET, r()), q < .2 ? 38 : 46);
+        glow[i] = q < .2 ? .03 : q < .65 ? .022 : .02; fixed[i] = 1;
+      } else if (kind === 'bigbang') {
+        const u = q < .25 ? 0 : r(), rad = u ? Math.sqrt(r()) * HORN(u) * .8 : 0;
+        pts.push([HORN_X(u) + (u ? 0 : gauss() * .08), Math.cos(a) * rad, Math.sin(a) * rad]); paint(i, u ? mix(PINK, VIOLET, u) : mix(GOLD, WHITE, .4), u ? 40 : 32); glow[i] = u ? .014 : .028;
+      } else { pts.push([Math.cos(a) * .3, Math.sin(a) * .3, 0]); size[i] = 5; glow[i] = .0001; }
+      continue;
+    }
     switch (kind) {
       case 'line': {
-        const b = i % 48;
-        pts.push([-1.45 + (b / 47) * 2.9, (r() - .5) * .012, 0]);
+        pts.push([-1.45 + ((i % 48) / 47) * 2.9, (r() - .5) * .012, 0]);
         break;
       }
       case 'supernova': {
-        // a star at the moment it bursts, seen straight on: a tall four-pointed flash with curved-in sides (a crisp
-        // outline, a fainter one inside it, dust thickening towards the middle), a dense round heart, the
-        // shock wave as one clean ring, and short sparks past it between the points
-        const f = i / n;
-        const edge = (t: number, w: number, h: number): P3 => {   // t 0…1 once round the flash
-          const a = t * Math.PI * 2, c = Math.cos(a), s = Math.sin(a);
-          return [Math.sign(c) * Math.pow(Math.abs(c), 3.4) * w, Math.sign(s) * Math.pow(Math.abs(s), 3.4) * h, -.35];
-        };
-        if (f < .3) {
-          pts.push(edge(i / (n * .3), 1.06, 1.16));
-        } else if (f < .42) {
-          pts.push(edge((i - n * .3) / (n * .12), .6, .66));
-        } else if (f < .56) {
-          const p = edge(r(), 1.06, 1.16), k = Math.pow(r(), .8); pts.push([p[0] * k, p[1] * k, -.1 - .3 * (1 - k)]);
-        } else if (f < .7) {
-          const d = randDir(), rad = .2 * Math.pow(r(), .42);
-          pts.push([d[0] * rad, d[1] * rad, d[2] * rad - .35]); tone[i] = i % 4 === 0 ? 1 : 0;
-        } else if (f < .8) {
-          // sparks thrown out along the diagonals, past the shock wave
-          const k = i % 12, a = (Math.floor(k / 3) + [.36, .5, .64][k % 3]) * Math.PI / 2, t = r();
-          const rad = .84 + t * (k % 3 === 1 ? .3 : .18);
-          pts.push([Math.cos(a) * rad, Math.sin(a) * rad, -.2 + t * .5]);
+        if (f < .1) {
+          // the star itself
+          const d = randDir(), rad = Math.pow(r(), 1.4) * .15;
+          pts.push([d[0] * rad, d[1] * rad, d[2] * rad]); paint(i, rad < .09 ? WHITE : mix(WHITE, GOLD, .5), 1.5); fixed[i] = 1;
+        } else if (f < .24) {
+          // its rays of light, as a telescope shows a very bright star: four long ones and four short between them
+          const k = i % 12, long = k < 8, a = (long ? (k % 4) * 90 : (k % 4) * 90 + 45) * Math.PI / 180, len = long ? 1.22 : .62, t = Math.pow(r(), 1.5), w = gauss() * .03 * (1 - t);
+          pts.push([Math.cos(a) * t * len - Math.sin(a) * w, Math.sin(a) * t * len + Math.cos(a) * w, 0]); paint(i, mix(WHITE, GOLD, t * .8), 1.35 - t * .6); fixed[i] = 1;
+        } else if (f < .72) {
+          // the matter thrown out: streaks in every direction, each dot flying outwards along its own (see `place`)
+          const ray = i % 150, d = onSphere(ray, 150, 1), sp = .04;
+          pts.push([d[0] + gauss() * sp, d[1] + gauss() * sp, d[2] + gauss() * sp]); move[i] = 1; phase[i] = (ray * .381966 + r() * .34) % 1; size[i] = 1.1;
+        } else if (f < .9) {
+          // the blast wave: a thin lumpy shell, thickest where you look along its edge
+          const a = r() * Math.PI * 2, z = gauss() * .5, q = Math.sqrt(Math.max(0, 1 - z * z)), rad = .98 + .035 * Math.sin(a * 7) + .02 * Math.sin(a * 13 + 2) + gauss() * .014;
+          pts.push([Math.cos(a) * q * rad, Math.sin(a) * q * rad, z * rad]); paint(i, mix(BLUE, VIOLET, Math.max(0, Math.sin(a * 3)) * .7), 1.05); fixed[i] = 1;
         } else {
-          const a = (i / (n * .2)) * Math.PI * 2, rad = .8 + (i % 3 - 1) * .022 + gauss() * .005;
-          pts.push([Math.cos(a) * rad, Math.sin(a) * rad, -.05]); tone[i] = 1;
+          // a ring of light that runs out from the star again and again
+          const a = r() * Math.PI * 2;
+          pts.push([Math.cos(a), Math.sin(a), gauss() * .06]); move[i] = 2; fixed[i] = 1; size[i] = 1.1;
         }
         break;
       }
       case 'nebula': {
-        const f = i / n, a = r() * Math.PI * 2;
+        const a = r() * Math.PI * 2;
         if (f < .52) {
           // the ring: thick and bright on its inner edge, thinning outwards, with a clumpy texture
           const rad = .66 + Math.abs(gauss()) * .2 + .03 * Math.sin(a * 9);
@@ -93,7 +112,7 @@ function buildShape(kind: Shape, n: number): { pts: P3[]; tone: Uint8Array } {
         } else if (f < .8) {
           // the bluer glow filling the ring
           const rad = Math.sqrt(r()) * .64;
-          pts.push([Math.cos(a) * rad, Math.sin(a) * rad * .82, gauss() * .04]); tone[i] = 1;
+          pts.push([Math.cos(a) * rad, Math.sin(a) * rad * .82, gauss() * .04]); paint(i, accent);
         } else if (f < .9) {
           // faint wisps and loops beyond the ring
           const rad = .92 + Math.pow(r(), 2.2) * .26, w = .03 * Math.sin(a * 5);
@@ -101,46 +120,40 @@ function buildShape(kind: Shape, n: number): { pts: P3[]; tone: Uint8Array } {
         } else {
           // the pale star at the centre, and a few more stars of the inner glow
           const rad = r() < .5 ? Math.abs(gauss()) * .035 : Math.sqrt(r()) * .5;
-          pts.push([Math.cos(a) * rad, Math.sin(a) * rad, 0]); tone[i] = 1;
+          pts.push([Math.cos(a) * rad, Math.sin(a) * rad, 0]); paint(i, accent);
         }
         break;
       }
       case 'bigbang': {
-        // the universe flying apart from one point: a white-hot core, matter streaming straight out of it in every
-        // direction (thick near the core, thinning and spreading as it goes), two shock fronts rippling outwards,
-        // and the first galaxies (small spirals) forming at the edge
-        const f = i / n;
         if (f < .1) {
-          const d = randDir(), rad = Math.pow(r(), 2.2) * .16;
-          pts.push([d[0] * rad, d[1] * rad, d[2] * rad]); tone[i] = 1;
-        } else if (f < .66) {
-          const ray = i % 72, dir = onSphere(ray, 72, 1), len = .72 + ((ray * 37) % 11) / 11 * .5;
-          const t = .12 + Math.pow(r(), .7) * (len - .12), sp = .012 + t * .04;
-          pts.push([dir[0] * t + gauss() * sp, dir[1] * t + gauss() * sp, dir[2] * t + gauss() * sp]);
-          tone[i] = t < .3 ? 1 : 0;
-        } else if (f < .86) {
-          const d = randDir(), front = r() < .55 ? .5 : .95, rad = front + gauss() * .02;
-          pts.push([d[0] * rad, d[1] * rad, d[2] * rad]);
+          // the flash everything came from
+          const d = randDir(), spark = i % 3 === 0, rad = spark ? .08 + Math.pow(r(), 1.5) * .24 : Math.pow(r(), 1.6) * .1;
+          pts.push([HORN_X(0) + d[0] * rad, d[1] * rad, d[2] * rad]); paint(i, spark ? mix(WHITE, GOLD, .6) : WHITE, spark ? .9 : 1.7);
+        } else if (f < .4) {
+          // the trumpet: hoops round it, closer together where it opens so suddenly
+          const hoops = [.03, .075, .15, .26, .39, .53, .67, .8, .91], k = i % hoops.length, u = hoops[k], per = Math.max(1, Math.round(n * .3 / hoops.length)), a = (Math.floor(i / hoops.length) / per) * Math.PI * 2;
+          pts.push([HORN_X(u), Math.cos(a) * HORN(u), Math.sin(a) * HORN(u)]); paint(i, mix(GOLD, VIOLET, Math.min(1, u * 3.4)), .82);
+        } else if (f < .6) {
+          // and the lines running along it
+          const a = (i % 14) / 14 * Math.PI * 2, u = Math.pow(r(), 1.15);
+          pts.push([HORN_X(u), Math.cos(a) * HORN(u), Math.sin(a) * HORN(u)]); paint(i, mix(GOLD, VIOLET, Math.min(1, u * 3.4)), .74);
+        } else if (f < .69) {
+          // its open end: the universe today
+          const a = r() * Math.PI * 2, rad = HORN(1) + gauss() * .012;
+          pts.push([HORN_X(1), Math.cos(a) * rad, Math.sin(a) * rad]); paint(i, mix(VIOLET, WHITE, .45), 1.25);
         } else {
-          // twelve galaxies, each a small two-armed spiral seen at its own angle
-          const g = i % 12, rg = rng(g * 977 + 3), c = randDirFrom(rg), cr = 1.05 + rg() * .2;
-          const arm = i % 2, t = r() * 2.4, ang = t * 2.2 + arm * Math.PI + rg() * 6, rr = .015 + t * .03;
-          const ux = Math.cos(ang) * rr, uy = Math.sin(ang) * rr * .5;
-          pts.push([c[0] * cr + ux, c[1] * cr + uy, c[2] * cr + ux * .5]); tone[i] = 1;
+          // galaxies, each a little two-armed spiral, forming as they drift from the flash to the open end (see `place`)
+          const g = i % 22, rg = rng(g * 977 + 3), a = rg() * Math.PI * 2, q = Math.sqrt(rg()) * .74, t = Math.pow(r(), .8) * 2.6, ang = t * 2 + (i % 2) * Math.PI, rr = .012 + t * .036;
+          pts.push([Math.cos(ang) * rr * .55, Math.cos(a) * q, Math.sin(a) * q]); move[i] = 3; phase[i] = g / 22;
+          side[i] = Math.sin(ang) * rr;
+          paint(i, t < .5 ? WHITE : [PINK, GOLD, BLUE][g % 3], t < .5 ? 1.3 : 1);
         }
         break;
       }
       case 'orbit': {
-        const f = i / n;
-        if (f < .6) {
-          // the planet, with a few latitude bands picked out
-          const p = onSphere(i, n * .6, .48);
-          pts.push(p);
-        } else if (f < .66) {
-          // its thin atmosphere
-          const d = randDir(), rad = .52 + r() * .03;
-          pts.push([d[0] * rad, d[1] * rad, d[2] * rad]);
-        } else {
+        if (f < .6) pts.push(onSphere(i, (n - puffs) * .6, .48));                       // the planet
+        else if (f < .66) { const d = randDir(), rad = .52 + r() * .03; pts.push([d[0] * rad, d[1] * rad, d[2] * rad]); }   // its thin atmosphere
+        else {
           // the orbit, a fine dotted path round it
           const t = (Math.floor(r() * 110) / 110) * Math.PI * 2;
           pts.push([Math.cos(t) * .98, gauss() * .004, Math.sin(t) * .98]);
@@ -149,30 +162,54 @@ function buildShape(kind: Shape, n: number): { pts: P3[]; tone: Uint8Array } {
       }
     }
   }
-  return { pts, tone };
+  return { pts, rgb, size, move, phase, fixed, side, glow };
 }
+
+// colours along a flight, looked up: hot matter cooling from white through gold to rose; the ring of light, white to blue
+const ramp = (stops: P3[]) => { const out = new Float32Array(192); for (let i = 0; i < 64; i++) { const t = (i / 63) * (stops.length - 1), k = Math.min(stops.length - 2, t | 0), c = mix(stops[k], stops[k + 1], t - k); out.set(c, i * 3); } return out; };
+const COOLING = ramp([WHITE, GOLD, GOLD, ROSE, ROSE]), FLASHING = ramp([WHITE, BLUE, BLUE]);
+
+const VERT = 'attribute vec3 p;attribute vec4 c;uniform vec2 res;uniform float dpr;varying vec4 v;varying float k;void main(){k=step(9.,p.z);vec2 q=p.xy/res*2.-1.;gl_Position=vec4(q.x,-q.y,0.,1.);gl_PointSize=p.z*3.4*dpr;v=c;}';
+// a round dot with a soft halo; added to what is behind it, like light
+const FRAG = 'precision mediump float;varying vec4 v;varying float k;void main(){float d=length(gl_PointCoord-.5)*2.;float h=pow(max(0.,1.-d),2.);float a=mix((1.-smoothstep(.26,.38,d))+.2*h,h,k);gl_FragColor=vec4(v.rgb*v.a*a,0.);}';
 
 export function OrbMorph({ sectionRef }: { sectionRef: RefObject<HTMLElement> }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const canvas = canvasRef.current as HTMLCanvasElement | null, section = sectionRef.current as HTMLElement | null;
     if (!canvas || !section) return;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
     const html = document.documentElement;
-    const N = html.classList.contains('tier-low') ? 1500 : html.classList.contains('tier-mid') ? 1900 : 2400;
+    const N = html.classList.contains('tier-low') ? 1800 : html.classList.contains('tier-mid') ? 4200 : 6000;
+    const F = 7, buf = new Float32Array(N * F);   // per dot: x, y, size, r, g, b, strength
+    const gl = canvas.getContext('webgl', { alpha: true, antialias: false, depth: false, stencil: false });
+    const ctx = gl ? null : canvas.getContext('2d');
+    if (!gl && !ctx) return;
+    let uRes: WebGLUniformLocation | null = null, uDpr: WebGLUniformLocation | null = null;
+    const setup = () => {
+      if (!gl) return;
+      const pr = gl.createProgram()!;
+      ([[gl.VERTEX_SHADER, VERT], [gl.FRAGMENT_SHADER, FRAG]] as const).forEach(([type, src]) => { const sh = gl.createShader(type)!; gl.shaderSource(sh, src); gl.compileShader(sh); gl.attachShader(pr, sh); });
+      gl.bindAttribLocation(pr, 0, 'p'); gl.bindAttribLocation(pr, 1, 'c');
+      gl.linkProgram(pr); gl.useProgram(pr);
+      uRes = gl.getUniformLocation(pr, 'res'); uDpr = gl.getUniformLocation(pr, 'dpr');
+      gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+      gl.bufferData(gl.ARRAY_BUFFER, buf.byteLength, gl.DYNAMIC_DRAW);
+      gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, F * 4, 0);
+      gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 4, gl.FLOAT, false, F * 4, 12);
+      gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.clearColor(0, 0, 0, 0);
+    };
+    setup();
     const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const kinds: Shape[] = ['line', 'supernova', 'nebula', 'bigbang', 'orbit'];
-    const shapes = Object.fromEntries(kinds.map((k) => [k, buildShape(k, N)])) as Record<Shape, { pts: P3[]; tone: Uint8Array }>;
-    // each dot's place on the screen, and how quickly it answers (a little different per dot, so shapes form
-    // in a flowing wave rather than all at once)
-    const x = new Float32Array(N), y = new Float32Array(N), d = new Float32Array(N), ease = new Float32Array(N);
+    const shapes = Object.fromEntries(kinds.map((k) => [k, buildShape(k, N)])) as Record<Shape, Built>;
+    // each dot's depth, and how quickly it answers (a little different per dot, so shapes form in a flowing wave
+    // rather than all at once); `ph` is how far along its flight a travelling dot was in the last frame
+    const d = new Float32Array(N), ease = new Float32Array(N), ph = new Float32Array(N);
     const r = rng(99);
-    // about twice as quick as before (each frame a dot covers 10 – 16 % of the way left, at 60 fps)
+    // each frame a dot covers 10 – 16 % of the way left, at 60 fps
     for (let i = 0; i < N; i++) ease[i] = .1 + r() * .06;
-    let inited = false, raf = 0, running = false, w = 0, h = 0, dpr = 1;
-    let col = [...COLORS.line], col2 = [...ACCENTS.line];
-    let t0 = performance.now(), last = 0;
+    let inited = false, raf = 0, running = false, w = 0, h = 0, dpr = 1, kind: Shape = 'line', since = 0;
+    const t0 = performance.now(); let last = 0;
 
     const size = () => {
       dpr = Math.min(window.devicePixelRatio || 1, 1.5);
@@ -191,75 +228,100 @@ export function OrbMorph({ sectionRef }: { sectionRef: RefObject<HTMLElement> })
         if (!slot || !COLORS[k]) return;
         const b = slot.getBoundingClientRect();
         if (b.width < 2 || b.height < 2) return;   // a copy that is not shown (the phone list on a laptop)
-        list.push({ kind: k, cx: b.left + b.width / 2 - cr.left, cy: b.top + b.height / 2 - cr.top, s: Math.min(b.width, b.height, 440) * .4 });
+        const base = Math.min(b.width, b.height, 440) * .4;
+        list.push({ kind: k, cx: b.left + b.width / 2 - cr.left, cy: b.top + b.height / 2 - cr.top, s: k === 'bigbang' ? Math.min(base * 1.4, b.width / 2.95) : k === 'supernova' ? Math.min(base * 1.3, b.width / 2.6) : base });
       });
-      return { list, cr };
+      return { list, top: cr.top };
     };
 
     const frame = (now: number) => {
       raf = running ? requestAnimationFrame(frame) : 0;
-      const { list } = anchors();
-      if (!list.length) return;
+      const { list, top } = anchors();
+      if (!list.length || !w) return;
       // the shape whose place is nearest the middle of the screen wins
-      const mid = window.innerHeight * .5 - canvas.getBoundingClientRect().top;
+      const mid = window.innerHeight * .5 - top;
       let best = list[0];
       for (const a of list) if (Math.abs(a.cy - mid) < Math.abs(best.cy - mid)) best = a;
-      const { pts, tone } = shapes[best.kind];
-      const time = still ? 0 : (now - t0) / 1000;
+      if (best.kind !== kind) { kind = best.kind; since = now; }
+      const S = shapes[kind], { pts, rgb, move, phase, fixed } = S;
+      const time = still ? 1.4 : (now - t0) / 1000;
       // the easing follows real time, so a slow frame does not make the dots lag behind (smooth at any frame rate)
       const dt = last ? Math.min(3, (now - last) / 16.67) : 1;
       last = now;
-      // the ring nebula faces you, turning slowly in its own plane; the bursting star stands upright and only sways;
-      // the rest turn about their upright axis
-      const flat = best.kind === 'nebula';
-      const spin = best.kind === 'line' ? 0 : best.kind === 'supernova' ? Math.sin(time * .5) * .16 : time * (flat ? .1 : best.kind === 'orbit' ? .45 : .22), tilt = best.kind === 'orbit' ? .38 : best.kind === 'supernova' ? .06 : flat ? .5 : .3;
-      const cs = Math.cos(spin), sn = Math.sin(spin), ct = Math.cos(tilt), st = Math.sin(tilt);
-      const target = COLORS[best.kind], target2 = ACCENTS[best.kind];
+      const settled = now - since > 1100;   // the shape has formed: a dot starting its flight again may jump back
+      // the ring nebula faces you, turning slowly in its own plane; the trumpet turns about its own length and is seen a
+      // little from its open end; the rest turn about their upright axis
+      const flat = kind === 'nebula', horn = kind === 'bigbang';
+      const spin = kind === 'line' ? 0 : horn ? -.5 + Math.sin(time * .35) * .1 : time * (flat ? .1 : kind === 'orbit' ? .45 : .14);
+      const tilt = kind === 'orbit' ? .38 : kind === 'supernova' ? 0 : flat ? .5 : horn ? .14 : .3;
+      const cs = Math.cos(spin), sn = Math.sin(spin), ct = Math.cos(tilt), st = Math.sin(tilt), rc = Math.cos(time * .16), rs = Math.sin(time * .16);
+      const beat = 1 + .08 * Math.sin(time * 5) + .05 * Math.sin(time * 13);
       const ck = still ? 1 : 1 - Math.pow(1 - .09, dt);
-      for (let c = 0; c < 3; c++) { col[c] += (target[c] - col[c]) * ck; col2[c] += (target2[c] - col2[c]) * ck; }
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.clearRect(0, 0, w, h);
-      ctx.globalCompositeOperation = 'lighter';
-      const rgb = `${col[0] | 0},${col[1] | 0},${col[2] | 0}`, rgb2 = `${col2[0] | 0},${col2[1] | 0},${col2[2] | 0}`;
-      // dots in four brightness steps per colour, one path each (eight fills a frame instead of one per dot)
-      const paths = [new Path2D(), new Path2D(), new Path2D(), new Path2D(), new Path2D(), new Path2D(), new Path2D(), new Path2D()], glow = new Path2D();
       for (let i = 0; i < N; i++) {
-        const p = pts[i];
-        // turn the shape, tip it towards the viewer, then project with perspective
-        let rx: number, ry: number, rz2: number;
-        if (flat) {
-          const ax = p[0] * cs - p[1] * sn, ay = p[0] * sn + p[1] * cs;
-          ry = ay * ct - p[2] * st; rz2 = ay * st + p[2] * ct; rx = ax;
-        } else {
-          rx = p[0] * cs + p[2] * sn; const rz = -p[0] * sn + p[2] * cs;
-          ry = p[1] * ct - rz * st; rz2 = p[1] * st + rz * ct;
+        const p = pts[i], o = i * F;
+        let px = p[0], py = p[1], pz = p[2], cr = rgb[i * 3], cg = rgb[i * 3 + 1], cb = rgb[i * 3 + 2], bright = 1, jump = false;
+        const mv = move[i];
+        if (mv) {
+          const u = mv === 2 ? (time * .3) % 1 : (phase[i] + time * (mv === 1 ? .17 : .035)) % 1;
+          jump = settled && u < ph[i] - .5; ph[i] = u;
+          if (mv === 1) {
+            const rad = .1 + .82 * Math.pow(u, .72), c = (u * 63 | 0) * 3;
+            px *= rad; py *= rad; pz *= rad; cr = COOLING[c]; cg = COOLING[c + 1]; cb = COOLING[c + 2]; bright = Math.min(1, u * 9) * Math.min(1, (1 - u) * 5);
+          } else if (mv === 2) {
+            const rad = .12 + 1.12 * u, c = (u * 63 | 0) * 3;
+            px *= rad; py *= rad; pz *= rad; cr = FLASHING[c]; cg = FLASHING[c + 1]; cb = FLASHING[c + 2]; bright = Math.min(1, u * 8) * (1 - u);
+          } else {
+            const grow = .35 + 1.15 * u, R = HORN(u);
+            px = HORN_X(u) + p[0] * grow; py = p[1] * R; pz = p[2] * R + S.side[i] * grow; py += p[0] * grow * .8;
+            bright = Math.min(1, u * 8) * Math.min(1, (1 - u) * 9);
+          }
         }
-        const persp = 2.6 / (2.6 + rz2);
-        const wob = still ? 0 : Math.sin(time * 1.3 + i) * .6;
-        const tx = best.cx + rx * best.s * persp + wob, ty = best.cy + ry * best.s * persp + (still ? 0 : Math.cos(time * 1.1 + i * 1.7) * .6);
-        if (!inited || still) { x[i] = tx; y[i] = ty; d[i] = rz2; }
-        else { const k = 1 - Math.pow(1 - ease[i], dt); x[i] += (tx - x[i]) * k; y[i] += (ty - y[i]) * k; d[i] += (rz2 - d[i]) * k; }
-        const near = Math.max(0, Math.min(.999, (1 - d[i]) / 2));     // 0 far side … 1 near side
-        const sz = 1.2 + near * 1.6, bk = ((near * 4) | 0) + (tone[i] ? 4 : 0);
-        paths[bk].rect(x[i] - sz / 2, y[i] - sz / 2, sz, sz);
-        // the nearer dots carry a faint halo, so the shape glows a little like real light
-        if ((bk & 3) >= 2) glow.rect(x[i] - sz * 1.6, y[i] - sz * 1.6, sz * 3.2, sz * 3.2);
+        if (horn && mv !== 3) { const a = py * rc - pz * rs; pz = py * rs + pz * rc; py = a; }
+        if (kind === 'supernova' && i < N * .098) { px *= beat; py *= beat; }
+        // turn the shape, tip it towards the viewer, then project with perspective
+        let rx = px, ry = py, rz = pz;
+        if (!fixed[i]) {
+          if (flat) { const ax = px * cs - py * sn, ay = px * sn + py * cs; rx = ax; ry = ay * ct - pz * st; rz = ay * st + pz * ct; }
+          else { const z1 = -px * sn + pz * cs; rx = px * cs + pz * sn; ry = py * ct - z1 * st; rz = py * st + z1 * ct; }
+        }
+        const persp = 2.6 / (2.6 + rz), wob = still ? 0 : .6;
+        const tx = best.cx + rx * best.s * persp + Math.sin(time * 1.3 + i) * wob, ty = best.cy + ry * best.s * persp + Math.cos(time * 1.1 + i * 1.7) * wob;
+        const near = Math.max(0, Math.min(1, (1 - rz) / 2));     // 0 far side … 1 near side
+        const sz = (1.3 + near * 1.6) * S.size[i], str = S.glow[i] || (.36 + near * .62) * bright;
+        if (!inited || still || jump) { buf[o] = tx; buf[o + 1] = ty; if (!inited || still) { buf[o + 3] = cr / 255; buf[o + 4] = cg / 255; buf[o + 5] = cb / 255; } d[i] = str; buf[o + 2] = sz; }
+        else {
+          const k = 1 - Math.pow(1 - ease[i], dt);
+          buf[o] += (tx - buf[o]) * k; buf[o + 1] += (ty - buf[o + 1]) * k; buf[o + 2] += (sz - buf[o + 2]) * k; d[i] += (str - d[i]) * k;
+          buf[o + 3] += (cr / 255 - buf[o + 3]) * ck; buf[o + 4] += (cg / 255 - buf[o + 4]) * ck; buf[o + 5] += (cb / 255 - buf[o + 5]) * ck;
+        }
+        buf[o + 6] = d[i];
       }
-      ctx.fillStyle = `rgba(${rgb},.07)`; ctx.fill(glow);
-      for (let b = 0; b < 8; b++) { ctx.fillStyle = `rgba(${b < 4 ? rgb : rgb2},${(.3 + (b & 3) * .22).toFixed(2)})`; ctx.fill(paths[b]); }
-      ctx.globalCompositeOperation = 'source-over';
       inited = true;
+      if (gl) {
+        gl.viewport(0, 0, canvas.width, canvas.height); gl.clear(gl.COLOR_BUFFER_BIT);
+        gl.uniform2f(uRes, w, h); gl.uniform1f(uDpr, dpr);
+        gl.bufferSubData(gl.ARRAY_BUFFER, 0, buf); gl.drawArrays(gl.POINTS, 0, N);
+      } else if (ctx) {
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, w, h); ctx.globalCompositeOperation = 'lighter';
+        for (let o = 0; o < buf.length; o += F) { ctx.fillStyle = `rgba(${buf[o + 3] * 255 | 0},${buf[o + 4] * 255 | 0},${buf[o + 5] * 255 | 0},${buf[o + 6].toFixed(2)})`; ctx.fillRect(buf[o] - buf[o + 2] / 2, buf[o + 1] - buf[o + 2] / 2, buf[o + 2], buf[o + 2]); }
+        ctx.globalCompositeOperation = 'source-over';
+      }
     };
 
     // the swarm is only shown on laptops and up: on a phone its canvas has no size, so it never runs there
-    const start = () => { if (running || !canvas.clientWidth) return; running = true; t0 = performance.now() - 0; last = 0; raf = requestAnimationFrame(frame); };
+    const start = () => { if (running || !canvas.clientWidth) return; if (canvas.clientWidth !== w || canvas.clientHeight !== h) size(); running = true; last = 0; raf = requestAnimationFrame(frame); };
     const stop = () => { running = false; cancelAnimationFrame(raf); raf = 0; };
     size();
+    frame(performance.now());   // one frame now, far off screen, so the graphics card has it ready before it is needed
     const io = new IntersectionObserver(([e]) => (e.isIntersecting ? start() : stop()), { rootMargin: '100px 0px' });
     io.observe(section);
     const onResize = () => { size(); if (!running && canvas.clientWidth) requestAnimationFrame(frame); };
+    // the graphics card may drop the canvas (a sleeping laptop, a driver restart): set it up again when it is back
+    const onLost = (e: Event) => { e.preventDefault(); };
+    canvas.addEventListener('webglcontextlost', onLost);
+    canvas.addEventListener('webglcontextrestored', setup);
     window.addEventListener('resize', onResize);
-    return () => { stop(); io.disconnect(); window.removeEventListener('resize', onResize); };
+    return () => { stop(); io.disconnect(); window.removeEventListener('resize', onResize); canvas.removeEventListener('webglcontextlost', onLost); canvas.removeEventListener('webglcontextrestored', setup); };
   }, [sectionRef]);
   return (
     <div className="orb-layer absolute inset-0 pointer-events-none hidden lg:block" aria-hidden="true">
