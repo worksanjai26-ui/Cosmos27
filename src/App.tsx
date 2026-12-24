@@ -65,6 +65,7 @@ import { Equalizer } from './equalizer';
 import EventStage, { Stage3D } from './EventStage';
 import PaymentPanel from './PaymentPanel';
 import { SeatsBadge, registrationsClosed } from './Seats';
+import { pageSwitched } from './pageSwitch';
 import { COSMOS_LOGO, ARENA_COLORS, COSMOS_LOGO_SM, PillButton, Planet, WorldPlanet, warmPlanets, planetFlight, cosmosCursorCss, type ArenaKey } from './cosmos';
 const BASE =import.meta.env.BASE_URL;
 const ADMIN_HOP_KEY = 'optimus27.adminHop';
@@ -5727,6 +5728,8 @@ export default function App() {
     const r1 = requestAnimationFrame(() => { r2 = requestAnimationFrame(() => setPage2Primed(true)); });
     return () => { cancelAnimationFrame(r1); cancelAnimationFrame(r2); };
   }, []);
+  // heavy work (building 3D scenes, changing sharpness) keeps out of the way while a page moves in
+  useLayoutEffect(pageSwitched, [activeHero, subPage, homePhase]);
   const homePhaseRef = useRef(homePhase);
   homePhaseRef.current = homePhase;
   const snapTop = useRef(false);        // jump to the top once the explored layout is in
@@ -5851,7 +5854,15 @@ export default function App() {
   const [entered, setEntered] = useState(skipGate);
   useEffect(() => installSmoothWheel(), []);
   // while the entry screen is up: fetch every world's picture and 3D code, so none has to load when it is opened
-  useEffect(() => { const id = window.setTimeout(() => { warmPlanets(); import('./three/eventStage').catch(() => {}); }, 1500); return () => clearTimeout(id); }, []);
+  useEffect(() => {
+    const id = window.setTimeout(async () => {
+      await warmPlanets();
+      // and the 3D scene each page opens with
+      const first = HEROES.map((h) => [[...h.events].sort((x, y) => (EVENT_SCHEDULE[x.id]?.day ?? 0) - (EVENT_SCHEDULE[y.id]?.day ?? 0))[0]?.id ?? '', CURSOR_HEX[h.theme]] as [string, string]);
+      import('./three/eventStage').then((m) => m.warmStages([...first, ['trophy', '#ffd35a'], ['meal', '#f5b942'], ['seal', '#b4233f']])).catch(() => {});
+    }, 1500);
+    return () => clearTimeout(id);
+  }, []);
   // ?fps in the address: a small frame-rate readout (bottom left) to check smoothness on a real device.
   // FPS over the last half second, and the slowest frame of the last switch between home and the techno-fest page.
   useEffect(() => {
@@ -6039,10 +6050,9 @@ export default function App() {
   const passValid = pass.pickDay ? `${FEST_DAYS[formData.day]} ONLY` : pass.valid;
 
   const active = heroByKey(activeHero);
-  // home is built the first time it is shown and then kept while worlds open (a sub-page such as Food still replaces it)
+  // home is built the first time it is shown and then kept while other pages are open
   const homeSeen = useRef(false);
-  if (subPage) homeSeen.current = false;
-  else if (!active) homeSeen.current = true;
+  if (!active && !subPage) homeSeen.current = true;
   // closed from the admin panel (site switches); an admin in this tab can still register people
   const regClosed = registrationsClosed();
   // Theme of the register popup's frame: the leader page's colours on the "get your ID first" screen.
@@ -6767,11 +6777,11 @@ export default function App() {
           <FoodStayPage profile={profile} />
         ) : subPage === 'mypass' ? (
           <MyPassPage profile={profile} onProfile={setProfile} authUser={authUser} authReady={authReady} />
-        ) : (<>
-          {/* Home stays built (hidden, not painted) while a world is open, so going back to it, or on to another
+        ) : null}
+          {/* Home stays built (hidden, not painted) while another page is open, so going back to it, or on to another
               world, never rebuilds the whole home page: that rebuild was the hitch on every switch. */}
           {homeSeen.current && (
-          <div className={active ? 'page2-off' : undefined}>
+          <div className={active || subPage ? 'page2-off' : undefined}>
           {/* ======================= HOME ======================= */}
           <>
             {/* The hero page. While the techno-fest page is up it stays built but hidden (no size, not painted), so
@@ -7074,7 +7084,7 @@ export default function App() {
           </>
           </div>
           )}
-          {active && (
+          {active && !subPage && (
           /* ======================= HERO PAGE ======================= */
           (() => { const leaderEvents = [...active.events].sort((x, y) => (EVENT_SCHEDULE[x.id]?.day ?? 0) - (EVENT_SCHEDULE[y.id]?.day ?? 0)); return (
           /* Two parts: the stage (the leader's identity on the left, a few readouts on the far right, the middle
@@ -7200,7 +7210,6 @@ export default function App() {
           </section>
           ); })()
           )}
-        </>)}
 
       </main>
 

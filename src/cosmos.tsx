@@ -96,7 +96,7 @@ const planetPicture = (arena: ArenaKey) => `${import.meta.env.BASE_URL}worlds/${
 /** Fetch the pictures and the 3D code early, so opening a world has nothing left to wait for. */
 export const warmPlanets = () => {
   ARENA_ORDER.forEach((a) => { const i = new Image(); i.src = planetPicture(a as ArenaKey); i.decode?.().catch(() => {}); warmed.push(i); });
-  import('./three/planet').then((m) => m.warmPlanets(), () => {});
+  return import('./three/planet').then((m) => m.warmPlanets()).catch(() => {});
 };
 const warmed: HTMLImageElement[] = [];
 

@@ -9,6 +9,8 @@
  *  box), so the planet flying in from the home page still lands on it.
  * ------------------------------------------------------------------ */
 import * as THREE from 'three';
+import { keepShaders } from './kit';
+import { idleMoment, view } from '../pageSwitch';
 
 export type World = 'supernova' | 'nebula' | 'bigbang' | 'orbit';
 
@@ -127,6 +129,7 @@ const getRenderer = () => {
   if (renderer === undefined) {
     try {
       renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
+      renderer.debug.checkShaderErrors = false;   // asking for errors makes the page wait for the graphics card
       renderer.domElement.className = 'wp-canvas';
     } catch {
       renderer = null;
@@ -138,6 +141,7 @@ const getRenderer = () => {
 /** Build every world once out of sight, one after another, so the browser has their shaders ready when one is opened. */
 export async function warmPlanets() {
   for (const w of Object.keys(LOOK) as World[]) {
+    await idleMoment();
     if (current) return;                       // one is on screen already: leave it alone
     const box = document.createElement('div');
     await new Promise<void>((done) => { const h = mountPlanet(box, w, done); if (!h) done(); else setTimeout(done, 4000); });
@@ -210,7 +214,7 @@ export function mountPlanet(host: HTMLElement, world: World, shown: () => void):
   const draw = () => {
     shared.time.value = t;
     // scrolling turns the world too
-    turned += (window.scrollY * 0.0022 - turned) * 0.1;
+    turned += (view.y * 0.0022 - turned) * 0.1;
     planet.rotation.y = 1.2 + t * look.spin * Math.PI * 2 * 0.6 + turned;
     if (phone) { mx = Math.sin(t * 0.4) * 0.7; my = Math.cos(t * 0.31) * 0.6; }
     ex += (mx - ex) * 0.04;
@@ -229,9 +233,10 @@ export function mountPlanet(host: HTMLElement, world: World, shown: () => void):
   const size = () => {
     const w = canvas.parentElement?.clientWidth ?? 0;
     if (!w || !ready) return;
-    gl.setPixelRatio(Math.min(window.devicePixelRatio || 1, low && !phone ? 1 : phone ? 2.25 : 1.75));
-    const side = Math.round(w * 1.7);
-    gl.setSize(side, side, false);
+    const sharp = Math.min(window.devicePixelRatio || 1, low && !phone ? 1 : phone ? 2.25 : 1.75), side = Math.round(w * 1.7);
+    // giving a canvas its size again makes the browser build it again, even when nothing changed
+    if (gl.getPixelRatio() !== sharp) gl.setPixelRatio(sharp);
+    if (gl.getSize(new THREE.Vector2()).x !== side) gl.setSize(side, side, false);
     draw();
   };
   const loop = (now: number) => {
@@ -260,6 +265,7 @@ export function mountPlanet(host: HTMLElement, world: World, shown: () => void):
   const compiled = Promise.all([painting, gl.compileAsync(scene, camera)]).then(() => {
     if (!alive) return;
     ready = true;
+    keepShaders(gl);
     paintSurface();
     host.appendChild(canvas);
     size();

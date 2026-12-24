@@ -14,6 +14,7 @@
  * ------------------------------------------------------------------ */
 import * as THREE from 'three';
 import { PLACES, STAND, type PlaceKey } from './places';
+import { idleMoment, isCalm, view } from '../pageSwitch';
 
 export type SpaceScene = 'logo' | 'full' | PlaceKey;
 export type SpaceHandle = { setScene: (scene: SpaceScene) => void; dispose: () => void };
@@ -130,8 +131,9 @@ async function texture(url: string, width: number, soft: boolean) {
   const t = new THREE.Texture(source as HTMLImageElement);
   t.wrapS = THREE.RepeatWrapping;
   t.wrapT = soft ? THREE.MirroredRepeatWrapping : THREE.ClampToEdgeWrapping;
-  t.generateMipmaps = false;
-  t.minFilter = THREE.LinearFilter;
+  // smaller copies of the picture for the places that show it shrunk: reading the full one there was most of the work
+  t.generateMipmaps = true;
+  t.minFilter = THREE.LinearMipmapNearestFilter;
   t.needsUpdate = true;
   return t;
 }
@@ -146,6 +148,7 @@ export function mountSpace(host: HTMLElement, base: string, first: SpaceScene, s
   const canvas = gl.domElement;
   canvas.className = 'cz-space3d-canvas';
   gl.autoClear = false;
+  gl.debug.checkShaderErrors = false;   // asking for errors makes the page wait for the graphics card
 
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(60, 1, 0.5, 900);
@@ -245,17 +248,34 @@ export function mountSpace(host: HTMLElement, base: string, first: SpaceScene, s
     places.set(key, p);
     scene.add(group);
     // compiled off to the side, so arriving never waits for it in the middle of a frame
-    return gl.compileAsync(group, camera, scene).then(() => { p.made = true; if (still && ready && alive) one(); }, () => { p.made = true; }), p;
+    return gl.compileAsync(group, camera, scene).then(async () => { await firstDraw(p); p.made = true; if (still && ready && alive) one(); }, () => { p.made = true; }), p;
+  };
+
+  // The first picture of a place is the slow one: the graphics card finishes its shaders and takes in its shapes. It is
+  // drawn ahead of time into a single pixel, fully faded, while no page is changing.
+  const firstDraw = async (p: Place) => {
+    if (kind !== p.key) await idleMoment();
+    if (!alive || !W) return;
+    const was = p.on.value, culled: THREE.Object3D[] = [];
+    p.on.value = 0;
+    p.group.traverse((o) => { if (o.frustumCulled) { o.frustumCulled = false; culled.push(o); } });
+    p.group.visible = true;
+    gl.setScissorTest(true); gl.setScissor(0, 0, 1, 1);
+    gl.render(p.group, camera);
+    gl.setScissorTest(false);
+    p.group.visible = false;
+    culled.forEach((o) => { o.frustumCulled = true; });
+    p.on.value = was;
   };
 
   // pointer, drag and scroll
   let mx = 0, my = 0, ex = 0, ey = 0, yaw = 0, pitch = 0, vy = 0, vp = 0, lastX = 0, lastY = 0, held = -1, idle = 0, sideways = false;
-  let scrolled = window.scrollY / Math.max(1, window.innerHeight), rush = 0, kind: SpaceScene = first, move = first === 'logo' ? 0 : 1;
+  let scrolled = view.y / view.h, rush = 0, kind: SpaceScene = first, move = first === 'logo' ? 0 : 1;
   const quietSky = () => kind === 'logo', goalLight = new THREE.Vector3();
   let turned = HEADING[first][0], bright = HEADING[first][1], gone = kind === 'logo' || kind === 'full' ? 0 : 1, kick = 0;
   const at = u.at.value;
 
-  let alive = true, ready = false, raf = 0, last = 0, W = 0, H = 0, wide = true, base0 = 1, sharp = 1, slow = 0, seen = 0, drops = 0;
+  let alive = true, ready = false, raf = 0, last = 0, W = 0, H = 0, wide = true, base0 = 1, sharp = 1, slow = 0, seen = 0, drops = 0, moving = false, drawn = 1;
   const spot = new THREE.Vector3();
 
   let drift = 0;
@@ -314,7 +334,7 @@ export function mountSpace(host: HTMLElement, base: string, first: SpaceScene, s
       if (idle > 1.6) { const home = k(0.42 * Math.min(1, (idle - 1.6) / 2)); yaw -= yaw * home; pitch -= pitch * home; }
     }
     pitch = Math.max(-0.7, Math.min(0.7, pitch));
-    const goal = window.scrollY / Math.max(1, window.innerHeight), step = (goal - scrolled) * k(4.5);
+    const goal = view.y / view.h, step = (goal - scrolled) * k(4.5);
     scrolled += step;
     rush *= Math.exp(-1.7 * dt);
     at.z = (at.z + dt * (1.5 * move + rush * 95) + Math.min(9, Math.abs(step) * 26)) % 150;
@@ -331,12 +351,15 @@ export function mountSpace(host: HTMLElement, base: string, first: SpaceScene, s
     place(dt * move);
     render();
     // too slow: draw fewer pixels
-    seen++;
-    if (seen > 30 && gap < 250) {
-      slow = slow * 0.95 + gap * 0.05;
-      if (slow > (weak ? 44 : 25) && sharp > 0.6) { sharp -= 0.14; seen = 0; slow = 0; drops++; applySize(); }
+    // (a page change is busy by nature and says nothing about the device)
+    if (!isCalm()) { seen = 0; slow = 0; } else seen++;
+    // in flight everything is a blur anyway: fewer pixels then, so the page itself moves in smoothly
+    if (low && moving === isCalm()) { moving = !moving; applySize(); }
+    if (seen > 16 && gap < 250) {
+      slow = slow ? slow * 0.93 + gap * 0.07 : gap;
+      if (slow > (weak ? 44 : 25) && sharp > 0.55) { sharp = Math.max(0.5, sharp - 0.17); seen = 0; slow = 0; drops++; applySize(); }
       // a busy moment (the page opening) has passed: back to full sharpness, unless it keeps proving too much
-      else if (sharp < 1 && drops < 5 && seen > 240 && slow < 17.5) { sharp = Math.min(1, sharp + 0.14); seen = 0; slow = 0; applySize(); }
+      else if (sharp < 1 && drops < 5 && seen > 240 && slow < 17.5) { sharp = Math.min(1, sharp + 0.17); seen = 0; slow = 0; applySize(); }
     }
   };
   const run = () => {
@@ -346,7 +369,17 @@ export function mountSpace(host: HTMLElement, base: string, first: SpaceScene, s
   };
   const one = () => { scrolled = window.scrollY / Math.max(1, window.innerHeight); u.on.value = quietSky() ? 0 : 1; u.light.value.set(...LIGHT[kind]); [turned, bright] = HEADING[kind]; gone = kind === 'logo' || kind === 'full' ? 0 : 1; if (gone) placeOf(kind as PlaceKey); places.forEach((p) => { p.way = p.key === kind ? 0 : -1; }); place(0); render(); };   // reduced motion
 
-  const applySize = () => { gl.setPixelRatio(base0 * sharp); gl.setSize(W, H, false); u.px.value = base0 * sharp; };
+  // Sharpness changes without touching the canvas's own size, which would make the browser build it again (a freeze):
+  // the picture is drawn into a corner of the canvas, and that corner is stretched over the screen.
+  const applySize = () => {
+    if (gl.getPixelRatio() !== base0) gl.setPixelRatio(base0);
+    const was = gl.getSize(new THREE.Vector2());
+    if (was.x !== W || was.y !== H) gl.setSize(W, H, false);
+    drawn = Math.min(sharp, moving ? 0.7 : 1);
+    gl.setViewport(0, 0, W * drawn, H * drawn);
+    canvas.style.transform = drawn < 1 ? `scale(${1 / drawn})` : '';
+    u.px.value = base0 * drawn;
+  };
   const size = () => {
     const w = host.clientWidth, h = host.clientHeight;
     // a phone's address bar coming and going is no reason to rebuild the picture

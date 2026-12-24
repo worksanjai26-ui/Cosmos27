@@ -4,6 +4,7 @@
 import { ReactNode, useEffect, useRef, useState } from 'react';
 import { Planet, ArenaKey } from './cosmos';
 import type { StageHandle } from './three/eventStage';
+import { whenCalm } from './pageSwitch';
 
 const ABOUT: Record<string, string> = {
   hackathon: 'A laptop running code beside a development board and a 24-hour countdown',
@@ -27,35 +28,44 @@ export function Stage3D({ scene, accent, label, className = '', fallback, hint =
   useEffect(() => {
     const el = host.current;
     if (!el) return;
-    let handle: StageHandle | null = null, stopped = false, loading = false, near = false;
+    let handle: StageHandle | null = null, stopped = false, loading = false, near = false, seen = false, cancel = () => {};
     // All scenes share one renderer, so a scene shown later takes it from this one: it is built again when this
     // comes back on screen.
     const open = () => {
       if (loading || handle?.alive()) return;
       loading = true;
       import('./three/eventStage').then(
-        (m) => {
+        // never while a page is still moving in: building the scene then would hold that movement up
+        (m) => { cancel = whenCalm(() => {
           loading = false;
           if (stopped || !near) return;
           handle = m.mountEventStage(el, scene, accent, () => { if (!stopped) setState('ready'); });
+          handle?.setVisible(seen);
           setState(handle ? 'waiting' : 'off');
-        },
+        }); },
         () => { loading = false; if (!stopped) setState('off'); }
       );
     };
-    let watcher: IntersectionObserver | null = null;
-    if (typeof IntersectionObserver === 'undefined') { near = true; open(); }
+    let watcher: IntersectionObserver | null = null, eye: IntersectionObserver | null = null;
+    if (typeof IntersectionObserver === 'undefined') { near = seen = true; open(); }
     else {
       watcher = new IntersectionObserver((entries) => {
         near = entries[entries.length - 1].isIntersecting;
         if (near) open();
-        handle?.setVisible(near);
       }, { rootMargin: '900px 0px' });
       watcher.observe(el);
+      // built ahead of time, but only drawn while it can be seen
+      eye = new IntersectionObserver((entries) => {
+        seen = entries[entries.length - 1].isIntersecting;
+        handle?.setVisible(seen);
+      }, { rootMargin: '60px 0px' });
+      eye.observe(el);
     }
     return () => {
       stopped = true;
+      cancel();
       watcher?.disconnect();
+      eye?.disconnect();
       handle?.dispose();
     };
   }, [scene, accent]);

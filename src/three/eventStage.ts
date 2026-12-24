@@ -14,8 +14,9 @@
  * ------------------------------------------------------------------ */
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { canvasTexture, disposeTree, metal, smooth, Tier, EventScene } from './kit';
+import { canvasTexture, disposeTree, keepShaders, metal, smooth, Tier, EventScene } from './kit';
 import { SCENES } from './scenes';
+import { idleMoment } from '../pageSwitch';
 
 const tierNow = (): Tier => {
   const c = document.documentElement.classList;
@@ -41,6 +42,7 @@ function makeStudio(tier: Tier): Studio | null {
   } catch {
     return null;
   }
+  renderer.debug.checkShaderErrors = false;   // asking for errors makes the page wait for the graphics card
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.05;
   renderer.shadowMap.enabled = tier !== 'low';
@@ -119,7 +121,7 @@ function plinth(radius: number, accent: THREE.Color, tier: Tier) {
   return {
     group: g,
     runner,
-    softShadow: () => blobs.forEach((b) => { b.visible = true; }),
+    softShadow: (on = true) => blobs.forEach((b) => { b.visible = on; }),
     glow: (pulse: number) => glows.forEach((k) => { k.mat.opacity = Math.min(1, k.opacity * (0.8 + pulse)); })
   };
 }
@@ -129,7 +131,25 @@ export type StageHandle = { setVisible: (on: boolean) => void; alive: () => bool
 
 let current: StageHandle | null = null;
 
-export function mountEventStage(host: HTMLElement, eventId: string, accentHex: string, shown: () => void): StageHandle | null {
+// The scenes built so far, kept with what the graphics card holds of them, so coming back to one costs nothing.
+type Built = { item: EventScene; stand: ReturnType<typeof plinth> };
+const built = new Map<string, Built>();
+const KEEP = 14;                                // every scene there is; a weak phone keeps fewer
+const drop = (b: Built) => { disposeTree(b.stand.group); disposeTree(b.item.root); };
+
+/** Builds the scenes a page opens with once, out of sight, so opening that page finds their shaders ready. */
+export async function warmStages(list: [id: string, accent: string][]) {
+  for (const [id, accent] of list) {
+    await idleMoment();
+    if (current) return;                       // one is on screen already: leave it alone
+    if (studio === undefined) { studio = makeStudio(tierNow()); await idleMoment(); if (current) return; }
+    const box = document.createElement('div');
+    await new Promise<void>((done) => { const h = mountEventStage(box, id, accent, done, true); if (!h) done(); else setTimeout(done, 5000); });
+    if (current && box.contains(studio?.renderer.domElement ?? null)) current.dispose();
+  }
+}
+
+export function mountEventStage(host: HTMLElement, eventId: string, accentHex: string, shown: () => void, warming = false): StageHandle | null {
   const build = SCENES[eventId];
   if (!build) return null;
   const tier = tierNow();
@@ -142,16 +162,23 @@ export function mountEventStage(host: HTMLElement, eventId: string, accentHex: s
   const accent = new THREE.Color(accentHex);
   rim.color.copy(accent).lerp(new THREE.Color(0xffffff), 0.35);
 
-  let item: EventScene;
-  try {
-    item = build({ accent, tier });
-  } catch (e) {
-    console.error(`Could not build the ${eventId} scene`, e);
-    return null;
+  const name = eventId + accentHex;
+  let made = built.get(name);
+  if (!made) {
+    try {
+      const item = build({ accent, tier });
+      const stand = plinth(item.view.stand || item.view.radius * 1.02, accent, tier);
+      stand.group.visible = item.view.stand !== 0;
+      made = { item, stand };
+    } catch (e) {
+      console.error(`Could not build the ${eventId} scene`, e);
+      return null;
+    }
   }
-  const stand = plinth(item.view.stand || item.view.radius * 1.02, accent, tier);
-  stand.group.visible = item.view.stand !== 0;
+  built.delete(name); built.set(name, made);    // the latest one last
+  const { item, stand } = made;
   scene.add(stand.group, item.root);
+  stand.softShadow(tier === 'low');
   key.shadow.intensity = 1;
   key.shadow.autoUpdate = true;
 
@@ -206,8 +233,10 @@ export function mountEventStage(host: HTMLElement, eventId: string, accentHex: s
   const size = () => {
     const w = host.clientWidth, h = host.clientHeight;
     if (!w || !h || !ready) return;
-    renderer.setPixelRatio(ratio);
-    renderer.setSize(w, h, false);
+    // giving a canvas its size again makes the browser build it again, even when nothing changed
+    if (renderer.getPixelRatio() !== ratio) renderer.setPixelRatio(ratio);
+    const was = renderer.getSize(new THREE.Vector2());
+    if (was.x !== w || was.y !== h) renderer.setSize(w, h, false);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
     draw(clock);
@@ -292,8 +321,11 @@ export function mountEventStage(host: HTMLElement, eventId: string, accentHex: s
   const compiled = renderer.compileAsync(scene, camera).then(() => {
     if (!alive) return;
     ready = true;
+    keepShaders(renderer);
     host.appendChild(canvas);
+    if (warming) { draw(0); keepShaders(renderer); shown(); return; }   // one picture nobody sees: shadows and textures too
     size();
+    keepShaders(renderer);
     run();
     shown();
   });
@@ -313,7 +345,10 @@ export function mountEventStage(host: HTMLElement, eventId: string, accentHex: s
       canvas.removeEventListener('pointerleave', onLeave);
       document.removeEventListener('visibilitychange', run);
       scene.remove(stand.group, item.root);
-      compiled.finally(() => { disposeTree(stand.group); disposeTree(item.root); });   // not while still compiling
+      compiled.finally(() => {                  // not while still compiling
+        const most = tier === 'low' ? 3 : KEEP;
+        for (const [key, b] of built) { if (built.size <= most) break; if (b.item.root.parent) continue; built.delete(key); drop(b); }
+      });
       if (canvas.parentNode === host) host.removeChild(canvas);
       if (current === handle) current = null;
     }

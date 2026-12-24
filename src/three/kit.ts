@@ -150,6 +150,15 @@ export function steam(parent: THREE.Object3D, count = 6, strength = 0.2) {
 }
 
 /** Frees a scene's geometry, materials and textures. */
+/** Keeps the finished shaders of a renderer for the life of the page. Otherwise three.js throws them away with the last
+ *  object using them, and opening the same page again has to build them again. */
+export function keepShaders(renderer: THREE.WebGLRenderer) {
+  renderer.info.programs?.forEach((p) => {
+    const held = p as unknown as { usedTimes: number; held?: boolean };
+    if (!held.held) { held.held = true; held.usedTimes++; }
+  });
+}
+
 export function disposeTree(root: THREE.Object3D) {
   root.traverse((o) => {
     const m = o as THREE.Mesh;
