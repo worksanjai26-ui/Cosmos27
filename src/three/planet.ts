@@ -140,7 +140,7 @@ const getRenderer = () => {
 
 /** Build every world once out of sight, one after another, so the browser has their shaders ready when one is opened. */
 export async function warmPlanets() {
-  for (const w of Object.keys(LOOK) as World[]) {
+  for (const w of ['orbit'] as World[]) {      // the other three are drawn in space itself (lives.ts)
     await idleMoment();
     if (current) return;                       // one is on screen already: leave it alone
     const box = document.createElement('div');

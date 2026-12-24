@@ -20,6 +20,7 @@ html.space-held, html.space-held * { user-select: none !important; -webkit-user-
 .wp-mini { position: relative; display: inline-block; flex: none; }
 .wp-flat { transition: opacity .35s ease .1s; }
 .wp-canvas { animation: none; }
+html:not(.space-off) .wp-space .wp-flat { visibility: hidden; }
 html .wk4 i { background: none; box-shadow: none; }
 html .wk4 i::after { content: none; }
 html .wk4 i .wp-pic { left: -100%; top: -100%; width: 300% !important; height: 300% !important; }
@@ -476,3 +477,5 @@ html body .adm header { background-color: #03060f; }
   html body .cz-hero-stage { display: none; } html body .cz-hero .cz-key-lg { min-height: 40px; }
   html body .cz-hero .cd-l { margin-top: .4rem; } html body .cz-hero .pt-4 { padding-top: .5rem; }
 }
+/* the nebula's and the galaxy's pictures fill their own frame: shown whole, so they stay clear of the name beside them */
+.wk-pic:is(.wk-pic-nebula, .wk-pic-bigbang) .wp-pic { left: -20%; top: -20%; width: 140% !important; height: 140% !important; }

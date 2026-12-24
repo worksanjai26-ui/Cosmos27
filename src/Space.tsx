@@ -13,7 +13,7 @@ export default function Space({ scene }: { scene: SpaceScene }) {
 
   useEffect(() => {
     let stopped = false;
-    const off = () => { if (!stopped) setState('off'); };
+    const off = () => { if (!stopped) { document.documentElement.classList.add('space-off'); setState('off'); } };
     import('./three/space').then((m) => {
       if (stopped || !host.current) return;
       handle.current = m.mountSpace(host.current, import.meta.env.BASE_URL, now.current, () => { if (!stopped) setState('ready'); }, off);

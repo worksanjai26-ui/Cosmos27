@@ -14,17 +14,19 @@
  * ------------------------------------------------------------------ */
 import * as THREE from 'three';
 import { PLACES, STAND, type PlaceKey } from './places';
+import type { Step } from './placeKit';
+import { skyAt } from './lives';
 import { idleMoment, isCalm, view } from '../pageSwitch';
 
 export type SpaceScene = 'logo' | 'full' | PlaceKey;
 export type SpaceHandle = { setScene: (scene: SpaceScene) => void; dispose: () => void };
 const LIGHT: Record<SpaceScene, [number, number, number]> = {
-  logo: [1, 1, 1], full: [1, 1, 1], supernova: [1.25, 0.82, 0.58], nebula: [1.15, 0.78, 0.95], bigbang: [0.86, 0.78, 1.25], orbit: [0.6, 0.95, 1.2],
+  logo: [1, 1, 1], full: [1, 1, 1], supernova: [1.25, 0.82, 0.58], nebula: [0.5, 0.62, 1.1], bigbang: [0.86, 0.78, 1.25], orbit: [0.6, 0.95, 1.2],
   food: [1.2, 0.9, 0.66], mypass: [0.72, 0.9, 1.2], certificate: [1.2, 0.98, 0.7]
 };
 // which way each page looks: another part of the painted sky (radians), and how bright it is there
 const HEADING: Record<SpaceScene, [number, number]> = {
-  logo: [0, 1], full: [0, 1], supernova: [1.1, 0.62], nebula: [2.3, 0.5], bigbang: [3.5, 0.55], orbit: [-1.2, 0.72], food: [-2.2, 0.66], mypass: [4.4, 0.6], certificate: [-3.0, 0.62]
+  logo: [0, 1], full: [0, 1], supernova: [1.1, 0.62], nebula: [2.3, 0.2], bigbang: [3.5, 0.55], orbit: [-1.2, 0.72], food: [-2.2, 0.66], mypass: [4.4, 0.6], certificate: [-3.0, 0.62]
 };
 
 const rng = (seed: number) => () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
@@ -54,7 +56,7 @@ const POINT_FRAG = `
   }`;
 
 const NEAR_VERT = `
-  uniform float time, px; uniform vec3 at; attribute vec3 color; attribute float size; varying vec3 vC; varying float vA;
+  uniform float time, px, born; uniform vec3 at; attribute vec3 color; attribute float size; varying vec3 vC; varying float vA;
   const vec3 BOX = vec3(150.0, 110.0, 150.0);
   void main() {
     vec3 p = mod(position + at, BOX) - BOX * 0.5;
@@ -65,12 +67,12 @@ const NEAR_VERT = `
     gl_PointSize = clamp(s, 2.2 * px, 15.0 * px);
     float tw = 0.86 + 0.14 * sin(time * (0.6 + size) + position.x);
     vA = tw * smoothstep(75.0, 42.0, d) * smoothstep(1.5, 9.0, d) * min(1.0, 0.3 + 0.7 * s / (2.2 * px));
-    vC = color;
+    vC = color * born;
   }`;
 
 const FAR_VERT = `
-  uniform float px; attribute vec3 color; attribute float size; varying vec3 vC; varying float vA;
-  void main() { gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); gl_PointSize = (1.6 + size) * px; vA = min(1.0, 0.45 + size * 0.3); vC = color; }`;
+  uniform float px, born; attribute vec3 color; attribute float size; varying vec3 vC; varying float vA;
+  void main() { gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); gl_PointSize = (1.6 + size) * px; vA = min(1.0, 0.45 + size * 0.3); vC = color * born; }`;
 
 const GALAXY_VERT = `
   uniform float px, on, time; attribute vec3 color; attribute float size; varying vec3 vC; varying float vA;
@@ -154,7 +156,7 @@ export function mountSpace(host: HTMLElement, base: string, first: SpaceScene, s
   const camera = new THREE.PerspectiveCamera(60, 1, 0.5, 900);
   camera.rotation.order = 'YXZ';
   const R = rng(20270211), gauss = () => { let s = 0; for (let i = 0; i < 6; i++) s += R(); return (s - 3) / 1.75; };
-  const u = { time: { value: 0 }, px: { value: 1 }, at: { value: new THREE.Vector3() }, dim: { value: 0.8 }, on: { value: first === 'logo' ? 0 : 1 }, light: { value: new THREE.Vector3(...LIGHT[first]) } };
+  const u = { time: { value: 0 }, px: { value: 1 }, at: { value: new THREE.Vector3() }, dim: { value: 0.8 }, born: { value: 1 }, on: { value: first === 'logo' ? 0 : 1 }, light: { value: new THREE.Vector3(...LIGHT[first]) } };
   const add = { blending: THREE.AdditiveBlending, transparent: true, depthWrite: false } as const;
   const c = new THREE.Color();
 
@@ -236,15 +238,15 @@ export function mountSpace(host: HTMLElement, base: string, first: SpaceScene, s
   })();
 
   // the other pages' places. `way`: -1 far ahead, 0 here, 1 gone by
-  type Place = { key: PlaceKey; group: THREE.Group; on: { value: number }; way: number; made: boolean };
+  type Place = { key: PlaceKey; group: THREE.Group; on: { value: number }; way: number; age: number; made: boolean };
   const places = new Map<PlaceKey, Place>();
-  let sky: THREE.Texture | null = null;
+  let sky: THREE.Texture | null = null, helix: THREE.Texture | null = null;
   const placeOf = (key: PlaceKey) => {
     const old = places.get(key);
-    if (old || !sky) return old;
+    if (old || !sky || (key === 'nebula' && !helix)) return old;
     const on = { value: 1 }, group = new THREE.Group();
-    group.add(...PLACES[key]({ u, on, sky, many: weak ? 0.2 : low ? 0.42 : 1 }));
-    const p: Place = { key, group, on, way: -1, made: false };
+    group.add(...PLACES[key]({ u, on, sky, photo: helix, many: weak ? 0.2 : low ? 0.42 : 1 }));
+    const p: Place = { key, group, on, way: -1, age: 0, made: false };
     places.set(key, p);
     scene.add(group);
     // compiled off to the side, so arriving never waits for it in the middle of a frame
@@ -278,6 +280,18 @@ export function mountSpace(host: HTMLElement, base: string, first: SpaceScene, s
   let alive = true, ready = false, raf = 0, last = 0, W = 0, H = 0, wide = true, base0 = 1, sharp = 1, slow = 0, seen = 0, drops = 0, moving = false, drawn = 1;
   const spot = new THREE.Vector3();
 
+  // The three worlds whose story is told around the middle of the page: where that is, measured once when the page
+  // opens and when the window changes (a share of the window across and down, and the size of the planet's own box).
+  const STORY: Partial<Record<SpaceScene, number>> = { supernova: 2.6, nebula: 3.5, bigbang: 3.7 };   // unit, in planet radii
+  const STILL_AT: Partial<Record<SpaceScene, number>> = { supernova: 13, nebula: 60, bigbang: 17 };   // reduced motion: one picture
+  let middle: { x: number; y: number; r: number } | null = null, soon = 0;
+  const findMiddle = () => {
+    if (!(kind in STORY)) return;
+    const box = [...document.querySelectorAll(`[data-world-planet="${kind}"]`)].map((e) => e.getBoundingClientRect()).find((b) => b.width > 2);
+    if (box) middle = { x: (box.left + box.width / 2) / window.innerWidth - 0.5, y: 0.5 - (box.top + window.scrollY + box.height / 2) / window.innerHeight, r: box.width / 2 / window.innerHeight };
+  };
+  const findSoon = () => { clearTimeout(soon); soon = window.setTimeout(() => { findMiddle(); if (still && ready) one(); }, 60); };
+
   let drift = 0;
   const place = (dt: number) => {
     const s = scrolled, look = ex * 0.1, lift = ey * 0.06;
@@ -301,15 +315,26 @@ export function mountSpace(host: HTMLElement, base: string, first: SpaceScene, s
       g.position.set(st.at[0] * (phone ? 0 : across) + Math.sin(s * 0.5) * 5 * back, (phone && st.up !== undefined ? st.up : st.at[1]) * tall + back * 4, -66 - back * 16 + (p.way < 0 ? p.way * 420 : p.way * 74));
       g.scale.setScalar(p.key === 'nebula' ? tall * st.size : Math.min(across * (phone ? st.wide ?? 1.02 : 0.62), tall) * st.size);
       g.rotation.set(st.tilt[0] + Math.sin(s * 0.4) * 0.16, p.key === 'nebula' ? 0 : s * 0.3, st.tilt[1]);
-      g.children.forEach((o) => { if (o.userData.turn) o.rotation.y += dt * o.userData.turn; });
-      p.on.value = (p.way < 0 ? Math.pow(1 + p.way, 1.5) : Math.max(0, 1 - p.way * 1.5)) * (1 - 0.3 * back);
+      const unit = STORY[p.key];
+      if (unit && middle) {
+        // it scrolls away with the page, more slowly, and stays as a faint sky behind the text
+        g.position.x = middle.x * across; g.position.y = middle.y * tall + Math.min(s, 1.4) * tall * 0.42;
+        g.scale.setScalar(middle.r * tall * unit * (phone && p.key === 'nebula' ? 0.86 : 1));
+        g.rotation.set(Math.sin(s * 0.4) * 0.16, p.key === 'nebula' ? 0 : s * 0.3, 0);
+      }
+      if (p.key === kind && p.way > -0.4) p.age += dt;
+      const age = still ? STILL_AT[p.key] ?? 0 : p.age;
+      g.children.forEach((o) => { if (o.userData.turn) o.rotation.y += dt * o.userData.turn; (o.userData.step as Step | undefined)?.(age); });
+      p.on.value = (p.way < 0 ? Math.pow(1 + p.way, 1.5) : Math.max(0, 1 - p.way * 1.5)) * (1 - (p.key in STORY ? 0.62 : 0.3) * back);
     });
+    const bang = places.get('bigbang');
+    u.born.value = bang?.group.visible ? 1 + (skyAt(still ? STILL_AT.bigbang! : bang.age) - 1) * Math.max(0, 1 - Math.abs(bang.way) * 1.6) : 1;
     if (still) kick = 0;
     streaks.visible = kick > 0.02;
     pull.value = kick;
     const fov = 60 + kick * 20;
     if (Math.abs(camera.fov - fov) > 0.02) { camera.fov = fov; camera.updateProjectionMatrix(); }
-    u.dim.value = (0.86 - 0.2 * back) * (0.8 + 0.2 * u.on.value) * bright;
+    u.dim.value = (0.86 - 0.2 * back) * (0.8 + 0.2 * u.on.value) * bright * u.born.value;
   };
   const fade = { value: 1 };
   const render = () => { gl.clear(); gl.render(scene, camera); };
@@ -385,6 +410,7 @@ export function mountSpace(host: HTMLElement, base: string, first: SpaceScene, s
     // a phone's address bar coming and going is no reason to rebuild the picture
     if (!w || !h || (w === W && Math.abs(h - H) < 140)) return;
     W = w; H = h; wide = w >= 1024;
+    findSoon();
     base0 = Math.min(window.devicePixelRatio || 1, weak ? 1.25 : low ? 2 : 1.5);
     applySize();
     camera.aspect = w / h;
@@ -430,6 +456,7 @@ export function mountSpace(host: HTMLElement, base: string, first: SpaceScene, s
   const opened = (async () => {
     sky = await texture(`${base}worlds/sky.webp`, weak ? 2048 : 4096, true);
     texs.push(sky);
+    texture(`${base}worlds/helix.webp`, 1041, true).then((h) => { helix = h; texs.push(h); if (still && ready && alive) one(); }, () => {});
     if (!alive) return;
     if (Math.min(gl.capabilities.maxTextureSize, 4096) < 4096) throw new Error('small textures');
     const map = { value: sky };
@@ -476,6 +503,8 @@ export function mountSpace(host: HTMLElement, base: string, first: SpaceScene, s
       // a new place always comes up from far ahead, also when it was left by going past it
       const p = places.get(next as PlaceKey);
       if (p && p.way > 0.3) p.way = -1;
+      if (p) p.age = 0;
+      findMiddle(); findSoon();
       if (next === 'full' && gone > 0.3) gone = -1;
       if (from !== 'logo' && !quietSky()) rush = 1;
       if (next === 'logo') gone = 0;
@@ -486,7 +515,7 @@ export function mountSpace(host: HTMLElement, base: string, first: SpaceScene, s
     },
     dispose: () => {
       alive = false;
-      later.forEach(clearTimeout);
+      later.forEach(clearTimeout); clearTimeout(soon);
       run();
       observer?.disconnect();
       root.classList.remove('space-held');

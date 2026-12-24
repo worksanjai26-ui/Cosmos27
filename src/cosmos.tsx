@@ -104,6 +104,11 @@ export function Planet({ arena, size = 40, className }: { arena: ArenaKey; size?
   return <span aria-hidden="true" className={cx('wp-mini', className)} style={{ width: size, height: size }}><img className="wp-pic" src={planetPicture(arena)} alt="" decoding="async" /></span>;
 }
 
+/** These worlds are not a planet but a story told in space itself (src/three/lives.ts): the page only keeps their place
+ *  free, and shows their picture where there is no 3D (html.space-off). */
+const IN_SPACE: readonly string[] = ['supernova', 'nebula', 'bigbang'];
+const inSpace = (arena: string) => IN_SPACE.includes(arena) && !document.documentElement.classList.contains('space-off');
+
 /** A world's planet, big, for the top of its page. The sphere's own box is the element marked data-world-planet, so a
  *  planet flying in lands exactly on it. */
 export function WorldPlanet({ arena }: { arena: ArenaKey }) {
@@ -113,7 +118,7 @@ export function WorldPlanet({ arena }: { arena: ArenaKey }) {
   // no change to see. Where WebGL is missing, the picture stays.
   useEffect(() => {
     const el = host.current;
-    if (!el || typeof IntersectionObserver === 'undefined') return;
+    if (!el || IN_SPACE.includes(arena) || typeof IntersectionObserver === 'undefined') return;
     let handle: PlanetHandle | null = null, stopped = false, asked = false, near = false;
     const open = () => {
       if (asked) return;
@@ -133,7 +138,7 @@ export function WorldPlanet({ arena }: { arena: ArenaKey }) {
     return () => { stopped = true; watcher.disconnect(); handle?.dispose(); setSolid(false); };
   }, [arena]);
   return (
-    <div className={`wp relative w-full aspect-square ${solid ? 'is-3d' : ''}`}>
+    <div className={`wp relative w-full aspect-square ${solid ? 'is-3d' : ''} ${IN_SPACE.includes(arena) ? 'wp-space' : ''}`}>
       <div className="wp-flat absolute inset-0">
         <img className="wp-pic" src={planetPicture(arena)} alt="" decoding="sync" {...{ fetchpriority: 'high' }} draggable={false} />
       </div>
@@ -163,6 +168,7 @@ type SwapFlight = { to: string; from: DOMRect; art: HTMLElement; dir: 1 | -1 };
 /** The planet as it looks at this moment, to fly in its place. */
 const planetArt = (el: Element | null | undefined): HTMLElement | undefined => {
   const wp = el?.closest('.wp');
+  if (wp && inSpace(wp.querySelector('[data-world-planet]')?.getAttribute('data-world-planet') ?? '')) return undefined;
   const live = wp?.classList.contains('is-3d') ? (wp.querySelector('.wp-canvas') as (HTMLCanvasElement & { snap?: () => HTMLCanvasElement }) | null) : null;
   const art = live?.snap?.() ?? (wp?.querySelector('img.wp-pic')?.cloneNode() as HTMLElement | undefined);
   if (art) art.className = 'wp-pic';
