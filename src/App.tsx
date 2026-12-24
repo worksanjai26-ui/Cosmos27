@@ -59,7 +59,6 @@ import { EVENT_SCHEDULE, KIND_LABEL, PASS_QUOTA, type EventKind, type MyPassData
 // Public-folder files are served under the Vite base (the repo sub-path on GitHub Pages, '/' in dev).
 import { Magnetic } from './magnetic';
 import { Equalizer } from './equalizer';
-import { WorldIntro, filmWanted, prepWorldFilm, worldStill, type FilmFrom } from './worldIntro';
 import { COSMOS_LOGO, ARENA_COLORS, COSMOS_LOGO_SM, PillButton, WorldPlanet, planetFlight, cosmosCursorCss } from './cosmos';
 const BASE =import.meta.env.BASE_URL;
 const ADMIN_HOP_KEY = 'optimus27.adminHop';
@@ -171,11 +170,6 @@ class ThemeMusic {
   private duck(v: number) {
     this.target = v;
     if (this.el && !this.muted) this.play();
-  }
-
-  /** a world's entrance film is playing its own sound: the music steps back underneath it */
-  dip(on: boolean) {
-    this.duck(on ? 0.12 : MUSIC_VOLUME);
   }
 
   // Cropped transformation clip with short fades; the music dips underneath it.
@@ -1631,7 +1625,6 @@ const MOTION_CSS = `
 .hud-place { margin-top: .55rem; display: flex; align-items: center; gap: .4rem; font-size: .8rem; font-weight: 600; color: #cbd5e1; }
 .hud-place svg { color: #a9c2ff; }
 /* a leader page's event details wait for the transformation sequence, then fade up */
-.intro-wait { visibility: hidden; opacity: 0; }
 .intro-show { animation: introShow .6s ease-out both; }
 @keyframes introShow { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .intro-show { animation: none; } }
@@ -5974,24 +5967,6 @@ export default function App() {
   };
   // First visit to each hero plays the transformation sequence (3D assembly + HUD).
   const visitedRef = useRef<Set<string>>(new Set());
-  // `intro`: the world's page is up under its entrance film (the page holds still, its content waits).
-  // `film`: the film overlay itself (worldIntro.tsx), shown the first time each world is opened.
-  const [intro, setIntro] = useState<{ key: string; id: number } | null>(null);
-  const [film, setFilm] = useState<{ key: string; id: number; from: FilmFrom } | null>(null);
-  const filmSeen = useRef<Set<string>>(new Set());
-  const lastTap = useRef({ x: 0, y: 0, t: 0 });
-  useEffect(() => {
-    const down = (e: PointerEvent) => { lastTap.current = { x: e.clientX, y: e.clientY, t: performance.now() }; };
-    // the pointer heading for a planet or a world's card: buffer that world's film now
-    const over = (e: PointerEvent) => {
-      const el = (e.target as Element | null)?.closest?.('[data-orbit-core], [data-film-key]');
-      const k = el?.getAttribute('data-orbit-core') || el?.getAttribute('data-film-key');
-      if (k) prepWorldFilm(k);
-    };
-    window.addEventListener('pointerdown', down, { capture: true, passive: true });
-    window.addEventListener('pointerover', over, { passive: true });
-    return () => { window.removeEventListener('pointerdown', down, { capture: true }); window.removeEventListener('pointerover', over); };
-  }, []);
   // Opened from "← SITE" in the admin panel or the scanner: straight onto the home page, no ENTER screen.
   // The music stays off then (it needs the ENTER click to start); the AUDIO pill turns it on.
   const [skipGate] = useState(peekSkipGate);
@@ -6284,17 +6259,7 @@ export default function App() {
   // closed from the admin panel (site switches); an admin in this tab can still register people
   const regClosed = !siteStatus.registrationsOpen && !siteStatus.staff;
   // Theme of the register popup's frame: the leader page's colours on the "get your ID first" screen.
-  // Content waits for the armour to lock in on a first visit; otherwise it just eases in.
-  const introPlaying = !!intro && !!active && intro.key === active.key;
-  // While a leader's transformation sequence plays, the page stays put (no scrolling ahead) and the event details
-  // below wait; they come in once the leader is assembled.
-  useEffect(() => {
-    if (!introPlaying) return;
-    window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
-    lockUserScroll('intro', true);
-    return () => lockUserScroll('intro', false);
-  }, [introPlaying]);
-  const introDelay = (extra: number) => `${0.05 + extra}s`;   // under a film the page's entrance is held (wi-hold) and runs as the film lands
+  const introDelay = (extra: number) => `${0.05 + extra}s`;
   const t = THEME[active ? active.theme : 'amber'];
 
   /* ---- which home section is on screen (drives the phone bar's lit tab) ---- */
@@ -6335,19 +6300,8 @@ export default function App() {
 
   /* ---- navigation ---- */
   const switchTok = useRef(0);
-  const startFilm = useCallback((key: string, at?: DOMRect) => {
-    filmSeen.current.add(key);
-    prepWorldFilm(key);
-    const tap = lastTap.current, recent = performance.now() - tap.t < 1500;
-    const from: FilmFrom = at ? { x: at.left + at.width / 2, y: at.top + at.height / 2, r: Math.max(18, Math.min(at.width, at.height) / 2) }
-      : recent ? { x: tap.x, y: tap.y, r: 26 } : { x: window.innerWidth / 2, y: window.innerHeight / 2, r: 40 };
-    setMobileMenuOpen(false);
-    setFilm({ key, id: Date.now(), from });
-  }, []);
   const goHero = useCallback((key: string) => {
     const cur = activeHeroRef.current;
-    // the first time a world is opened (this visit), its entrance film plays and the page opens under it
-    if (filmWanted() && !filmSeen.current.has(key) && heroByKey(key) && !filmRef.current) { startFilm(key); return; }
     switchTok.current++;
     // switching worlds: straight from one world's page to the next, its planet stepping out as the next one steps in
     if (cur && cur !== key) {
@@ -6371,16 +6325,6 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
   };
   const goHeroRef = useRef<(key: string, dur?: number, swapping?: boolean) => void>(flyOut);
-  const filmRef = useRef(film);
-  filmRef.current = film;
-  // once the site is open and quiet, the films are fetched ahead (whole on a laptop; only their headers on a
-  // phone or a data saver, where they finish loading when a planet is touched)
-  useEffect(() => {
-    if (gate !== 'gone' || !filmWanted()) return;
-    const lite = window.matchMedia('(max-width: 820px)').matches || document.documentElement.classList.contains('tier-low');
-    const id = window.setTimeout(() => HEROES.forEach((h) => prepWorldFilm(h.key, !lite)), 3500);
-    return () => clearTimeout(id);
-  }, [gate]);
   goHeroRef.current = flyOut;
   const goHome = useCallback(() => {
     switchTok.current++;
@@ -6944,18 +6888,6 @@ export default function App() {
         </div>
       )}
 
-      {/* a world's entrance film: opens from the planet, plays, and lands on the world's big planet */}
-      {film && (() => { const h = heroByKey(film.key); if (!h) return null; return (
-        <WorldIntro key={film.id} worldKey={film.key as 'supernova'} from={film.from} title={h.name} tagline={h.tagline} sound={soundEnabled}
-          onCovered={() => {
-            setIntro({ key: film.key, id: film.id });
-            if (activeHeroRef.current !== film.key) goHeroRef.current(film.key, undefined, true);
-          }}
-          onClosing={() => setIntro(null)}
-          onDone={() => setFilm(null)}
-          onSound={(on) => audioFX.dip(on)} />
-      ); })()}
-
       {/* Cinematic vignette + film grain */}
       <div
         className="fixed inset-0 pointer-events-none z-10"
@@ -7198,7 +7130,7 @@ export default function App() {
                     // a world's board: no box. A rule of the world's colour down its left, a big faint number, the
                     // name, its story, two figures and a way in.
                     return (
-                      <button onClick={() => goHero(h.key)} data-film-key={h.key} className={`rs-board group w-full text-left relative ${cls}`} style={{ ['--c' as string]: hex } as React.CSSProperties}>
+                      <button onClick={() => goHero(h.key)} className={`rs-board group w-full text-left relative ${cls}`} style={{ ['--c' as string]: hex } as React.CSSProperties}>
                         <span className="rs-board-n" aria-hidden="true">{String(idx + 1).padStart(2, '0')}</span>
                         <div key={h.key} className={`relative ${swap ? 'rs-swap' : ''}`}>
                           <p className="rs-board-k">World {String(idx + 1).padStart(2, '0')} <span aria-hidden="true">/</span> {h.tagline}</p>
@@ -7378,9 +7310,9 @@ export default function App() {
           /* Two parts: the stage (the leader's identity on the left, a few readouts on the far right, the middle
              left clear for the robot) and, scrolling down, the full briefing of its events (tabs when it has more
              than one). */
-          <section key={active.key} className={`leader-page${introPlaying ? ' wi-hold' : ''}`}>
-            {/* the film's last frame stays on as a faint sky over the top of the page, so the film and the page are one place */}
-            <div className="wp-ambient" aria-hidden="true" style={{ backgroundImage: `url(${worldStill(active.key, 'last')})` }} />
+          <section key={active.key} className="leader-page">
+            {/* the world's own sky, faint, over the top of the page */}
+            <div className="wp-ambient" aria-hidden="true" style={{ backgroundImage: `url(${BASE}worlds/${active.key}-last.webp)` }} />
             <div className="relative min-h-[calc(100svh-5rem)] px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto pt-8 pb-4 lg:pb-24 flex flex-col">
               <div className="flex-1 grid lg:grid-cols-[minmax(0,26rem)_1fr_19rem] gap-8 items-center">
                 {/* Left: who this leader is */}
@@ -7392,13 +7324,6 @@ export default function App() {
                     {active.name}
                   </h1>
                   <p className={`text-lg sm:text-2xl font-extrabold tracking-wide uppercase ${t.text}`}>{active.tagline}</p>
-                  {filmWanted() && (
-                    <button type="button" className="wi-replay" data-film-key={active.key} style={{ ['--c' as string]: ARENA_COLORS[active.key as 'supernova'].color } as React.CSSProperties}
-                      onClick={(e) => startFilm(active.key, e.currentTarget.getBoundingClientRect())}>
-                      <span className="wi-still" aria-hidden="true" style={{ backgroundImage: `url(${worldStill(active.key, 'first')})` }}><i /></span>
-                      <span className="wi-replay-t">Watch the film<b>How {ARENA_COLORS[active.key as 'supernova'].name} began</b></span>
-                    </button>
-                  )}
                   {/* phones and tablets: an open window where the robot stands, between the name and the rest */}
                   <div className="lg:hidden h-[46svh] flex items-center justify-center" aria-hidden="true">
                     <div className="h-full max-h-[22rem] aspect-square"><WorldPlanet arena={active.key as 'supernova'} /></div>
@@ -7412,7 +7337,7 @@ export default function App() {
                   </div>
                   <div className="flex flex-wrap gap-3">
                     {HEROES.filter((h) => h.key !== active.key).map((h) => (
-                      <button key={h.key} onClick={() => goHero(h.key)} data-film-key={h.key} className={`wk ${THEME[h.theme].btn}`}>
+                      <button key={h.key} onClick={() => goHero(h.key)} className={`wk ${THEME[h.theme].btn}`}>
                         <span className={`wk-port wk-${h.key}`} aria-hidden="true"><i /></span>
                         {ARENA_COLORS[h.key as 'supernova'].name}
                       </button>
@@ -7451,7 +7376,7 @@ export default function App() {
 
             {/* The briefing: every detail of the event, right on the page. With several events, the choices run
                 down the left of the briefing (day order), so switching never needs a scroll back up. */}
-            <div id="briefing" className={`brief-sec relative scroll-mt-20 ${introPlaying ? 'intro-wait' : 'intro-show'}`}>
+            <div id="briefing" className="brief-sec relative scroll-mt-20 intro-show">
               <div className="brief-wrap relative px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto pt-8 lg:pt-5 pb-28 lg:pb-4">
                 <div className="flex flex-wrap items-center gap-3 sm:gap-4 mb-3" style={{ ['--c' as string]: CURSOR_HEX[active.theme] } as React.CSSProperties}>
                   <span className="pass-hatch shrink-0 hidden sm:block" style={{ ['--c' as string]: CURSOR_HEX[active.theme] }} aria-hidden="true" />
