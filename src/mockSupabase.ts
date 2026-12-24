@@ -16,7 +16,7 @@ type State = {
 };
 const KEY = 'optimus27.mock';
 const SUPER = 'work.sanjai26@gmail.com';
-const ADMIN = 'sharvan.explore@gmail.com';
+const ADMIN = 'sharvan1845@gmail.com';
 const load = (): State => {
   try { return { user: null, profile: null, passes: [], events: [], entry: [], ...JSON.parse(localStorage.getItem(KEY) ?? '{}') }; }
   catch { return { user: null, profile: null, passes: [], events: [], entry: [] }; }
@@ -80,8 +80,20 @@ export const createMock = (practice = false) => {
 
   const fail = (message: string) => ({ data: null, error: { code: 'P0001', message } });
   const ok = (data: unknown) => ({ data, error: null });
-  let admins = ['srsanthosh7117@gmail.com', 'work.sanjai26@gmail.com', ADMIN];
+  let admins = ['srsanthosh7117@gmail.com', 'work.sanjai26@gmail.com', 'sharvan.explore@gmail.com', ADMIN];
   let scanners: { optimus_id: string; name: string; email: string; college: string; granted_by: string; granted_at: string }[] = [];
+
+  // Who a typed ID (or this preview's own QR) belongs to: the preview account, or one of the test participants. Their
+  // attendance is kept until the page is reloaded; the preview account's is saved.
+  const testerDays = new Map<string, number[]>();
+  const NOBODY = 'No participant has this Cosmos ID.';
+  const person = (code: unknown) => {
+    const id = /COS27-\d{4,5}/i.exec(String(code))?.[0].toUpperCase() ?? 'COS27-1001';
+    const t = id === 'COS27-1001' ? undefined : TESTERS.find((x) => x.profile.optimus_id === id);
+    if (!t && id !== 'COS27-1001') return null;
+    if (t && !testerDays.has(id)) testerDays.set(id, []);
+    return { id, name: t?.profile.name ?? s.profile?.name ?? 'ASHA RAMAN', college: t?.profile.college ?? s.profile?.college ?? 'KPR INSTITUTE', events: t?.events ?? s.events, entry: t ? testerDays.get(id)! : s.entry };
+  };
 
   const rpc = async (fn: string, a: Record<string, unknown> = {}) => {
     await new Promise((r) => setTimeout(r, 250));
@@ -112,37 +124,44 @@ export const createMock = (practice = false) => {
         return ok([`COSMOS'27 PASS`, 'ID: COS27-1001', `NAME: ${s.profile?.name ?? 'ASHA RAMAN'}`, `COLLEGE: ${s.profile?.college ?? 'KPR INSTITUTE'}`,
           `PASS: ${passes || 'NOT REGISTERED YET'}`, `EVENTS: ${events || '-'}`, 'SIG: mockmockmockmockmock'].join('\n'));
       }
-      case 'lookup_participant':
+      case 'lookup_participant': {
+        const who = person(a.p_code);
+        if (!who) return fail(NOBODY);
         return ok({
-          optimus_id: 'COS27-1001', name: s.profile?.name ?? 'ASHA RAMAN', college: s.profile?.college ?? 'KPR INSTITUTE',
+          optimus_id: who.id, name: who.name, college: who.college,
           manual: !/^COSMOS(27\||\s'27 PASS)/.test(String(a.p_code)),
-          events: [...s.events].sort((x, y) => x.day - y.day).map((e) => ({ event_id: e.event_id, title: titleOf(e.event_id), day: e.day, attended: e.attended })),
-          entry_days: s.entry
+          events: [...who.events].sort((x, y) => x.day - y.day).map((e) => ({ event_id: e.event_id, title: titleOf(e.event_id), day: e.day, attended: e.attended })),
+          entry_days: [...who.entry]
         });
+      }
       case 'unmark_attendance': {
         const day = a.p_day as number;
+        const who = person(a.p_optimus_id);
+        if (!who) return fail(NOBODY);
         let n = 0;
-        if (a.p_mode === 'entry') { if (s.entry.includes(day)) { s.entry = s.entry.filter((d) => d !== day); n = 1; } }
-        else s.events.forEach((e) => { if (e.event_id === a.p_event_id && e.attended) { e.attended = false; n = 1; } });
+        if (a.p_mode === 'entry') { if (who.entry.includes(day)) { who.entry.splice(who.entry.indexOf(day), 1); n = 1; } }
+        else who.events.forEach((e) => { if (e.event_id === a.p_event_id && e.attended) { e.attended = false; n = 1; } });
         save();
         return ok({ status: n ? 'unmarked' : 'none' });
       }
       case 'scan': {
         const day = a.p_day as number;
-        const base = { optimus_id: 'COS27-1001', name: s.profile?.name ?? 'ASHA R', college: s.profile?.college ?? 'KPR INSTITUTE', manual: (a.p_manual as boolean | null) ?? !/^COSMOS(27\||\s'27 PASS)/.test(String(a.p_code)), day };
+        const who = person(a.p_code);
+        if (!who) return fail(NOBODY);
+        const base = { optimus_id: who.id, name: who.name, college: who.college, manual: (a.p_manual as boolean | null) ?? !/^COSMOS(27\||\s'27 PASS)/.test(String(a.p_code)), day };
         if (a.p_mode === 'entry') {
-          if (s.entry.includes(day)) return ok({ ...base, status: 'already', at: new Date().toISOString() });
-          s.entry.push(day); save();
+          if (who.entry.includes(day)) return ok({ ...base, status: 'already', at: new Date().toISOString() });
+          who.entry.push(day); save();
           return ok({ ...base, status: 'marked', at: new Date().toISOString(), attendance_id: 'mock-entry' });
         }
         const id = a.p_event_id as string;
-        const ev = s.events.find((e) => e.event_id === id);
+        const ev = who.events.find((e) => e.event_id === id);
         const withEv = { ...base, event_id: id, event_title: titleOf(id) };
-        if (!ev) return ok({ ...withEv, status: 'not-registered', registered: s.events.map((e) => titleOf(e.event_id)) });
+        if (!ev) return ok({ ...withEv, status: 'not-registered', registered: who.events.map((e) => titleOf(e.event_id)) });
         if (ev.day !== day) return ok({ ...withEv, status: 'wrong-day', event_day: ev.day });
         if (ev.attended) return ok({ ...withEv, status: 'already', at: new Date().toISOString() });
         ev.attended = true; save();
-        return ok({ ...withEv, status: 'marked', at: new Date().toISOString(), attendance_id: 'mock-' + id, warnings: s.entry.includes(day) ? [] : ['no-gate-entry'] });
+        return ok({ ...withEv, status: 'marked', at: new Date().toISOString(), attendance_id: 'mock-' + id, warnings: who.entry.includes(day) ? [] : ['no-gate-entry'] });
       }
       case 'undo_scan': {
         const id = String(a.p_attendance_id);

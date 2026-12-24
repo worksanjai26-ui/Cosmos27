@@ -1,6 +1,6 @@
-import { notify } from './formKit';
+import { ask, tell } from './formKit';
 import { Note } from './Note';
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   Shield, LogOut, Users, Calendar, Megaphone, Download, Trash2, Search, RotateCcw, Save, Eye, UserCheck, KeyRound, Upload, Award, MessageSquare,
   Star, Plus, ArrowUp, ArrowDown, ImagePlus, Images, BedDouble, ArrowLeft, X
@@ -40,6 +40,19 @@ import { EVENT_SCHEDULE } from './schedule';
 const input = 'w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-800 text-slate-200 text-sm focus:outline-none focus:border-slate-500';
 const label = 'text-[10px] font-mono tracking-widest text-slate-400 block mb-1';
 const passName = (id: string) => PASSES.find((p) => p.id === id)?.name ?? id;
+
+// Shown once the page is scrolled down a screen or so: back to the tabs in one press.
+function GoTop() {
+  const [on, setOn] = useState(false);
+  useEffect(() => {
+    const f = () => setOn(window.scrollY > 500);
+    f(); window.addEventListener('scroll', f, { passive: true });
+    return () => window.removeEventListener('scroll', f);
+  }, []);
+  if (!on) return null;
+  const go = () => window.scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  return <button type="button" onClick={go} className="adm-top key-sm"><ArrowUp aria-hidden="true" /> Go to top</button>;
+}
 
 function Shell({ children, onSignOut }: { children: React.ReactNode; onSignOut?: () => void }) {
   // The scrollbar track is always shown, so switching between a short and a long tab never shifts the panel sideways
@@ -81,6 +94,7 @@ function Shell({ children, onSignOut }: { children: React.ReactNode; onSignOut?:
         </div>
       </header>
       <main className="max-w-7xl mx-auto px-4 py-8">{children}</main>
+      <GoTop />
     </div>
   );
 }
@@ -167,9 +181,9 @@ function RegistrationsTab() {
   };
   useEffect(load, []);
 
-  const remove = (r: Registration) => {
-    if (!confirm(`Delete the registration for ${r.leader_name}? This cannot be undone.`)) return;
-    adminDeleteRegistration(r.id).then(load, (e) => notify(backendError(e)));
+  const remove = async (r: Registration) => {
+    if (!(await ask('Delete this registration?', `The registration for ${r.leader_name} is deleted. This cannot be undone.`, 'Delete'))) return;
+    adminDeleteRegistration(r.id).then(() => { tell({ ok: true, text: `The registration for ${r.leader_name} is deleted.` }); load(); }, (e) => tell({ ok: false, text: backendError(e) }));
   };
 
   // One workbook with everything: a Participants sheet and a sheet per pass (same columns as the Google Sheet).
@@ -179,7 +193,7 @@ function RegistrationsTab() {
       const [profiles, attendance] = await Promise.all([adminListProfiles(), adminListAttendance()]);
       await downloadWorkbook(rows, profiles, attendance);
     } catch (e) {
-      notify(backendError(e));
+      tell({ ok: false, text: backendError(e) });
     } finally {
       setExporting(false);
     }
@@ -347,12 +361,11 @@ const toDraft = (ev: EventItem): EventDraft => ({
 
 function EventEditor({ ev, override, onSaved }: { ev: EventItem; override?: Record<string, unknown>; onSaved: () => void }) {
   const [draft, setDraft] = useState<EventDraft>(() => toDraft({ ...ev, ...(override as Partial<EventItem>) }));
-  const [msg, setMsg] = useState('');
   const set = (k: keyof EventDraft, v: string | boolean | Contact[]) => setDraft((d) => ({ ...d, [k]: v }));
 
   const save = async () => {
     const bad = contactError(draft.coordinators, 'Coordinator');
-    if (bad) { setMsg(bad); return; }
+    if (bad) { tell({ ok: false, text: bad }); return; }
     const data: Record<string, unknown> = {
       ...draft,
       rules: draft.rules.split('\n').map((s) => s.trim()).filter(Boolean),
@@ -367,18 +380,18 @@ function EventEditor({ ev, override, onSaved }: { ev: EventItem; override?: Reco
     try {
       if (Object.keys(data).length) await remoteSaveOverride(ev.id, data);
       else await remoteDeleteOverride(ev.id);
-      setMsg('Saved');
+      tell({ ok: true, text: `${draft.title || ev.title} is saved. The site shows it the next time it is loaded.` });
       onSaved();
-    } catch { setMsg('Could not save'); }
+    } catch { tell({ ok: false, text: 'Could not save. Check your connection and try again.' }); }
   };
   const reset = async () => {
-    if (!confirm(`Reset "${ev.title}" to the built-in details?`)) return;
+    if (!(await ask('Reset this event?', `"${ev.title}" goes back to its built-in details, and your edits are removed.`, 'Reset'))) return;
     try {
       await remoteDeleteOverride(ev.id);
       setDraft(toDraft(ev));
-      setMsg('Reset');
+      tell({ ok: true, text: `${ev.title} is back to its built-in details.` });
       onSaved();
-    } catch { setMsg('Could not reset'); }
+    } catch { tell({ ok: false, text: 'Could not reset. Check your connection and try again.' }); }
   };
 
   return (
@@ -420,7 +433,6 @@ function EventEditor({ ev, override, onSaved }: { ev: EventItem; override?: Reco
             <RotateCcw className="w-3.5 h-3.5" /> RESET
           </button>
         )}
-        {msg && <span className={`text-xs font-mono ${['Saved', 'Reset'].includes(msg) ? 'text-emerald-400' : 'text-rose-400'}`}>{msg}</span>}
       </div>
     </div>
   );
@@ -430,21 +442,20 @@ function EventEditor({ ev, override, onSaved }: { ev: EventItem; override?: Reco
 function OverallCoordinatorsEditor({ override, onSaved, canEdit }: { override?: Record<string, unknown>; onSaved: () => void; canEdit: boolean }) {
   const [students, setStudents] = useState(() => contactRows(override?.students, OVERALL_STUDENTS));
   const [faculty, setFaculty] = useState(() => contactRows(override?.faculty, OVERALL_FACULTY));
-  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
 
   const save = async () => {
     const bad = contactError(students, 'Student coordinator') || contactError(faculty, 'Faculty coordinator');
-    if (bad) { setMsg({ ok: false, text: bad }); return; }
+    if (bad) { tell({ ok: false, text: bad }); return; }
     const data = { students: cleanContacts(students, OVERALL_STUDENTS), faculty: cleanContacts(faculty, OVERALL_FACULTY) };
     setBusy(true);
     try {
       if (data.students.length || data.faculty.length) await remoteSaveOverride(COORDINATORS_KEY, data);
       else await remoteDeleteOverride(COORDINATORS_KEY);
-      setMsg({ ok: true, text: 'Saved. The main page shows these the next time it is loaded.' });
+      tell({ ok: true, text: 'Saved. The main page shows these the next time it is loaded.' });
       onSaved();
     } catch {
-      setMsg({ ok: false, text: 'Could not save the coordinators.' });
+      tell({ ok: false, text: 'Could not save the coordinators.' });
     } finally {
       setBusy(false);
     }
@@ -473,7 +484,6 @@ function OverallCoordinatorsEditor({ override, onSaved, canEdit }: { override?: 
           <button onClick={save} disabled={busy} className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-amber-400 text-black text-xs font-black tracking-widest disabled:opacity-50">
             <Save className="w-3.5 h-3.5" /> {busy ? 'SAVING…' : 'SAVE COORDINATORS'}
           </button>
-          {msg && <span role={msg.ok ? 'status' : 'alert'} className={`text-xs font-mono ${msg.ok ? 'text-emerald-400' : 'text-rose-400'}`}>{msg.text}</span>}
         </div>
       )}
     </section>
@@ -483,17 +493,16 @@ function OverallCoordinatorsEditor({ override, onSaved, canEdit }: { override?: 
 function PrizePoolEditor({ heroKey, base, override, onSaved }: { heroKey: string; base?: number; override?: Record<string, unknown>; onSaved: () => void }) {
   const current = typeof override?.prizePool === 'number' ? override.prizePool : base;
   const [value, setValue] = useState(current == null ? '' : String(current));
-  const [msg, setMsg] = useState('');
   const save = async () => {
     const n = Number(value);
-    if (value.trim() === '' || !Number.isFinite(n) || n < 0) { setMsg('Enter a number'); return; }
+    if (value.trim() === '' || !Number.isFinite(n) || n < 0) { tell({ ok: false, text: 'Enter the prize pool as a number.' }); return; }
     const id = `hero:${heroKey}`;
     try {
       if (n === base) await remoteDeleteOverride(id);
       else await remoteSaveOverride(id, { prizePool: n });
-      setMsg('Saved');
+      tell({ ok: true, text: 'Prize pool saved.' });
       onSaved();
-    } catch { setMsg('Could not save'); }
+    } catch { tell({ ok: false, text: 'Could not save. Check your connection and try again.' }); }
   };
   return (
     <div className="flex items-end gap-2">
@@ -502,7 +511,6 @@ function PrizePoolEditor({ heroKey, base, override, onSaved }: { heroKey: string
         <input inputMode="numeric" value={value} onChange={(e) => setValue(e.target.value)} className={`${input} w-40`} />
       </div>
       <button onClick={save} className="px-3 py-2 rounded-lg bg-slate-800 text-slate-300 hover:text-white text-xs font-mono">SAVE</button>
-      {msg && <span className={`text-xs font-mono pb-2 ${msg === 'Saved' ? 'text-emerald-400' : 'text-rose-400'}`}>{msg}</span>}
     </div>
   );
 }
@@ -511,7 +519,6 @@ function PrizePoolEditor({ heroKey, base, override, onSaved }: { heroKey: string
 function SocialLinksEditor({ override, onSaved }: { override?: Record<string, unknown>; onSaved: () => void }) {
   const [links, setLinks] = useState<Record<SocialId, string>>(() =>
     Object.fromEntries(SOCIAL_NETWORKS.map((n) => [n.id, typeof override?.[n.id] === 'string' ? (override[n.id] as string) : ''])) as Record<SocialId, string>);
-  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
 
   const save = async () => {
@@ -520,7 +527,7 @@ function SocialLinksEditor({ override, onSaved }: { override?: Record<string, un
       const raw = links[n.id].trim();
       if (!raw) continue;
       const url = cleanSocialUrl(n.id, raw);
-      if (!url) { setMsg({ ok: false, text: `The ${n.label} link must point to ${n.hosts[0]}.` }); return; }
+      if (!url) { tell({ ok: false, text: `The ${n.label} link must point to ${n.hosts[0]}.` }); return; }
       data[n.id] = url;
     }
     setBusy(true);
@@ -528,10 +535,10 @@ function SocialLinksEditor({ override, onSaved }: { override?: Record<string, un
       if (Object.keys(data).length) await remoteSaveOverride(SOCIAL_KEY, data);
       else await remoteDeleteOverride(SOCIAL_KEY);
       setLinks((l) => ({ ...l, ...data }));
-      setMsg({ ok: true, text: 'Saved. The site footer shows these the next time it is loaded.' });
+      tell({ ok: true, text: 'Saved. The site footer shows these the next time it is loaded.' });
       onSaved();
     } catch {
-      setMsg({ ok: false, text: 'Could not save the links.' });
+      tell({ ok: false, text: 'Could not save the links.' });
     } finally {
       setBusy(false);
     }
@@ -566,7 +573,6 @@ function SocialLinksEditor({ override, onSaved }: { override?: Record<string, un
         <button onClick={save} disabled={busy} className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-amber-400 text-black text-xs font-black tracking-widest disabled:opacity-50">
           <Save className="w-3.5 h-3.5" /> {busy ? 'SAVING…' : 'SAVE LINKS'}
         </button>
-        {msg && <span role={msg.ok ? 'status' : 'alert'} className={`text-xs font-mono ${msg.ok ? 'text-emerald-400' : 'text-rose-400'}`}>{msg.text}</span>}
       </div>
     </section>
   );
@@ -592,7 +598,7 @@ function EventsTab({ superAdmin }: { superAdmin: boolean }) {
                 <div className="text-[10px] font-mono tracking-widest text-slate-400">{h.role}</div>
                 <h2 className={`text-2xl font-black tracking-wide uppercase ${ht.text}`}>{h.name}</h2>
               </div>
-              <PrizePoolEditor heroKey={h.key} base={h.prizePool} override={overrides[`hero:${h.key}`]} onSaved={reload} />
+              {h.prizePool != null && <PrizePoolEditor heroKey={h.key} base={h.prizePool} override={overrides[`hero:${h.key}`]} onSaved={reload} />}
             </div>
             <div className="grid lg:grid-cols-2 gap-4">
               {h.events.map((ev) => <EventEditor key={ev.id} ev={ev} override={overrides[ev.id]} onSaved={reload} />)}
@@ -632,29 +638,36 @@ const PICK = {
 } as const;
 
 function ImagePick({ src, onPick, shape = 'portrait', label: text }: { src: string; onPick: (d: string) => void; shape?: keyof typeof PICK; label: string }) {
-  const [err, setErr] = useState('');
+  const file = useRef<HTMLInputElement>(null);
+  const [over, setOver] = useState(false);   // a picture is being dragged over the box
   const look = PICK[shape];
+  const use = async (f?: File) => {
+    if (!f) return;
+    try {
+      onPick(await shrinkImage(f, look.max[0], look.max[1]));
+      tell({ ok: true, text: 'Picture added. Press Save to put it on the site.' });
+    } catch (x) {
+      const why = (x as Error).message;
+      tell({ ok: false, text: /^(Choose an image|That image is over)/.test(why) ? why : 'Could not read that picture. Use a JPG, PNG or WebP file.' });
+    }
+  };
   return (
     <div className="space-y-1">
-      <label className={`relative flex items-center justify-center overflow-hidden border border-dashed border-slate-700 hover:border-amber-400/60 focus-within:border-amber-400 cursor-pointer ${look.box}`} title={src ? 'Change picture' : 'Add picture'}>
+      {/* a real button that opens the file window itself; a picture can also be dropped on it */}
+      <button
+        type="button"
+        onClick={() => file.current?.click()}
+        onDragOver={(e) => { e.preventDefault(); setOver(true); }}
+        onDragLeave={() => setOver(false)}
+        onDrop={(e) => { e.preventDefault(); setOver(false); use(e.dataTransfer.files[0]); }}
+        aria-label={`${src ? 'Change' : 'Add'} ${text.toLowerCase()}`}
+        className={`adm-pick relative flex items-center justify-center overflow-hidden border border-dashed ${over ? 'is-over' : ''} ${look.box}`}
+      >
         {src ? <img src={src} alt="" className={look.img} />
-             : <span className="flex flex-col items-center gap-1 text-[10px] font-mono text-slate-500"><ImagePlus className="w-5 h-5" aria-hidden="true" />{shape === 'avatar' ? null : text}</span>}
-        <input
-          type="file"
-          accept="image/*"
-          className="sr-only"
-          aria-label={text}
-          onChange={async (e) => {
-            const f = e.target.files?.[0];
-            e.target.value = '';
-            if (!f) return;
-            setErr('');
-            try { onPick(await shrinkImage(f, look.max[0], look.max[1])); } catch (x) { setErr((x as Error).message || 'Could not read that image.'); }
-          }}
-        />
-      </label>
+             : <span className="flex flex-col items-center gap-1 text-[10px] font-mono text-slate-500"><ImagePlus className="w-5 h-5" aria-hidden="true" />{shape === 'avatar' ? null : text}{shape === 'cover' && <small>Click or drop a picture</small>}</span>}
+      </button>
+      <input ref={file} type="file" accept="image/*" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; use(f); }} />
       {src && <button type="button" onClick={() => onPick('')} className="block text-[10px] font-mono text-slate-500 hover:text-rose-400">{shape === 'avatar' ? 'REMOVE' : 'REMOVE PICTURE'}</button>}
-      {err && <p className="text-[10px] font-mono text-rose-400 max-w-[9rem]">{err}</p>}
     </div>
   );
 }
@@ -678,13 +691,12 @@ const move = <T,>(list: T[], i: number, d: -1 | 1) => {
   return out;
 };
 
-function SaveBar({ busy, msg, onSave, what }: { busy: boolean; msg: { ok: boolean; text: string } | null; onSave: () => void; what: string }) {
+function SaveBar({ busy, onSave, what }: { busy: boolean; onSave: () => void; what: string }) {
   return (
     <div className="flex flex-wrap items-center gap-3">
       <button onClick={onSave} disabled={busy} className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-amber-400 text-black text-xs font-black tracking-widest disabled:opacity-50">
         <Save className="w-3.5 h-3.5" /> {busy ? 'SAVING…' : `SAVE ${what}`}
       </button>
-      {msg && <span role={msg.ok ? 'status' : 'alert'} className={`text-xs font-mono ${msg.ok ? 'text-emerald-400' : 'text-rose-400'}`}>{msg.text}</span>}
     </div>
   );
 }
@@ -692,19 +704,18 @@ function SaveBar({ busy, msg, onSave, what }: { busy: boolean; msg: { ok: boolea
 function GuestsEditor({ initial, onSaved }: { initial: Guest[]; onSaved: () => void }) {
   const [rows, setRows] = useState<Guest[]>(initial);
   const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const set = (i: number, patch: Partial<Guest>) => setRows((r) => r.map((g, k) => (k === i ? { ...g, ...patch } : g)));
   const save = async () => {
     const bad = rows.find((g) => g.revealed && !g.name.trim());
-    if (bad) { setMsg({ ok: false, text: 'A revealed guest needs a name (or untick "Show on site").' }); return; }
+    if (bad) { tell({ ok: false, text: 'A revealed guest needs a name (or untick "Show on site").' }); return; }
     setBusy(true);
     try {
       if (rows.length) await remoteSaveOverride(GUESTS_KEY, { items: rows.map((g) => ({ ...g, name: g.name.trim(), role: g.role.trim(), tag: g.tag.trim() || 'Guest' })) });
       else await remoteDeleteOverride(GUESTS_KEY);
-      setMsg({ ok: true, text: 'Saved. The site shows this the next time it is loaded.' });
+      tell({ ok: true, text: 'Saved. The site shows this the next time it is loaded.' });
       onSaved();
     } catch {
-      setMsg({ ok: false, text: 'Could not save. The pictures may be too large: try smaller ones.' });
+      tell({ ok: false, text: 'Could not save. The pictures may be too large: try smaller ones.' });
     } finally { setBusy(false); }
   };
   return (
@@ -739,7 +750,7 @@ function GuestsEditor({ initial, onSaved }: { initial: Guest[]; onSaved: () => v
         className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-700 text-slate-300 hover:text-white text-xs font-mono">
         <Plus className="w-3.5 h-3.5" /> ADD GUEST
       </button>
-      <SaveBar busy={busy} msg={msg} onSave={save} what="GUESTS" />
+      <SaveBar busy={busy} onSave={save} what="GUESTS" />
     </section>
   );
 }
@@ -747,21 +758,20 @@ function GuestsEditor({ initial, onSaved }: { initial: Guest[]; onSaved: () => v
 function SponsorsEditor({ initial, onSaved }: { initial: Sponsor[]; onSaved: () => void }) {
   const [rows, setRows] = useState<Sponsor[]>(initial);
   const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const set = (i: number, patch: Partial<Sponsor>) => setRows((r) => r.map((x, k) => (k === i ? { ...x, ...patch } : x)));
   const save = async () => {
     const bad = rows.find((x) => !x.name.trim());
-    if (bad) { setMsg({ ok: false, text: 'Every sponsor needs a name.' }); return; }
+    if (bad) { tell({ ok: false, text: 'Every sponsor needs a name.' }); return; }
     const badUrl = rows.find((x) => x.url.trim() && !safeLink(x.url));
-    if (badUrl) { setMsg({ ok: false, text: `The website for ${badUrl.name} is not a valid link.` }); return; }
+    if (badUrl) { tell({ ok: false, text: `The website for ${badUrl.name} is not a valid link.` }); return; }
     setBusy(true);
     try {
       if (rows.length) await remoteSaveOverride(SPONSORS_KEY, { items: rows.map((x) => ({ ...x, name: x.name.trim(), tier: x.tier.trim() || 'Partner', url: x.url.trim() ? safeLink(x.url) : '' })) });
       else await remoteDeleteOverride(SPONSORS_KEY);
-      setMsg({ ok: true, text: 'Saved. The site shows this the next time it is loaded.' });
+      tell({ ok: true, text: 'Saved. The site shows this the next time it is loaded.' });
       onSaved();
     } catch {
-      setMsg({ ok: false, text: 'Could not save. The logos may be too large: try smaller ones.' });
+      tell({ ok: false, text: 'Could not save. The logos may be too large: try smaller ones.' });
     } finally { setBusy(false); }
   };
   return (
@@ -793,7 +803,7 @@ function SponsorsEditor({ initial, onSaved }: { initial: Sponsor[]; onSaved: () 
         className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-700 text-slate-300 hover:text-white text-xs font-mono">
         <Plus className="w-3.5 h-3.5" /> ADD SPONSOR
       </button>
-      <SaveBar busy={busy} msg={msg} onSave={save} what="SPONSORS" />
+      <SaveBar busy={busy} onSave={save} what="SPONSORS" />
     </section>
   );
 }
@@ -805,7 +815,6 @@ function GalleryTab() {
   const [items, setItems] = useState<GalleryItem[]>([]);
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const [busy, setBusy] = useState('');
-  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [edits, setEdits] = useState<Record<string, { caption: string; tag: string }>>({});
   const load = () => fetchGallery().then((r) => { setItems(r); setStatus('ready'); }, () => setStatus('error'));
   useEffect(() => { load(); }, []);
@@ -814,8 +823,8 @@ function GalleryTab() {
     const files = [...(e.target.files ?? [])];
     e.target.value = '';
     if (!files.length) return;
-    setMsg(null);
-    let done = 0;
+    tell(null);
+    let done = 0, failed = false;
     for (const [k, f] of files.entries()) {
       setBusy(`Uploading ${k + 1} of ${files.length}…`);
       try {
@@ -823,11 +832,12 @@ function GalleryTab() {
         await adminGalleryAdd(thumb, image, '', '');
         done++;
       } catch (err) {
-        setMsg({ ok: false, text: `${f.name}: ${err instanceof Error && !/^\{/.test(err.message) ? err.message : backendError(err)}` });
+        failed = true;
+        tell({ ok: false, text: `${f.name}: ${err instanceof Error && !/^\{/.test(err.message) ? err.message : backendError(err)}` });
       }
     }
     setBusy('');
-    if (done) setMsg((m) => m ?? { ok: true, text: `${done} photo${done === 1 ? '' : 's'} added. The site shows them the next time it is loaded.` });
+    if (done && !failed) tell({ ok: true, text: `${done} photo${done === 1 ? '' : 's'} added. The site shows them the next time it is loaded.` });
     load();
   };
   const field = (it: GalleryItem) => edits[it.id] ?? { caption: it.caption, tag: it.tag };
@@ -835,8 +845,8 @@ function GalleryTab() {
   const saveText = async (it: GalleryItem) => {
     const f = field(it);
     if (f.caption === it.caption && f.tag === it.tag) return;
-    try { await adminGalleryUpdate(it.id, f.caption, f.tag); setMsg({ ok: true, text: 'Saved.' }); load(); }
-    catch (err) { setMsg({ ok: false, text: backendError(err) }); }
+    try { await adminGalleryUpdate(it.id, f.caption, f.tag); tell({ ok: true, text: 'Saved.' }); load(); }
+    catch (err) { tell({ ok: false, text: backendError(err) }); }
   };
   const move = async (i: number, d: -1 | 1) => {
     const j = i + d;
@@ -844,11 +854,11 @@ function GalleryTab() {
     const next = [...items];
     [next[i], next[j]] = [next[j], next[i]];
     setItems(next);
-    try { await adminGalleryReorder(next.map((x) => x.id)); } catch (err) { setMsg({ ok: false, text: backendError(err) }); load(); }
+    try { await adminGalleryReorder(next.map((x) => x.id)); } catch (err) { tell({ ok: false, text: backendError(err) }); load(); }
   };
   const remove = async (it: GalleryItem) => {
-    if (!confirm('Remove this photo from the gallery?')) return;
-    try { await adminGalleryDelete(it.id); load(); } catch (err) { setMsg({ ok: false, text: backendError(err) }); }
+    if (!(await ask('Remove this photo?', 'It is taken off the gallery for everyone.', 'Remove'))) return;
+    try { await adminGalleryDelete(it.id); tell({ ok: true, text: 'Photo removed.' }); load(); } catch (err) { tell({ ok: false, text: backendError(err) }); }
   };
 
   return (
@@ -872,7 +882,6 @@ function GalleryTab() {
           <input type="file" accept="image/png,image/jpeg,image/webp" multiple onChange={upload} className="sr-only" aria-label="Upload gallery photos" />
         </label>
         <span className="text-[11px] font-mono text-slate-500">You can choose several at once.</span>
-        {msg && <span role={msg.ok ? 'status' : 'alert'} className={`text-xs font-mono ${msg.ok ? 'text-emerald-400' : 'text-rose-400'}`}>{msg.text}</span>}
       </div>
       {status === 'error' && <Note>Could not load the gallery. Check your connection, or re-run supabase/schema.sql if it was not run yet.</Note>}
       {status === 'ready' && !items.length && <p className="py-10 text-center text-slate-500 text-sm">No photos yet: the gallery is hidden on the site.</p>}
@@ -922,11 +931,11 @@ function AnnouncementsTab() {
 
   const post = (e: React.FormEvent) => {
     e.preventDefault();
-    remoteAddAnnouncement(message.trim()).then(() => { setMessage(''); reload(); }, () => notify('Could not post the announcement.'));
+    remoteAddAnnouncement(message.trim()).then(() => { setMessage(''); tell({ ok: true, text: 'Announcement posted.' }); reload(); }, () => tell({ ok: false, text: 'Could not post the announcement.' }));
   };
-  const remove = (a: Announcement) => {
-    if (!confirm('Delete this announcement?')) return;
-    remoteDeleteAnnouncement(a.id).then(reload, () => notify('Could not delete the announcement.'));
+  const remove = async (a: Announcement) => {
+    if (!(await ask('Delete this announcement?', 'It is taken off the site for everyone.', 'Delete'))) return;
+    remoteDeleteAnnouncement(a.id).then(() => { tell({ ok: true, text: 'Announcement deleted.' }); reload(); }, () => tell({ ok: false, text: 'Could not delete the announcement.' }));
   };
 
   return (
@@ -948,7 +957,7 @@ function AnnouncementsTab() {
               <p className="text-sm text-slate-200">{a.message}</p>
               <p className="text-[10px] font-mono text-slate-500">{new Date(a.created_at).toLocaleString('en-IN')} · {a.active ? 'LIVE' : 'HIDDEN'}</p>
             </div>
-            <button onClick={() => remoteSetAnnouncementActive(a.id, !a.active).then(reload, () => notify('Could not update the announcement.'))} className="px-3 py-1.5 rounded-lg bg-slate-800 text-slate-300 hover:text-white text-[10px] font-mono tracking-widest">
+            <button onClick={() => remoteSetAnnouncementActive(a.id, !a.active).then(reload, () => tell({ ok: false, text: 'Could not update the announcement.' }))} className="px-3 py-1.5 rounded-lg bg-slate-800 text-slate-300 hover:text-white text-[10px] font-mono tracking-widest">
               {a.active ? 'HIDE' : 'SHOW'}
             </button>
             <button onClick={() => remove(a)} aria-label="Delete announcement" className="p-1.5 rounded-lg text-slate-500 hover:text-rose-400 hover:bg-slate-800">
@@ -997,7 +1006,6 @@ function AttendanceTab() {
   const [day, setDay] = useState<0 | 1>(0);
   const [only, setOnly] = useState<'all' | 'in' | 'out'>('all');
   const [busy, setBusy] = useState('');
-  const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
   const [addId, setAddId] = useState('');
 
   const load = () => Promise.all([adminListAttendance(), adminListRegistrations(), adminListProfiles()])
@@ -1018,9 +1026,9 @@ function AttendanceTab() {
   // Every change goes through the same server functions as the scanner, which check who is asking.
   const change = async (id: string, present: boolean, mode: 'entry' | 'event', eventId: string | null, onDay: number) => {
     const where = mode === 'entry' ? `the gate on ${FEST_DAYS[onDay]}` : eventName(eventId);
-    if (!present && !confirm(`Remove the attendance of ${id} at ${where}?`)) return;
+    if (!present && !(await ask('Remove this attendance?', `${id} will no longer be marked present at ${where}.`, 'Remove'))) return;
     setBusy(`${id}:${mode}:${eventId}:${onDay}`);
-    setNote(null);
+    tell(null);
     try {
       if (present) {
         const res = await markPresent(id, mode, eventId, onDay, false);
@@ -1030,15 +1038,15 @@ function AttendanceTab() {
           'not-registered': `${res.name || id} has not booked ${where}.`,
           'wrong-day': `${where} is not on ${FEST_DAYS[onDay]}.`
         };
-        setNote({ ok: res.status === 'marked' || res.status === 'already', text: why[res.status] ?? `${where}: ${res.status}` });
+        tell({ ok: res.status === 'marked' || res.status === 'already', text: why[res.status] ?? `${where}: ${res.status}` });
         if (res.status === 'marked') setAddId('');
       } else {
         const res = await markAbsent(id, mode, eventId, onDay);
-        setNote({ ok: true, text: res.status === 'unmarked' ? `Removed ${id} from ${where}.` : `${id} was not marked at ${where}.` });
+        tell({ ok: true, text: res.status === 'unmarked' ? `Removed ${id} from ${where}.` : `${id} was not marked at ${where}.` });
       }
       await load();
     } catch (e) {
-      setNote({ ok: false, text: backendError(e) });
+      tell({ ok: false, text: backendError(e) });
     } finally {
       setBusy('');
     }
@@ -1114,7 +1122,6 @@ function AttendanceTab() {
         </form>
       )}
 
-      {note && <p role={note.ok ? 'status' : 'alert'} className={`text-xs font-mono ${note.ok ? 'text-emerald-400' : 'text-rose-400'}`}>{note.text}</p>}
       {status === 'error' && <Note>Could not load attendance. Check your connection and that this Google account is an admin.</Note>}
       {status === 'loading' && <p className="text-xs font-mono text-slate-500">Loading…</p>}
 
@@ -1179,7 +1186,6 @@ function AdminsSection() {
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const [who, setWho] = useState('');
   const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
   const load = () => {
     setStatus('loading');
@@ -1192,27 +1198,27 @@ function AdminsSection() {
     const v = who.trim();
     if (!v) return;
     setBusy(true);
-    setMsg(null);
+    tell(null);
     try {
       const r = await adminAddAdmin(/^opt27-/i.test(v) ? v.toUpperCase() : v.toLowerCase());
-      setMsg({ ok: true, text: `${r.name ? `${r.name} (${r.email})` : r.email} is now an admin.` });
+      tell({ ok: true, text: `${r.name ? `${r.name} (${r.email})` : r.email} is now an admin.` });
       setWho('');
       load();
     } catch (err) {
-      setMsg({ ok: false, text: backendError(err) });
+      tell({ ok: false, text: backendError(err) });
     } finally {
       setBusy(false);
     }
   };
 
   const remove = async (a: AdminEntry) => {
-    if (!confirm(`Remove ${a.name ?? a.email} as an admin? They will lose access to this panel straight away.`)) return;
+    if (!(await ask('Remove this admin?', `${a.name ? `${a.name} (${a.email})` : a.email} will lose access to this panel straight away.`, 'Remove'))) return;
     try {
       await adminRemoveAdmin(a.email);
-      setMsg({ ok: true, text: `${a.email} is no longer an admin.` });
+      tell({ ok: true, text: `${a.email} is removed as admin.` });
       load();
     } catch (err) {
-      setMsg({ ok: false, text: backendError(err) });
+      tell({ ok: false, text: backendError(err) });
     }
   };
 
@@ -1239,7 +1245,6 @@ function AdminsSection() {
             <Shield className="w-3.5 h-3.5" /> {busy ? 'ADDING…' : 'ADD ADMIN'}
           </button>
         </div>
-        {msg && <p role={msg.ok ? 'status' : 'alert'} className={`text-xs font-mono ${msg.ok ? 'text-emerald-400' : 'text-rose-400'}`}>{msg.text}</p>}
       </form>
 
       {status === 'error' && <Note>Could not load the admin list.</Note>}
@@ -1296,7 +1301,6 @@ function ScannerAccess() {
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const [id, setId] = useState('');
   const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
   const load = () => {
     setStatus('loading');
@@ -1307,29 +1311,29 @@ function ScannerAccess() {
   const grant = async (e: React.FormEvent) => {
     e.preventDefault();
     const v = id.trim().toUpperCase();
-    if (!/^COS27-\d{4,5}$/.test(v)) { setMsg({ ok: false, text: 'Enter a valid Cosmos ID (for example COS27-4821).' }); return; }
+    if (!/^COS27-\d{4,5}$/.test(v)) { tell({ ok: false, text: 'Enter a valid Cosmos ID (for example COS27-4821).' }); return; }
     setBusy(true);
-    setMsg(null);
+    tell(null);
     try {
       const r = await adminGrantScanner(v);
-      setMsg({ ok: true, text: `${r.name} (${r.optimus_id}) can now open the attendance portal.` });
+      tell({ ok: true, text: `${r.name} (${r.optimus_id}) can now open the attendance portal.` });
       setId('');
       load();
     } catch (err) {
-      setMsg({ ok: false, text: backendError(err) });
+      tell({ ok: false, text: backendError(err) });
     } finally {
       setBusy(false);
     }
   };
 
   const revoke = async (g: ScannerGrant) => {
-    if (!confirm(`Remove attendance-portal access for ${g.name} (${g.optimus_id})?`)) return;
+    if (!(await ask('Remove scanner access?', `${g.name} (${g.optimus_id}) will no longer be able to open the attendance portal.`, 'Remove'))) return;
     try {
       await adminRevokeScanner(g.optimus_id);
-      setMsg({ ok: true, text: `${g.name} (${g.optimus_id}) no longer has attendance-portal access.` });
+      tell({ ok: true, text: `${g.name} (${g.optimus_id}) no longer has attendance-portal access.` });
       load();
     } catch (err) {
-      setMsg({ ok: false, text: backendError(err) });
+      tell({ ok: false, text: backendError(err) });
     }
   };
 
@@ -1357,7 +1361,6 @@ function ScannerAccess() {
             <KeyRound className="w-3.5 h-3.5" /> {busy ? 'ADDING…' : 'GIVE ACCESS'}
           </button>
         </div>
-        {msg && <p role={msg.ok ? 'status' : 'alert'} className={`text-xs font-mono ${msg.ok ? 'text-emerald-400' : 'text-rose-400'}`}>{msg.text}</p>}
       </form>
 
       {status === 'error' && <Note>Could not load the access list. Check your connection and that this Google account is an admin.</Note>}
@@ -1404,7 +1407,6 @@ function CertificateTemplateEditor({ eventId, eventTitle, initialImage, onChange
   const [saved, setSaved] = useState<{ image: string; layout: string } | null>(null);
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [preview, setPreview] = useState('');
   const fileRef = React.useRef<HTMLInputElement>(null);
 
@@ -1434,11 +1436,11 @@ function CertificateTemplateEditor({ eventId, eventTitle, initialImage, onChange
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
-    setMsg(null);
+    tell(null);
     try {
       setImage(await prepareTemplateImage(file));
     } catch (err) {
-      setMsg({ ok: false, text: err instanceof Error && err.message !== 'image' ? err.message : 'Could not read that image.' });
+      tell({ ok: false, text: err instanceof Error && err.message !== 'image' ? err.message : 'Could not read that image.' });
     }
   };
 
@@ -1447,30 +1449,30 @@ function CertificateTemplateEditor({ eventId, eventTitle, initialImage, onChange
 
   const save = async () => {
     setBusy(true);
-    setMsg(null);
+    tell(null);
     try {
       await adminSaveCertificateTemplate(eventId, image, layout);
       setSaved({ image, layout: JSON.stringify(layout) });
-      setMsg({ ok: true, text: `Saved. ${eventTitle} certificates use this design.` });
+      tell({ ok: true, text: `Saved. ${eventTitle} certificates use this design.` });
       onChanged();
     } catch (err) {
-      setMsg({ ok: false, text: backendError(err) });
+      tell({ ok: false, text: backendError(err) });
     } finally {
       setBusy(false);
     }
   };
   const remove = async () => {
-    if (!confirm(`Remove the ${eventTitle} certificate? This event goes back to the built-in COSMOS'27 design.`)) return;
+    if (!(await ask('Remove this certificate?', `${eventTitle} goes back to the built-in COSMOS'27 design.`, 'Remove'))) return;
     setBusy(true);
     try {
       await adminDeleteCertificateTemplate(eventId);
       setImage('');
       setLayout(DEFAULT_LAYOUT);
       setSaved(null);
-      setMsg({ ok: true, text: 'Removed. This event uses the built-in design.' });
+      tell({ ok: true, text: 'Removed. This event uses the built-in design.' });
       onChanged();
     } catch (err) {
-      setMsg({ ok: false, text: backendError(err) });
+      tell({ ok: false, text: backendError(err) });
     } finally {
       setBusy(false);
     }
@@ -1552,7 +1554,6 @@ function CertificateTemplateEditor({ eventId, eventTitle, initialImage, onChange
             <Trash2 className="w-3.5 h-3.5" /> REMOVE
           </button>
         )}
-        {msg && <span role={msg.ok ? 'status' : 'alert'} className={`text-xs font-mono ${msg.ok ? 'text-emerald-400' : 'text-rose-400'}`}>{msg.text}</span>}
       </div>
     </section>
   );
@@ -1565,7 +1566,6 @@ function CertificatesTab() {
   const [saved, setSaved] = useState<Record<string, string>>({});   // event id -> updated_at
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const [open, setOpen] = useState<{ id: string; image?: string; n: number } | null>(null);
-  const [slotMsg, setSlotMsg] = useState<{ id: string; text: string } | null>(null);
   const load = () => adminCertificateTemplates().then(
     (rows) => { setSaved(Object.fromEntries(rows.map((r) => [r.event_id, r.updated_at]))); setStatus('ready'); },
     () => setStatus('error')
@@ -1577,12 +1577,12 @@ function CertificatesTab() {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
-    setSlotMsg(null);
+    tell(null);
     try {
       const image = await prepareTemplateImage(file);
       setOpen({ id, image, n: Date.now() });
     } catch (err) {
-      setSlotMsg({ id, text: err instanceof Error && err.message !== 'image' ? err.message : 'Could not read that image.' });
+      tell({ ok: false, text: err instanceof Error && err.message !== 'image' ? err.message : 'Could not read that image.' });
     }
   };
 
@@ -1633,7 +1633,6 @@ function CertificatesTab() {
                   </button>
                 )}
               </div>
-              {slotMsg?.id === ev.id && <Note>{slotMsg.text}</Note>}
             </div>
           );
         })}
@@ -1935,7 +1934,7 @@ function StayTab() {
 // closing registrations. Both ask before they change what visitors see.
 function SiteSwitches() {
   const [st, setSt] = useState<SiteStatus | null>(null);
-  const [ask, setAsk] = useState<'' | 'maintenance-on' | 'close-reg'>('');
+  const [asking, setAsk] = useState<'' | 'maintenance-on' | 'close-reg'>('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const [preview, setPreview] = useState(false);
@@ -1948,9 +1947,11 @@ function SiteSwitches() {
   }, [preview]);
   useEffect(() => { fetchSiteStatus().then(setSt, () => setErr('Could not read the site switches.')); }, []);
   const flip = async (flag: 'maintenance' | 'registrations_closed', on: boolean) => {
-    setBusy(true); setErr('');
-    try { setSt(await adminSetSiteFlag(flag, on)); setAsk(''); }
-    catch (e) { setErr(backendError(e)); }
+    setBusy(true);
+    try {
+      setSt(await adminSetSiteFlag(flag, on)); setAsk('');
+      tell({ ok: true, text: flag === 'maintenance' ? (on ? 'Maintenance mode is on. Visitors see the maintenance page.' : 'Maintenance mode is off. The site is open again.') : (on ? 'Registrations are closed.' : 'Registrations are open.') });
+    } catch (e) { tell({ ok: false, text: backendError(e) }); }
     finally { setBusy(false); }
   };
   const card = 'p-4 rounded-xl bg-slate-900 border border-slate-800 flex flex-col gap-3';
@@ -1971,7 +1972,7 @@ function SiteSwitches() {
           </div>
           <p className="text-xs text-slate-400">While it is on, visitors see "Under maintenance, please come back tomorrow" instead of the site. This panel, the scanner and your own view of the site keep working.</p>
           <button type="button" onClick={() => setPreview(true)} className="self-start inline-flex items-center gap-1.5 text-[11px] font-mono font-bold tracking-widest text-cyan-300 hover:text-white"><Eye className="w-3.5 h-3.5" /> PREVIEW THE MAINTENANCE PAGE</button>
-          {st && (ask === 'maintenance-on' ? (
+          {st && (asking === 'maintenance-on' ? (
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-xs text-amber-300 font-bold">Turn on maintenance? Visitors will not see the site.</span>
               <button disabled={busy} onClick={() => flip('maintenance', true)} className="px-3 py-2 rounded-lg bg-amber-400 text-black text-xs font-black tracking-widest disabled:opacity-60">YES, TURN ON</button>
@@ -1990,7 +1991,7 @@ function SiteSwitches() {
             {st && sw(st.registrations_open, 'Registrations', st.registrations_open ? 'Open' : 'Closed', '#2fbf71', () => (st.registrations_open ? setAsk('close-reg') : flip('registrations_closed', false)))}
           </div>
           <p className="text-xs text-slate-400">Closing stops new registrations: the site tells visitors they are closed and the server refuses new ones. Passes already booked are not affected.</p>
-          {st && (ask === 'close-reg' ? (
+          {st && (asking === 'close-reg' ? (
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-xs text-amber-300 font-bold">Close registrations? Nobody can register until you reopen them.</span>
               <button disabled={busy} onClick={() => flip('registrations_closed', true)} className="px-3 py-2 rounded-lg bg-rose-600 text-white text-xs font-black tracking-widest disabled:opacity-60">YES, CLOSE</button>

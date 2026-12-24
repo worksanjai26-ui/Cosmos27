@@ -635,7 +635,7 @@ html .cz-nebula { background:
 /* ---- the home solar system: a warm sun behind the logo and an asteroid belt ---- */
 .cz-sunglow { transform-box: fill-box; transform-origin: center; animation: czSun 7s ease-in-out infinite; }
 @keyframes czSun { 50% { transform: scale(1.06); opacity: .85; } }
-.wp-ghost { will-change: transform, opacity; transform-origin: 50% 50%; contain: strict; }
+.wp-ghost { will-change: transform, opacity; transform-origin: 50% 50%; contain: size layout style; }   /* no paint containment: it cut Orbit's rings to the round box */
 /* the stand-in is drawn once and then only moved: its bands and corona hold still while it flies, so the
    browser never has to redraw it (a redraw of a scaled layer every frame is what made the landing stutter) */
 .wp-ghost * { animation-play-state: paused !important; }

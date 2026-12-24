@@ -1,13 +1,13 @@
-/* The certificate's seal: a struck gold medal on two silk ribbons, turning a little so the light runs over it. */
+/* The certificate's seal: a struck gold medal on two silk ribbons, drifting and turning all the way round like the rocks in the sky behind it. */
 import * as THREE from 'three';
 import { cylinder, group, mesh, metal, std, SceneBuilder } from '../kit';
 import { starSolid } from './trophy';
 
 export const seal: SceneBuilder = ({ accent }) => {
-  const root = new THREE.Group();
+  const root = new THREE.Group(), body = group(root);
   const gold = metal(0xeab344, 0.22), pale = metal(0xffe09a, 0.18), deep = metal(0xc98d2a, 0.4);
   for (const m of [gold, pale, deep]) m.envMapIntensity = 2.4;
-  const medal = group(root, [0, 0.14, 0]);
+  const medal = group(body, [0, 0.14, 0]);
 
   // the scalloped edge
   const edge = new THREE.Shape();
@@ -33,16 +33,19 @@ export const seal: SceneBuilder = ({ accent }) => {
   const silk = std(accent, { roughness: 0.42, side: THREE.DoubleSide });
   const ribbons = [-1, 1].map((side) => {
     const shape = new THREE.Shape([[-0.15, 0], [0.15, 0], [0.15, -0.92], [0, -0.78], [-0.15, -0.92]].map(([x, y]) => new THREE.Vector2(x, y)));
-    return mesh(new THREE.ShapeGeometry(shape), silk, { at: [side * 0.2, -0.3, -0.22], rot: [0, 0, side * 0.26], parent: root });
+    return mesh(new THREE.ShapeGeometry(shape), silk, { at: [side * 0.2, -0.3, side * 0.012], rot: [0, 0, side * 0.26], parent: body });
   });
 
   return {
     root,
-    view: { target: [0, -0.14, 0], radius: 0.98, yaw: 0, pitch: 0.04, sway: 0.06, stand: 0 },
+    view: { target: [0, -0.14, 0], radius: 1.06, yaw: 0, pitch: 0.04, sway: 0.06, stand: 0 },
     stillAt: 1.2,
     update: ({ t }) => {
-      medal.rotation.y = Math.sin(t * 0.8) * 0.45;
-      ribbons.forEach((r, i) => { r.rotation.x = Math.sin(t * 1.3 + i * 0.8) * 0.09; r.rotation.y = Math.sin(t * 0.8 - 0.4) * 0.12; });
+      // quicker past its thin edge, slower while a face is towards the visitor
+      const turn = t * 0.75;
+      body.rotation.set(Math.sin(t * 0.55) * 0.16, turn - Math.sin(turn * 2) * 0.42, Math.sin(t * 0.42 + 1) * 0.13);
+      body.position.y = Math.sin(t * 0.9) * 0.05;
+      ribbons.forEach((r, i) => { r.rotation.x = Math.sin(t * 1.3 + i * 0.8) * 0.07; });
     }
   };
 };

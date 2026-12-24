@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { ScanLine, ArrowLeft, LogOut, Camera, CameraOff, Check, X, Keyboard, CircleCheck, CircleX } from 'lucide-react';
+import { ScanLine, ArrowLeft, LogOut, Camera, CameraOff, Check, X, Keyboard, CircleCheck, CircleX, CornerDownLeft } from 'lucide-react';
 import {
   BACKEND_ENABLED, AuthUser, StaffInfo, Lookup, watchUser, signInWithGoogle, signOutUser, backendError,
   fetchMyStaff, lookupParticipant, markPresent, markAbsent
@@ -32,8 +32,23 @@ const festDayNow = (): number => {
 
 type Mode = 'entry' | 'event';
 type Outcome = 'present' | 'already' | 'absent';
-type Logged = { key: number; name: string; id: string; mode: Mode; outcome: Outcome };
-type Flash = { tone: 'ok' | 'warn' | 'bad'; text: string };
+type Logged = { id: string; what: string; at: number };   // what: 'gate' or the event's id, with the day
+// typed: the answer to a typed ID is shown under the ID box, the answer to a scan over the camera
+type Flash = { tone: 'ok' | 'warn' | 'bad'; title: string; text: string; typed?: boolean };
+const clock = new Intl.DateTimeFormat('en-IN', { timeZone: 'Asia/Kolkata', hour: 'numeric', minute: '2-digit', hour12: true });
+const PREFIX = 'COS27-';
+/** Only the digits after COS27- (the whole ID may also be typed or pasted). */
+const digits = (v: string) => v.replace(/^.*-/, '').replace(/\D/g, '').slice(0, 5);
+
+function Result({ f }: { f: Flash }) {
+  const Icon = f.tone === 'bad' ? CircleX : CircleCheck;
+  return (
+    <div role={f.tone === 'bad' ? 'alert' : 'status'} className={`scan-result is-${f.tone}`}>
+      <Icon aria-hidden="true" />
+      <div><b>{f.title}</b><span>{f.text}</span></div>
+    </div>
+  );
+}
 
 function SignIn({ message }: { message?: string }) {
   const [busy, setBusy] = useState(false);
@@ -56,6 +71,8 @@ function SignIn({ message }: { message?: string }) {
   );
 }
 
+const whatOf = (c: { mode: Mode; eventId: string; day: number }) => `${c.mode === 'entry' ? 'gate' : c.eventId}:${c.day}`;
+
 function Scanner({ user, staff }: { user: AuthUser; staff: StaffInfo }) {
   useEffect(() => { markStaffView(); }, []);   // staff in this tab see the real site even during maintenance
   const eventOptions = staff.role === 'admin' || staff.role === 'scanner' ? Object.keys(EVENT_SCHEDULE) : staff.eventIds;
@@ -73,24 +90,45 @@ function Scanner({ user, staff }: { user: AuthUser; staff: StaffInfo }) {
   const [busy, setBusy] = useState(false);
   const [review, setReview] = useState<Lookup | null>(null);   // the participant on screen, waiting for YES / NO
   const [flash, setFlash] = useState<Flash | null>(null);
-  const [log, setLog] = useState<Logged[]>([]);
+  // who was entered in this browser tab (kept through a refresh)
+  const logKey = `cosmos27.scanlog.${user.uid}`;
+  const [log, setLog] = useState<Logged[]>(() => { try { return JSON.parse(sessionStorage.getItem(logKey) ?? '[]'); } catch { return []; } });
+  useEffect(() => { try { sessionStorage.setItem(logKey, JSON.stringify(log)); } catch { /* storage blocked */ } }, [log, logKey]);
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  // At a desk with a mouse and keyboard the cursor always waits in the Cosmos ID box: on opening, after every
+  // answer and after any click, and typing anywhere on the page goes there. (Not on phones: the keyboard would cover the camera.)
+  const idBox = useRef<HTMLInputElement>(null);
+  const reviewing = !!review;
+  useEffect(() => {
+    if (reviewing || !window.matchMedia('(hover: hover) and (pointer: fine)').matches) return;
+    const busyElsewhere = () => /^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName ?? '');
+    const focus = () => idBox.current?.focus({ preventScroll: true });
+    const click = (e: MouseEvent) => { if (e.detail && !busyElsewhere()) focus(); };   // detail 0 = pressed from the keyboard: leave Tab users where they are
+    const change = (e: Event) => { if ((e.target as HTMLElement).tagName === 'SELECT') focus(); };
+    const key = (e: KeyboardEvent) => { if (/^[0-9]$/.test(e.key) && !e.ctrlKey && !e.metaKey && !e.altKey && !busyElsewhere()) focus(); };
+    focus();
+    document.addEventListener('click', click); document.addEventListener('change', change);
+    document.addEventListener('keydown', key); window.addEventListener('focus', focus);
+    return () => {
+      document.removeEventListener('click', click); document.removeEventListener('change', change);
+      document.removeEventListener('keydown', key); window.removeEventListener('focus', focus);
+    };
+  }, [reviewing]);
   const cfg = useRef({ mode, eventId, day });
   cfg.current = { mode, eventId, day };
   const hold = useRef(false);   // true while a lookup is running or a participant is on screen
   const lastSeen = useRef({ code: '', at: 0 });
-  const counter = useRef(0);
   const flashTimer = useRef(0);
 
   const say = (f: Flash | null) => {
     clearTimeout(flashTimer.current);
     setFlash(f);
-    if (f) flashTimer.current = window.setTimeout(() => setFlash(null), 4500);
+    if (f) flashTimer.current = window.setTimeout(() => setFlash(null), 8000);
   };
 
   // Step one: look the QR (or typed ID) up. Nothing is recorded yet.
-  const lookup = useCallback(async (code: string) => {
+  const lookup = useCallback(async (code: string, typed = false) => {
     if (hold.current) return;
     hold.current = true;
     setBusy(true);
@@ -100,7 +138,7 @@ function Scanner({ user, staff }: { user: AuthUser; staff: StaffInfo }) {
       navigator.vibrate?.(40);
     } catch (e) {
       hold.current = false;
-      say({ tone: 'bad', text: backendError(e) });
+      say({ tone: 'bad', title: 'Not entered', text: `${typed ? `${code}: ` : ''}${backendError(e)}`, typed });
       navigator.vibrate?.([120, 60, 120]);
     } finally {
       setBusy(false);
@@ -108,12 +146,16 @@ function Scanner({ user, staff }: { user: AuthUser; staff: StaffInfo }) {
   }, []);
 
   const done = (person: Lookup, outcome: Outcome, f: Flash) => {
-    const { mode: m } = cfg.current;
-    setLog((l) => [{ key: ++counter.current, name: person.name, id: person.optimus_id, mode: m, outcome }, ...l].slice(0, 12));
+    const id = person.optimus_id, what = whatOf(cfg.current);
+    // the history holds who is entered: marking someone absent takes them out again
+    if (outcome !== 'already') setLog((l) => {
+      const rest = l.filter((x) => !(x.id === id && x.what === what));
+      return outcome === 'present' ? [{ id, what, at: Date.now() }, ...rest].slice(0, 500) : rest;
+    });
     lastSeen.current.at = performance.now();   // the same QR is still in front of the camera: do not reopen it
     setReview(null);
     hold.current = false;
-    say(f);
+    say({ ...f, typed: person.manual });
   };
 
   const answer = async (present: boolean) => {
@@ -127,27 +169,38 @@ function Scanner({ user, staff }: { user: AuthUser; staff: StaffInfo }) {
           navigator.vibrate?.(60);
           done(review, 'present', {
             tone: r.warnings?.includes('no-gate-entry') ? 'warn' : 'ok',
-            text: r.warnings?.includes('no-gate-entry')
-              ? `${review.name}: present. Not checked in at the gate on this day, please send them to the gate desk.`
-              : `${review.name}: marked present.`
+            title: 'Entered',
+            text: `${review.optimus_id} · ${review.name}${r.warnings?.includes('no-gate-entry') ? '. Not checked in at the gate on this day, please send them to the gate desk.' : ''}`
           });
         } else if (r.status === 'already') {
-          done(review, 'already', { tone: 'warn', text: `${review.name} was already marked present.` });
+          done(review, 'already', { tone: 'warn', title: 'Already entered', text: `${review.optimus_id} · ${review.name} was entered before.` });
         } else {
           setBusy(false);
-          say({ tone: 'bad', text: r.status === 'no-gate-entry' ? 'Not checked in at the gate yet.' : r.status === 'wrong-day' ? 'This event is on another day.' : 'Not registered for this event.' });
+          say({ tone: 'bad', title: 'Not entered', typed: review.manual, text: r.status === 'no-gate-entry' ? 'Not checked in at the gate yet.' : r.status === 'wrong-day' ? 'This event is on another day.' : 'Not registered for this event.' });
           return;
         }
       } else {
         await markAbsent(review.optimus_id, m, m === 'event' ? ev : null, d);
-        done(review, 'absent', { tone: 'warn', text: `${review.name}: marked absent.` });
+        done(review, 'absent', { tone: 'bad', title: 'Not entered', text: `${review.optimus_id} · ${review.name} is marked absent.` });
       }
     } catch (e) {
-      say({ tone: 'bad', text: backendError(e) });
+      say({ tone: 'bad', title: 'Not entered', text: backendError(e), typed: review.manual });
     } finally {
       setBusy(false);
     }
   };
+
+  // The card of a typed ID answers to the keyboard: Enter = YES (or cancel, when YES is not possible), Esc = cancel.
+  const yesBtn = useRef<HTMLButtonElement>(null), cancelBtn = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!review) return;
+    if (review.manual) (yesBtn.current?.disabled ? cancelBtn.current : yesBtn.current)?.focus({ preventScroll: true });
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') cancelReview(); };
+    window.addEventListener('keydown', esc);
+    return () => window.removeEventListener('keydown', esc);
+  }, [review]);   // eslint-disable-line react-hooks/exhaustive-deps
+  // a held-down Enter must not find someone and mark them in one go
+  const noRepeat = (e: React.KeyboardEvent) => { if (e.repeat) e.preventDefault(); };
 
   const cancelReview = () => { lastSeen.current.at = performance.now(); setReview(null); hold.current = false; };
 
@@ -197,6 +250,8 @@ function Scanner({ user, staff }: { user: AuthUser; staff: StaffInfo }) {
     `scan-seg ${on ? 'scan-seg-on' : 'scan-seg-off'}`;   // the chosen one is the gold plate (like START SCANNING)
   const canEvents = eventOptions.length > 0;
 
+  const shownLog = log.filter((x) => x.what === whatOf({ mode, eventId, day }));   // the gate, or the event being marked
+
   // What the coordinator needs to know before pressing YES.
   const booked = review?.events.find((e) => e.event_id === eventId);
   const atGate = !!review?.entry_days.includes(day);
@@ -213,7 +268,7 @@ function Scanner({ user, staff }: { user: AuthUser; staff: StaffInfo }) {
        The participant's card opens over the camera, so YES / NO is always in view. */
     <div className="scan-app">
       <div className={`${panel} scan-cam`}>
-      {flash && <Note tone={flash.tone}>{flash.text}</Note>}
+      {flash && (!flash.typed || review) && <Result f={flash} />}
         <div className="scan-view relative rounded-xl overflow-hidden bg-slate-950 border border-slate-800 flex items-center justify-center">
           <video ref={videoRef} playsInline muted className={`absolute inset-0 w-full h-full object-cover ${camOn ? '' : 'hidden'}`} />
           <canvas ref={canvasRef} className="hidden" />
@@ -279,6 +334,8 @@ function Scanner({ user, staff }: { user: AuthUser; staff: StaffInfo }) {
 
           <div className="grid grid-cols-2 gap-3 p-5 pt-0">
             <button
+              ref={yesBtn}
+              onKeyDown={noRepeat}
               onClick={() => answer(true)}
               disabled={busy || !!blocker}
               className="py-4 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-base font-black tracking-widest flex items-center justify-center gap-2 disabled:opacity-40"
@@ -293,7 +350,7 @@ function Scanner({ user, staff }: { user: AuthUser; staff: StaffInfo }) {
               <X className="w-6 h-6" /> NO
             </button>
           </div>
-          <button onClick={cancelReview} disabled={busy} className="w-full pb-4 text-[11px] font-mono tracking-widest text-slate-500 hover:text-white">CANCEL · SCAN SOMEONE ELSE</button>
+          <button ref={cancelBtn} onKeyDown={noRepeat} onClick={cancelReview} disabled={busy} className="w-full pb-4 text-[11px] font-mono tracking-widest text-slate-500 hover:text-white">CANCEL · SCAN SOMEONE ELSE</button>
         </div>
       )}
       </div>
@@ -335,44 +392,42 @@ function Scanner({ user, staff }: { user: AuthUser; staff: StaffInfo }) {
       </div>
 
         <form
-          onSubmit={(e) => { e.preventDefault(); const id = manual.trim().toUpperCase(); if (id) { lookup(id); setManual(''); } }}
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!manual || busy || review) return;
+            if (manual.length < 4) { say({ tone: 'bad', title: 'Not entered', text: `${PREFIX}${manual}: type all the digits of the ID.`, typed: true }); idBox.current?.select(); return; }
+            lookup(PREFIX + manual, true); setManual('');
+          }}
           className="scan-type min-w-0"
         >
           <div className="scan-type-t">
             <p className="text-sm font-bold text-white">No QR?</p>
-            <p className="mt-1 text-xs text-slate-400 leading-relaxed">Type the participant's Cosmos ID and find them.</p>
+            <p className="mt-1 text-xs text-slate-400 leading-relaxed">Type the last digits of the Cosmos ID and press Enter.</p>
           </div>
-          <div className="relative">
-            <Keyboard className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
+          <label className="scan-id">
+            <Keyboard aria-hidden="true" />
+            <span>{PREFIX}</span>
             <input
+              ref={idBox}
               value={manual}
-              onChange={(e) => setManual(e.target.value.toUpperCase())}
-              placeholder="COS27-0000"
-              autoCapitalize="characters"
-              spellCheck={false}
-              aria-label="Cosmos ID, if the QR cannot be scanned"
-              className="w-full pl-9 pr-3 py-3 rounded-xl bg-slate-950 border border-slate-800 text-slate-200 text-sm font-mono focus:outline-none focus:border-slate-500"
+              onChange={(e) => setManual(digits(e.target.value))}
+              placeholder="0000"
+              inputMode="numeric"
+              enterKeyHint="go"
+              autoComplete="off"
+              aria-label="Digits of the Cosmos ID after COS27-"
             />
-          </div>
-          <button type="submit" disabled={busy || !!review} className="key-sm">Find participant</button>
+          </label>
+          <button type="submit" disabled={busy || !!review || !manual} className="key-sm"><CornerDownLeft aria-hidden="true" /> Enter</button>
+          {flash?.typed && !review && <Result f={flash} />}
         </form>
 
-      {log.length > 0 && (
-        <div className={`${panel} scan-log`}>
-          <p className="px-4 py-2.5 bg-slate-900 border-b border-slate-800 text-[10px] font-mono tracking-widest text-slate-400">THIS SESSION</p>
-          <ul className="divide-y divide-slate-800/80">
-            {log.map((x) => (
-              <li key={x.key} className="flex items-center justify-between gap-3 px-4 py-2 text-xs">
-                <span className="min-w-0 truncate text-slate-200">{x.name} <span className="font-mono text-slate-500">{x.id}</span></span>
-                <span className={`shrink-0 inline-flex items-center gap-1 font-mono font-bold tracking-widest ${x.outcome === 'absent' ? 'text-rose-300' : x.outcome === 'already' ? 'text-amber-300' : 'text-emerald-300'}`}>
-                  {x.outcome === 'absent' ? <CircleX className="w-3.5 h-3.5" /> : <CircleCheck className="w-3.5 h-3.5" />}
-                  {x.mode === 'entry' ? 'GATE' : 'EVENT'} · {x.outcome === 'absent' ? 'ABSENT' : x.outcome === 'already' ? 'ALREADY' : 'PRESENT'}
-                </span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
+      <div className={`${panel} scan-log ${shownLog.length ? '' : 'is-empty'}`}>
+        <h2><span>History</span><span>{shownLog.length} entered</span></h2>
+        {shownLog.length === 0 ? <p>No one entered yet.</p> : (
+          <ul>{shownLog.map((x) => <li key={x.id}><span>{x.id}</span><time dateTime={new Date(x.at).toISOString()}>{clock.format(x.at).toUpperCase()}</time></li>)}</ul>
+        )}
+      </div>
       </div>
     </div>
   );

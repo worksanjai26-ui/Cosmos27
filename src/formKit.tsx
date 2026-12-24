@@ -22,6 +22,44 @@ export function notify(message: string) {
   timer = window.setTimeout(close, Math.max(5000, message.length * 75));
 }
 
+/* ---- Staff pages: a short message at the bottom of the screen, and a yes / no question ---- */
+export type Told = { ok: boolean; text: string };
+let bar: HTMLDivElement | null = null, barTimer = 0;
+/** Says what just happened at the bottom of the screen, then leaves by itself. `null` takes the message away. */
+export function tell(m: Told | null) {
+  clearTimeout(barTimer); bar?.remove(); bar = null;
+  if (!m) return;
+  const el = document.createElement('div');
+  el.className = `czt ${m.ok ? 'is-ok' : 'is-bad'}`; el.setAttribute('role', m.ok ? 'status' : 'alert');
+  const p = document.createElement('p'); p.textContent = m.text;
+  const x = document.createElement('button'); x.type = 'button'; x.setAttribute('aria-label', 'Close message'); x.textContent = '\u00d7';
+  const close = () => { clearTimeout(barTimer); el.classList.add('is-out'); window.setTimeout(() => el.remove(), 220); if (bar === el) bar = null; };
+  x.onclick = close;
+  el.append(p, x); document.body.append(el); bar = el;
+  barTimer = window.setTimeout(close, Math.max(m.ok ? 4500 : 7000, m.text.length * 75));
+}
+
+/** Asks before something is removed, in the site's own window (not the browser's box). Esc, Cancel or a click outside means no. */
+export function ask(title: string, text: string, yes: string): Promise<boolean> {
+  return new Promise((resolve) => {
+    const d = document.createElement('dialog');
+    d.className = 'czq'; d.setAttribute('aria-labelledby', 'czq-t'); d.setAttribute('aria-describedby', 'czq-p');
+    const h = document.createElement('h2'); h.id = 'czq-t'; h.textContent = title;
+    const p = document.createElement('p'); p.id = 'czq-p'; p.textContent = text;
+    const row = document.createElement('div');
+    const no = document.createElement('button'); no.type = 'button'; no.textContent = 'Cancel';
+    const ok = document.createElement('button'); ok.type = 'button'; ok.textContent = yes; ok.className = 'is-yes';
+    let answer = false;
+    no.onclick = () => d.close();
+    ok.onclick = () => { answer = true; d.close(); };
+    d.onclick = (e) => { if (e.target === d) d.close(); };
+    d.onclose = () => { d.remove(); resolve(answer); };
+    const inner = document.createElement('div'); inner.className = 'czq-in';
+    row.append(no, ok); inner.append(h, p, row); d.append(inner); document.body.append(d);
+    d.showModal(); no.focus();
+  });
+}
+
 /* ---- Names: always in capitals, whatever is typed ---- */
 /** The typed name in capitals, with only what a certificate name may hold. Keeps the cursor where it was. */
 export function capsName(e: ChangeEvent<HTMLInputElement>): string {
