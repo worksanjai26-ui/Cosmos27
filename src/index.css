@@ -2241,3 +2241,36 @@ html .rs-board .cz-world-title { background: none; color: color-mix(in srgb, var
 html .rs-board::before { box-shadow: none; }
 html .rs-board-go { box-shadow: 0 4px 0 color-mix(in srgb, var(--c) 48%, #08040c); }
 html .rs-rail button.is-on::before { box-shadow: none; }
+
+/* "Get your Cosmos ID first": the booking window's look, with a sample ID card beside what the ID is for */
+.rf { display: grid; gap: 1.4rem; padding: 1.5rem 1.5rem 0; align-items: center; }
+@media (min-width: 560px) { .rf { grid-template-columns: 13rem minmax(0, 1fr); gap: 2rem; padding-top: 1.8rem; } }
+.rf-card { width: 13rem; max-width: 100%; margin: 0 auto; border-radius: 14px; overflow: hidden; rotate: -4deg; color: #17122e; background: #f7f4ec; box-shadow: 0 16px 30px -14px #000; }
+.rf-top { display: grid; place-items: center; height: 5.2rem; background: linear-gradient(120deg, #1a1036, #0c1230); border-bottom: 5px solid var(--pc); } .rf-top img { width: 72%; height: auto; }
+.rf-low { display: flex; align-items: center; justify-content: space-between; gap: .6rem; padding: .8rem .9rem .85rem; }
+.rf-low small { display: block; font-size: 12px; font-weight: 600; color: #675f82; } .rf-low b { font-family: var(--cz-title); font-size: 1.15rem; font-weight: 800; line-height: 1.2; }
+.rf-low svg { flex: none; width: 2.5rem; height: 2.5rem; stroke-width: 1.8; }
+.rf-use p { margin: 0 0 .75rem; font-family: var(--cz-title); font-size: 1.2rem; font-weight: 700; line-height: 1.2; color: #fff; }
+.rf-use ul { display: grid; gap: .6rem; margin: 0; padding: 0; list-style: none; }
+.rf-use li { display: flex; align-items: center; gap: .6rem; font-size: 14px; font-weight: 500; color: #d9d4ee; }
+.rf-use svg { flex: none; width: 18px; height: 18px; padding: 3px; border-radius: 50%; color: #17102a; background: var(--pc); stroke-width: 4; }
+.rf-acts { margin: 0; padding: 1.6rem 1.5rem 1.5rem; }
+.rf-acts .reg-go { display: inline-flex; align-items: center; justify-content: center; gap: .55rem; }
+
+/* the accommodation form: plain labels, solid fields, and answers as cards that fill with the page's blue when picked */
+html body .fs-form .fs-lbl { margin-bottom: .5rem; font: 700 14px/1.25 'Space Grotesk', var(--cz-body); letter-spacing: 0; color: #fff; }
+html body .fs-form .fs-input { padding: .72rem .95rem; border-radius: 10px; font: 600 15px/1.3 'Space Grotesk', var(--cz-body); letter-spacing: 0; color: #fff; background: #131c3d; border: 1px solid rgba(169,212,255,.2); clip-path: none; }
+html body .fs-form .fs-input::placeholder { font-style: normal; font-weight: 500; color: #8792b5; }
+html body .fs-form .fs-input:focus { border-color: var(--acc); box-shadow: 0 0 0 3px rgba(var(--rgb),.22); }
+.fs-opt { display: flex; align-items: center; gap: .75rem; min-width: 0; padding: .75rem .9rem; border-radius: 12px; text-align: left; color: #fff; background: #131c3d; box-shadow: inset 0 0 0 1px rgba(169,212,255,.2); transition: background-color .15s ease, scale .1s ease; }
+.fs-opt:hover { background: #1b2752; } .fs-opt:active { scale: .97; }
+.fs-opt svg { flex: none; width: 24px; height: 24px; color: var(--acc-l); }
+.fs-opt b { display: block; font: 700 14.5px/1.25 'Space Grotesk', var(--cz-body); } .fs-opt small { display: block; margin-top: .15rem; font-size: 12.5px; font-weight: 500; line-height: 1.3; color: #a9b4d4; }
+.fs-opt[aria-pressed="true"] { color: #071428; background: linear-gradient(170deg, var(--acc-l), var(--acc) 70%); box-shadow: none; }
+.fs-opt[aria-pressed="true"] svg { color: #071428; } .fs-opt[aria-pressed="true"] small { color: #17365f; }
+.fs-opt:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.fs-opt-s { justify-content: center; padding: .7rem .9rem; }
+.fs-room { animation: fsRoom .25s ease-out; } @keyframes fsRoom { from { opacity: 0; transform: translateY(-6px); } }
+.fs-see { font-size: 13.5px; font-weight: 600; color: var(--acc-l); text-decoration: underline; text-underline-offset: 4px; } .fs-see:hover { color: #fff; }
+@media (max-width: 480px) { .fs-opt:not(.fs-opt-s) { flex-direction: column; align-items: flex-start; gap: .5rem; } }
+@media (prefers-reduced-motion: reduce) { .fs-room { animation: none; } .fs-opt { transition: none; } }

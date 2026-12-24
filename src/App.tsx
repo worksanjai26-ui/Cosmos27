@@ -3219,7 +3219,7 @@ function CertFrame({ children }: { children: React.ReactNode }) {
   );
   return (
     <div className="cert-plate relative mt-6 lg:mt-0">
-      <div className="cert-plate-in relative overflow-hidden px-5 sm:px-12 lg:px-16 pt-10 sm:pt-12 lg:pt-7 pb-8 sm:pb-10 lg:pb-5">
+      <div className="cert-plate-in relative overflow-hidden px-5 sm:px-12 lg:px-16 pt-10 sm:pt-12 lg:pt-7 pb-11 sm:pb-12 lg:pb-10">
         {[['8%', '0%'], ['92%', '12%'], ['100%', '70%'], ['4%', '100%'], ['60%', '100%']].map(([l, t], i) => (
           <span key={i} className="cert-spark" style={{ left: l, top: t, animationDelay: `${0.5 + i * 0.12}s` }} aria-hidden="true" />
         ))}
@@ -4463,10 +4463,9 @@ function GuestSilhouette() {
       {[[24, 30], [170, 44], [150, 18], [40, 120], [178, 140], [16, 196], [120, 30], [64, 14]].map(([x, y], i) => (
         <circle key={i} className="ca-twinkle" style={{ animationDelay: `${i * 0.5}s` }} cx={x} cy={y} r={i % 3 ? 0.9 : 1.4} fill="#fff" opacity=".8" />
       ))}
-      <ellipse cx="100" cy="92" rx="92" ry="22" fill="none" stroke="#a9c2ff" strokeOpacity=".35" strokeWidth="1.2" transform="rotate(-12 100 92)" />
+      <ellipse cx="100" cy="92" rx="92" ry="22" fill="none" stroke="#cfe0ff" strokeOpacity=".5" strokeWidth="1.3" transform="rotate(-12 100 92)" />
       <circle cx="100" cy="86" r="58" fill={`url(#${id}-rim)`} />
       <path d="M100 46c22 0 37 17 37 41 0 17-7 31-17 39 4 8 11 12 24 16 21 8 38 21 42 54H14c4-33 21-46 42-54 13-4 20-8 24-16-10-8-17-22-17-39 0-24 15-41 37-41z" fill={`url(#${id}-fig)`} />
-      <path d="M8 92 A 92 22 0 0 0 192 92" transform="rotate(-12 100 92)" fill="none" stroke="#cfe0ff" strokeOpacity=".55" strokeWidth="1.4" />
     </svg>
   );
 }
@@ -4892,34 +4891,35 @@ function FoodStayPage({ profile }: { profile: Profile | null }) {
                   <button type="button" onClick={() => setEditing(true)} className="tfb tfb-blue mt-4 px-5 py-3 text-xs tracking-[0.2em]">CHANGE ANSWER</button>
                 </div>
               ) : (
-                <form onSubmit={send} noValidate className="mt-4 lg:mt-3 space-y-4 lg:space-y-3 flex-1 flex flex-col">
+                <form onSubmit={send} noValidate className="fs-form mt-4 lg:mt-3 space-y-4 lg:space-y-3 flex-1 flex flex-col">
                   <div className="grid sm:grid-cols-2 gap-3">
                     <div>
-                      <label htmlFor="fs-id" className="fs-lbl">COSMOS ID</label>
-                      <input id="fs-id" value={oid} onChange={(e) => setOid(e.target.value.toUpperCase())} placeholder="COS27-4821" autoComplete="off" maxLength={11} className="fs-input font-mono" />
+                      <label htmlFor="fs-id" className="fs-lbl">Cosmos ID</label>
+                      <input id="fs-id" value={oid} onChange={(e) => setOid(e.target.value.toUpperCase())} placeholder="COS27-4821" autoComplete="off" maxLength={11} className="fs-input" />
                     </div>
                     <div>
-                      <label htmlFor="fs-name" className="fs-lbl">FULL NAME</label>
-                      <input id="fs-name" value={name} onChange={(e) => setName(capsName(e))} placeholder="AS REGISTERED" autoComplete="name" maxLength={60} className="fs-input" />
+                      <label htmlFor="fs-name" className="fs-lbl">Full name</label>
+                      <input id="fs-name" value={name} onChange={(e) => setName(capsName(e))} placeholder="As registered" autoComplete="name" maxLength={60} className="fs-input" />
                     </div>
                   </div>
                   <fieldset>
-                    <legend className="fs-lbl">DO YOU NEED ACCOMMODATION ON THE NIGHT OF FEB 11?</legend>
+                    <legend className="fs-lbl">Do you need a room on the night of Feb 11?</legend>
                     <div className="grid grid-cols-2 gap-3">
                       {([true, false] as const).map((v) => (
-                        <button key={String(v)} type="button" aria-pressed={need === v} onClick={() => setNeed(v)} className={`fs-choice fs-choice-lg ${need === v ? 'is-on' : ''}`}>
-                          {v ? 'YES, I NEED A ROOM' : 'NO, NOT NEEDED'}
+                        <button key={String(v)} type="button" aria-pressed={need === v} onClick={() => setNeed(v)} className="fs-opt">
+                          {v ? <BedDouble aria-hidden="true" /> : <Home aria-hidden="true" />}
+                          <span><b>{v ? 'Yes, I need a room' : 'No, not needed'}</b><small>{v ? 'One night, Feb 11' : 'I have my own place'}</small></span>
                         </button>
                       ))}
                     </div>
                   </fieldset>
                   {need && (
                     <>
-                      <fieldset>
-                        <legend className="fs-lbl">ROOM</legend>
+                      <fieldset className="fs-room">
+                        <legend className="fs-lbl">Which room?</legend>
                         <div className="grid grid-cols-2 gap-3">
                           {STAY_ROOMS.map((r) => (
-                            <button key={r.id} type="button" aria-pressed={room === r.id} onClick={() => setRoom(r.id)} className={`fs-choice ${room === r.id ? 'is-on' : ''}`}>{r.label.toUpperCase()}</button>
+                            <button key={r.id} type="button" aria-pressed={room === r.id} onClick={() => setRoom(r.id)} className="fs-opt fs-opt-s"><span><b>{r.label}</b></span></button>
                           ))}
                         </div>
                       </fieldset>
@@ -4931,8 +4931,8 @@ function FoodStayPage({ profile }: { profile: Profile | null }) {
                     <button type="submit" disabled={!!busy} className="cz-act cz-act-blue disabled:opacity-60">
                       {busy === 'send' ? 'Saving…' : saved?.answer ? 'Save changes' : 'Send answer'}
                     </button>
-                    <button type="button" onClick={lookUp} disabled={!!busy} className="text-xs font-mono font-bold tracking-widest text-cyan-300 hover:text-white underline-offset-4 hover:underline disabled:opacity-60">
-                      {busy === 'check' ? 'CHECKING…' : 'ANSWERED ALREADY? SEE MY ANSWER'}
+                    <button type="button" onClick={lookUp} disabled={!!busy} className="fs-see disabled:opacity-60">
+                      {busy === 'check' ? 'Checking…' : 'Already answered? See my answer'}
                     </button>
                   </div>
                 </form>
@@ -7435,8 +7435,7 @@ export default function App() {
       </main>
 
       {/* ===================== REGISTER MODAL ===================== */}
-      {/* Before an Cosmos ID exists, the "get your ID first" screen wears the colours of the leader
-          page it was opened from (Nebula red, BigBang violet …); the pass form keeps its pass colour. */}
+      {/* The window takes the colour of the pass it was opened for, with or without a Cosmos ID. */}
       {isRegisterOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85" onClick={() => { setIsRegisterOpen(false); setRegisterSuccess(false); }}>
           <div
@@ -7444,10 +7443,10 @@ export default function App() {
             aria-modal="true"
             aria-label="Registration"
             onClick={(e) => e.stopPropagation()}
-            className={`reg-hud hud-box hud-box-xl w-full ${profile && !registerSuccess && !regClosed ? 'reg-book max-w-lg lg:max-w-5xl' : 'max-w-lg'}`}
+            className={`reg-hud hud-box hud-box-xl w-full ${registerSuccess || regClosed ? 'max-w-lg' : profile ? 'reg-book max-w-lg lg:max-w-5xl' : 'reg-book max-w-xl'}`}
             style={{ ['--pc' as string]: CURSOR_HEX[pass.theme] } as React.CSSProperties}
           >
-          <div className={`hud-box-in reg-scroll relative max-h-[92vh] overflow-y-auto ${profile && !registerSuccess && !regClosed ? '' : 'p-6 sm:p-8 lg:px-9 lg:py-6 space-y-6 lg:space-y-4'}`}>
+          <div className={`hud-box-in reg-scroll relative max-h-[92vh] overflow-y-auto ${registerSuccess || regClosed ? 'p-6 sm:p-8 lg:px-9 lg:py-6 space-y-6 lg:space-y-4' : ''}`}>
             <button onClick={() => { setIsRegisterOpen(false); setRegisterSuccess(false); }} aria-label="Close" className="reg-close absolute top-5 right-5 p-2 text-slate-300 hover:text-white">
               <X className="w-5 h-5" />
             </button>
@@ -7460,17 +7459,29 @@ export default function App() {
                 <button onClick={() => { setIsRegisterOpen(false); goMyPass(); }} className="tfb tfb-gold w-full py-4 text-xs tracking-[0.2em]">OPEN MY PASS</button>
               </div>
             ) : !profile && !registerSuccess ? (
-              <div className="text-center space-y-5 py-4">
-                <div className="reg-badge" aria-hidden="true"><span><img src={BASE + 'assets/cosmos-mark.webp'} alt="" /></span></div>
-                <div className="space-y-2">
-                  <h3 className="hud-title text-3xl sm:text-4xl">Get your Cosmos ID first</h3>
-                  <p className="text-sm text-slate-400">
-                    Registration, team entry and certificates all use your Cosmos ID. Get yours in a minute, then come back to register.
-                  </p>
+              // the same window as the pass form (band in the pass's colour), with a sample of the ID they are about to get
+              <div>
+                <div className="reg-band">
+                  <p>Before you book a pass</p>
+                  <h3>Get your Cosmos ID first</h3>
+                  <span>It takes about a minute. Then come back and book.</span>
                 </div>
-                <button onClick={goMyPass} className="idkey w-full">
-                  <QrCode className="w-5 h-5" aria-hidden="true" /> <span>Get Cosmos ID</span>
-                </button>
+                <div className="rf">
+                  <div className="rf-card" aria-hidden="true">
+                    <div className="rf-top"><img src={COSMOS_LOGO_SM} alt="" /></div>
+                    <div className="rf-low"><span><small>Your name</small><b>COS27-0000</b></span><QrCode /></div>
+                  </div>
+                  <div className="rf-use">
+                    <p>One ID for the whole fest</p>
+                    <ul>
+                      {['Book your fest pass', 'Join your hackathon team', 'Get in at the gate', 'Collect your certificate'].map((x) => <li key={x}><Check aria-hidden="true" />{x}</li>)}
+                    </ul>
+                  </div>
+                </div>
+                <div className="reg-acts rf-acts">
+                  <button type="button" onClick={goMyPass} className="tfb tfb-gold reg-go"><QrCode className="w-5 h-5" aria-hidden="true" /> Get Cosmos ID</button>
+                  <button type="button" className="reg-cancel" onClick={() => { setIsRegisterOpen(false); setRegisterSuccess(false); }}>Cancel</button>
+                </div>
               </div>
             ) : !registerSuccess ? (
               <form onSubmit={handleRegisterSubmit} className="reg-form">
