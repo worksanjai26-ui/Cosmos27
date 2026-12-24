@@ -16,7 +16,7 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { canvasTexture, disposeTree, keepShaders, metal, smooth, Tier, EventScene } from './kit';
 import { SCENES } from './scenes';
-import { idleMoment } from '../pageSwitch';
+import { restMoment } from '../pageSwitch';
 
 const tierNow = (): Tier => {
   const c = document.documentElement.classList;
@@ -140,9 +140,9 @@ const drop = (b: Built) => { disposeTree(b.stand.group); disposeTree(b.item.root
 /** Builds the scenes a page opens with once, out of sight, so opening that page finds their shaders ready. */
 export async function warmStages(list: [id: string, accent: string][]) {
   for (const [id, accent] of list) {
-    await idleMoment();
+    await restMoment();
     if (current) return;                       // one is on screen already: leave it alone
-    if (studio === undefined) { studio = makeStudio(tierNow()); await idleMoment(); if (current) return; }
+    if (studio === undefined) { studio = makeStudio(tierNow()); await restMoment(); if (current) return; }
     const box = document.createElement('div');
     await new Promise<void>((done) => { const h = mountEventStage(box, id, accent, done, true); if (!h) done(); else setTimeout(done, 5000); });
     if (current && box.contains(studio?.renderer.domElement ?? null)) current.dispose();

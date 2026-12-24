@@ -67,7 +67,8 @@
       #splash .sp-pct { font-family: 'Cosmos Title', 'Mona Sans', system-ui, sans-serif; font-weight: 700; font-size: clamp(30px, 6vmin, 46px); line-height: 1; color: #fff; font-variant-numeric: tabular-nums; text-shadow: 0 0 24px rgba(168,116,255,.7); }
       #splash .sp-bar { position: relative; width: min(56vw, 260px); height: 2px; margin: 16px 0 18px; border-radius: 2px; background: rgba(190,208,255,.16); }
       #splash .sp-bar i { position: absolute; inset: 0; border-radius: 2px; transform: scaleX(var(--p, 0)); transform-origin: 0 50%; background: linear-gradient(90deg, #4ea8ff, #a874ff 35%, #e0529c 68%, #f5b942); }
-      #splash .sp-bar b { position: absolute; left: calc(var(--p, 0) * 100%); top: 50%; width: 26px; height: 26px; margin: -13px 0 0 -13px; border-radius: 50%;
+      #splash .sp-bar span { position: absolute; inset: 0; transform: translateX(calc(var(--p, 0) * 100%)); }
+      #splash .sp-bar b { position: absolute; left: 0; top: 50%; width: 26px; height: 26px; margin: -13px 0 0 -13px; border-radius: 50%;
         background: radial-gradient(circle closest-side, #fff 0 12%, rgba(255,226,170,.6) 26%, transparent 100%); }
       #splash .sp-name { font-family: 'Cosmos Title', 'Mona Sans', system-ui, sans-serif; font-size: clamp(11px, 2vmin, 14px); line-height: 1; letter-spacing: .42em; margin-right: -.42em; color: #d5def4; }
       @keyframes spFade { to { opacity: 1; } }
@@ -93,7 +94,7 @@
       <div class="sp-quick" aria-hidden="true"><img src="%BASE_URL%assets/cosmos-mark.webp" alt="" /><span><i></i></span></div>
       <div class="sp-core" aria-hidden="true"><div class="sp-pct" id="sp-pct">0%</div></div>
       <div class="sp-body" aria-hidden="true">
-        <div class="sp-bar"><i></i><b></b></div>
+        <div class="sp-bar"><i></i><span><b></b></span></div>
         <div class="sp-name">COSMOS'27</div>
       </div>
     </div>
@@ -103,167 +104,272 @@
       window.__introStart = performance.now();
       (function () {
         var sp = document.getElementById('splash'), pct = document.getElementById('sp-pct'), cv = document.getElementById('sp-sky');
-        var g = cv.getContext('2d'), R = Math.random, TAU = Math.PI * 2;
         var calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;   // still pictures only
-        var W = 0, H = 0, dpr = 1, small = false;
-        var size = function () {
-          W = window.innerWidth; H = window.innerHeight; small = W < 700; dpr = Math.min(window.devicePixelRatio || 1, 1.5);
-          cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
-        };
-        size();
-        var mix = function (a, b, k) { return a + (b - a) * k; }, clamp = function (v) { return v < 0 ? 0 : v > 1 ? 1 : v; };
 
-        // ---- the brushes: a soft grain and a four-point glitter, one of each per colour, painted once ----
-        // white-hot, then the four worlds (SuperNova, Nebula, BigBang, Orbit), then starlight
-        var COLS = ['255,244,222', '245,185,66', '224,82,156', '168,116,255', '78,168,255', '214,226,255'];
-        var brush = function (c, spikes) {
-          var b = document.createElement('canvas'), x = b.getContext('2d'); b.width = b.height = 64; x.translate(32, 32);
-          var gr = x.createRadialGradient(0, 0, 0, 0, 0, spikes ? 16 : 32);
-          gr.addColorStop(0, '#fff'); gr.addColorStop(.14, 'rgba(' + c + ',.95)'); gr.addColorStop(.4, 'rgba(' + c + ',.25)'); gr.addColorStop(1, 'rgba(' + c + ',0)');
-          x.fillStyle = gr; x.fillRect(-32, -32, 64, 64);
-          if (spikes) for (var q = 0; q < 4; q++) {
-            x.rotate(Math.PI / 2); var l = x.createLinearGradient(0, 0, 32, 0); l.addColorStop(0, '#fff'); l.addColorStop(.35, 'rgba(' + c + ',.7)'); l.addColorStop(1, 'rgba(' + c + ',0)');
-            x.fillStyle = l; x.beginPath(); x.moveTo(0, -2.2); x.lineTo(32, 0); x.lineTo(0, 2.2); x.fill();
-          }
-          return b;
-        };
-        var grain = COLS.map(function (c) { return brush(c, false); }), glit = COLS.map(function (c) { return brush(c, true); });
-        // a plain soft haze with no bright middle, for the glow behind the disc
-        var haze = COLS.map(function (c) { var b = document.createElement('canvas'), x = b.getContext('2d'); b.width = b.height = 128; var gr = x.createRadialGradient(64, 64, 0, 64, 64, 64);
-          gr.addColorStop(0, 'rgba(' + c + ',.8)'); gr.addColorStop(.3, 'rgba(' + c + ',.34)'); gr.addColorStop(.6, 'rgba(' + c + ',.09)'); gr.addColorStop(1, 'rgba(' + c + ',0)'); x.fillStyle = gr; x.fillRect(0, 0, 128, 128); return b; });
-        var put = function (img, x, y, s, a) { if (a <= .01) return; g.globalAlpha = a > 1 ? 1 : a; g.drawImage(img, x - s / 2, y - s / 2, s, s); };
-
-        // ---- the stardust: k = 0 at the inner edge of the disc, 1 at the outer ----
-        var N = small ? 620 : 1300, dust = [], share = 1;
-        for (var n = 0; n < N; n++) {
-          var k = Math.pow(R(), 1.25), w = k + (R() - .5) * .22;
-          dust.push({ k: k, a: R() * TAU, h: (R() + R() - 1) * .07, s: R() < .06 ? 11 + R() * 9 : 3.4 + R() * 5, c: R() < .16 ? 5 : w < .12 ? 0 : w < .34 ? 1 : w < .56 ? 2 : w < .78 ? 3 : 4,
-            tw: R() * TAU, ts: 1.5 + R() * 5, born: R() * .6, in: .8 });
-        }
-        // stars that twinkle here and there; sparks: glitter thrown off by puff()
-        var twinkles = [], sparks = [];
-        for (n = 0; n < (small ? 18 : 36); n++) twinkles.push({ t: R() * 2, life: 0 });
-        var spark = function (x, y, vx, vy, c, s, life) { if (sparks.length < (small ? 320 : 760) * share) sparks.push({ x: x, y: y, vx: vx, vy: vy, c: c, s: s, t: 0, life: life, star: R() < .3 }); };
-
-        // the pointer leans the sky a little
-        var mx = 0, my = 0, lx = 0, ly = 0;
-        window.addEventListener('pointermove', function (e) { mx = e.clientX / W - .5; my = e.clientY / H - .5; }, { passive: true });
-
-        var p = 0, opened = 0, launched = 0, last = 0, slow = 0, seen = 0, t0 = window.__introStart, raf = 0;
-        var showP = function () { pct.textContent = Math.round(p * 100) + '%'; sp.style.setProperty('--p', p.toFixed(4)); };
-        var draw = function (now) {
-          if (!cv.isConnected) { stop(); raf = 0; return; }   // the entry page has gone: nothing left to draw on
-          raf = calm ? 0 : requestAnimationFrame(draw);
-          var real = (now - (last || now)) / 1000, dt = Math.min(.05, real); last = now;
-          // a device that cannot keep up gets less dust, not a stutter
-          if (opened && now - opened > 1500 && !launched) { seen++; if (real > .026) slow++; if (seen >= 60) { if (slow > 24 && share > .3) share *= .65; seen = slow = 0; } }
-          var T = now / 1000;
-          // o: 0 = the loading black hole, 1 = the open galaxy. L: LAUNCH pressed, everything rushes past
-          var o = opened ? 1 - Math.pow(1 - clamp((now - opened) / 1900), 4) : 0, L = launched ? clamp((now - launched) / 1100) : 0;
-          if (calm) o = opened ? 1 : 0;
-          lx += (mx - lx) * Math.min(1, dt * 4); ly += (my - ly) * Math.min(1, dt * 4);
-
-          // last frame fades instead of being wiped: every grain draws its own short trail
-          g.setTransform(dpr, 0, 0, dpr, 0, 0);
-          g.globalAlpha = 1; g.globalCompositeOperation = 'destination-out';
-          var fade = calm ? 1 : 1 - Math.exp(-dt * mix(24, 9, L));   // also the share a steady glow adds each frame, so it never builds up
-          g.fillStyle = 'rgba(0,0,0,' + fade.toFixed(3) + ')'; g.fillRect(0, 0, W, H);
-          g.globalCompositeOperation = 'lighter';
-
-          var U = Math.min(W * 1.12, H), cx = W / 2 - lx * 46 * o, cy = H * .41 - ly * 34 * o;
-          var hole = U * .125, r0 = mix(hole * 1.22, U * .16, o), r1 = mix(U * .47, Math.hypot(W, H) * .62, o);
-          var sq = mix(.27, .46, o) + ly * .12 * o, roll = -.24 + lx * .1 * o, cr = Math.cos(roll), sr = Math.sin(roll);
-          var rush = 1 + L * L * 3.2, i, d, x, y;
-
-          // the glow in the middle: grows with the count, flares as it opens, then stays as a faint core
-          var flare = opened && !calm ? Math.exp(-(now - opened) / 260) : 0;
-          g.save(); g.translate(cx, cy); g.rotate(roll); g.scale(1, mix(.62, .5, o));   // it lies along the disc
-          put(haze[3], 0, 0, U * mix(1.3, 2, o), mix(.1 + p * .34, .17, o) * fade);
-          put(haze[1], 0, 0, U * mix(.62, .5, o), mix(p * .4, 0, o) * fade);
-          g.restore();
-          if (flare > .01) { put(haze[0], cx, cy, U * (.7 + (1 - flare) * 1.8), flare * .55 * fade); put(haze[2], cx, cy, U * (1.2 + (1 - flare) * 2.4), flare * .4 * fade); }
-
-          var M = Math.round(N * share);
-          // the loading disc uses all the dust; the open sky keeps none of it, so the page stays clean (LAUNCH brings it back)
-          var keep = 0, extra = Math.max(1 - o, L);
-          var grainAt = function (d, front, idx) {
-            var thin = idx < keep ? mix(1, .8, o) : extra; if (thin < .01) return;
-            var s = Math.sin(d.a); if ((s > 0) !== front) return;
-            var r = mix(r0, r1, d.k) * (1 + d.in * d.in * 2.4) * rush;
-            var ex = Math.cos(d.a) * r, ey = s * r * sq + d.h * r;
-            var a = (.55 + .45 * Math.sin(T * d.ts + d.tw)) * (1 - d.in) * mix(1, .85, o) * mix(1, .72 + s * .28, o) * thin;
-            put(d.s > 9 ? glit[d.c] : grain[d.c], cx + ex * cr - ey * sr, cy + ex * sr + ey * cr, d.s * mix(1, 1.15, o) * (small ? .85 : 1) * (1 + s * .22), a);
+        // Two ways to put the grains on the canvas. glPen: thousands of them in one go by the graphics card. flatPen: one by one,
+        // where there is no WebGL. Both know: begin (fade the last frame), put a brush, lean (draw on a tilted plane),
+        // hole (the black disc), inside (only within a circle; radius 0 = everywhere), end.
+        var flatPen = function (cv) {
+          var g = cv.getContext('2d'), cut = false, d = 1;
+          return {
+            begin: function (dpr, fade) {
+              d = dpr; g.setTransform(d, 0, 0, d, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'destination-out';
+              g.fillStyle = 'rgba(0,0,0,' + fade.toFixed(3) + ')'; g.fillRect(0, 0, cv.width, cv.height); g.globalCompositeOperation = 'lighter';
+            },
+            put: function (img, x, y, s, a) { if (a <= .01) return; g.globalAlpha = a > 1 ? 1 : a; g.drawImage(img, x - s / 2, y - s / 2, s, s); },
+            lean: function (x, y, roll, sy) { g.setTransform(d, 0, 0, d, 0, 0); g.translate(x, y); g.rotate(roll); g.scale(1, sy); },
+            hole: function (x, y, r) { g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1; g.fillStyle = '#010206'; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); g.globalCompositeOperation = 'lighter'; },
+            inside: function (x, y, r) { if (cut) { g.restore(); cut = false; } if (r) { g.save(); cut = true; g.beginPath(); g.arc(x, y, r, 0, 7); g.clip(); } },
+            end: function () { g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; }
           };
-          for (i = 0; i < M; i++) {
-            d = dust[i];
-            if (p > d.born || opened) d.in = calm ? 0 : Math.max(0, d.in - dt * (opened ? 3 : 1.15));
-            d.a += dt * (.35 + 2.1 * (1 - d.k) * (1 - d.k)) * mix(1.25, .2, o) * (1 + d.in * 1.5) * (1 + L * 5);
-            grainAt(d, false, i);
-          }
-          if (o < 1) {   // the hole itself, its ring of bent light, then the near side of the disc passing in front of it
-            var hr = hole * Math.pow(1 - o, 2.2);
-            g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1;
-            g.fillStyle = '#010206'; g.beginPath(); g.arc(cx, cy, hr, 0, TAU); g.fill();
-            g.globalCompositeOperation = 'lighter';
-            // inside the hole: three arms of light spiralling down into it, faint at the rim and gone at the centre,
-            // with a deep violet glow under them (the count sits in the middle, see .sp-core)
-            var vf = fade * Math.pow(1 - o, 3) * (.45 + .55 * p);
-            if (vf > .01) {
-              g.save(); g.beginPath(); g.arc(cx, cy, hr * .98, 0, TAU); g.clip();
-              put(haze[3], cx, cy, hr * 1.9, .3 * vf); put(haze[1], cx, cy, hr * 1.2, .12 * vf);
-              for (var k = 0; k < 3; k++) for (var j = 0; j < 46; j++) {
-                var q = ((j / 46) + T * .22) % 1, rr = hr * (.95 - q * .78), an = k * TAU / 3 + q * 4.6 - T * 1.25;
-                put(grain[(k + j) % 3], cx + Math.cos(an) * rr, cy + Math.sin(an) * rr, U * .026 * (1 - q * .6), (1 - q) * (.35 + .65 * (1 - q)) * .95 * vf);
-              }
-              g.restore();
+        };
+        var glPen = function (cv, dots, hazes, make) {
+          var MAX = 6000, how = { alpha: true, premultipliedAlpha: true, preserveDrawingBuffer: true, antialias: false, depth: false, stencil: false }, g = cv.getContext('webgl2', how);
+          if (!g) return null;
+          // every brush on one sheet: the dots 64 wide, the hazes 128, a black disc 256
+          var sheet = make(1024), x = sheet.getContext('2d'), S = 1024;
+          dots.forEach(function (b, i) { x.drawImage(b, i * 64, 0); b.at = [i * 64 / S, 0, 64 / S]; });
+          hazes.forEach(function (b, i) { x.drawImage(b, i * 128, 64); b.at = [i * 128 / S, 64 / S, 128 / S]; });
+          x.fillStyle = '#010206'; x.beginPath(); x.arc(128, 320, 126, 0, 7); x.fill();
+          var disc = { at: [0, 192 / S, 256 / S] };
+          var part = function (type, code) { var o = g.createShader(type); g.shaderSource(o, code); g.compileShader(o); g.attachShader(prog, o); }, prog = g.createProgram();
+          part(g.VERTEX_SHADER, 'attribute vec2 p; attribute vec3 t; uniform vec2 size; varying vec3 v; varying vec2 at; void main() { v = t; at = p; gl_Position = vec4(p.x / size.x * 2.0 - 1.0, 1.0 - p.y / size.y * 2.0, 0.0, 1.0); }');
+          part(g.FRAGMENT_SHADER, 'precision mediump float; varying vec3 v; varying highp vec2 at; uniform sampler2D sheet; uniform highp vec3 ring; void main() { if (v.x < -0.5) { gl_FragColor = vec4(0.0, 0.0, 0.0, v.z); return; } float cut = ring.z > 0.0 ? clamp(ring.z - distance(at, ring.xy), 0.0, 1.0) : 1.0; gl_FragColor = texture2D(sheet, v.xy) * v.z * cut; }');
+          g.bindAttribLocation(prog, 0, 'p'); g.bindAttribLocation(prog, 1, 't'); g.linkProgram(prog);
+          if (!g.getProgramParameter(prog, g.LINK_STATUS)) return null;
+          g.useProgram(prog);
+          g.bindTexture(g.TEXTURE_2D, g.createTexture());
+          g.pixelStorei(g.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+          g.texImage2D(g.TEXTURE_2D, 0, g.RGBA, g.RGBA, g.UNSIGNED_BYTE, sheet);
+          g.generateMipmap(g.TEXTURE_2D); g.texParameteri(g.TEXTURE_2D, g.TEXTURE_MIN_FILTER, g.LINEAR_MIPMAP_LINEAR);
+          var data = new Float32Array(MAX * 20), idx = new Uint16Array(MAX * 6), n = 0, i;
+          for (i = 0; i < MAX; i++) idx.set([i * 4, i * 4 + 1, i * 4 + 2, i * 4 + 2, i * 4 + 1, i * 4 + 3], i * 6);
+          g.bindBuffer(g.ELEMENT_ARRAY_BUFFER, g.createBuffer()); g.bufferData(g.ELEMENT_ARRAY_BUFFER, idx, g.STATIC_DRAW);
+          g.bindBuffer(g.ARRAY_BUFFER, g.createBuffer()); g.bufferData(g.ARRAY_BUFFER, data.byteLength, g.DYNAMIC_DRAW);
+          g.enableVertexAttribArray(0); g.enableVertexAttribArray(1);
+          g.vertexAttribPointer(0, 2, g.FLOAT, false, 20, 0); g.vertexAttribPointer(1, 3, g.FLOAT, false, 20, 8);
+          g.enable(g.BLEND);
+          var uSize = g.getUniformLocation(prog, 'size'), uRing = g.getUniformLocation(prog, 'ring');
+          var ox = 0, oy = 0, ax = 1, ay = 0, bx = 0, by = 1;
+          var flush = function () { if (!n) return; g.bufferData(g.ARRAY_BUFFER, data.byteLength, g.DYNAMIC_DRAW); g.bufferSubData(g.ARRAY_BUFFER, 0, data.subarray(0, n * 20)); g.drawElements(g.TRIANGLES, n * 6, g.UNSIGNED_SHORT, 0); n = 0; };
+          var quad = function (x, y, h, at, a) {
+            if (n === MAX) flush();
+            for (var k = 0; k < 4; k++) {
+              var px = x + (k & 1 ? h : -h), py = y + (k & 2 ? h : -h), o = n * 20 + k * 5;
+              data[o] = ox + px * ax + py * bx; data[o + 1] = oy + px * ay + py * by;
+              data[o + 2] = at ? at[0] + (k & 1 ? at[2] : 0) : -1; data[o + 3] = at ? at[1] + (k & 2 ? at[2] : 0) : 0; data[o + 4] = a;
             }
-            for (i = 0; i < 150; i++) { var ra = i / 150 * TAU + T * .9, lit = clamp((p * 1.15 - i / 150) * 8); put(grain[i % 3 ? 0 : 1], cx + Math.cos(ra) * hr * 1.04, cy + Math.sin(ra) * hr * 1.04, U * .02, lit * (.62 + .38 * Math.sin(T * 5 + i * .42)) * fade * Math.pow(1 - o, 4)); }
-          }
-          for (i = 0; i < M; i++) grainAt(dust[i], true, i);
-
-          // glitter flashing across the sky
-          for (i = 0; i < twinkles.length * share * mix(.66, 1, o); i++) {
-            d = twinkles[i]; d.t += dt;
-            if (d.t >= d.life) { d.t = 0; d.life = .7 + R() * 1.9; d.x = R() * W; d.y = R() * H; d.s = 9 + Math.pow(R(), 3) * (small ? 24 : 38); d.c = opened || R() < .5 ? 5 : Math.floor(R() * 5); }
-            var f = Math.sin(Math.PI * (calm ? .5 : d.t / d.life)); put(glit[d.c], d.x - lx * d.s, (d.y -= dt * 7) - ly * d.s, d.s * (.6 + f * .4), f * f * mix(.25, .75, o) * (1 - L));
-          }
-          for (i = sparks.length - 1; i >= 0; i--) {
-            d = sparks[i]; d.t += dt; if (d.t > d.life) { sparks[i] = sparks[sparks.length - 1]; sparks.pop(); continue; }
-            var dr = Math.exp(-dt * 1.5); d.vx *= dr; d.vy = d.vy * dr + 9 * dt; d.x += d.vx * dt; d.y += d.vy * dt;
-            var e = 1 - d.t / d.life; put((d.star ? glit : grain)[d.c], d.x, d.y, d.s * (.5 + e * .5), e * (.6 + .4 * Math.sin(T * 17 + d.s * 9)));
-          }
-          g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
+            n++;
+          };
+          return {
+            begin: function (dpr, fade) {
+              g.viewport(0, 0, cv.width, cv.height); g.uniform2f(uSize, cv.width / dpr, cv.height / dpr);
+              g.blendFunc(g.ZERO, g.ONE_MINUS_SRC_ALPHA); quad(0, 0, 1e4, null, fade); flush(); g.blendFunc(g.ONE, g.ONE);
+            },
+            put: function (b, x, y, s, a) { if (a > .01) quad(x, y, s / 2, b.at, a > 1 ? 1 : a); },
+            lean: function (x, y, roll, sy) { ox = x; oy = y; ax = Math.cos(roll); ay = Math.sin(roll); bx = -ay * sy; by = ax * sy; },
+            hole: function (x, y, r) { flush(); g.blendFunc(g.ONE, g.ONE_MINUS_SRC_ALPHA); quad(x, y, r * 128 / 126, disc.at, 1); flush(); g.blendFunc(g.ONE, g.ONE); },
+            inside: function (x, y, r) { flush(); g.uniform3f(uRing, x, y, r); },
+            end: flush
+          };
         };
-        var stop = function () { cancelAnimationFrame(raf); window.removeEventListener('resize', onResize); };
-        var onResize = function () { size(); if (calm) draw(performance.now()); };
-        window.addEventListener('resize', onResize);
 
-        // the hole bursts open into the galaxy
-        var open = function () {
-          if (opened) return; p = 1; opened = performance.now(); clearInterval(tick);
-          if (calm) draw(opened);
+        // The drawing. It uses nothing of the page, because it runs in a thread of its own wherever it can: the site is being
+        // built meanwhile, and the black hole must turn smoothly through all of it. Returns what the page can tell it.
+        var hole = function (cv, W, H, dpr, calm, age, make, shown) {
+          var drawn = 0, R = Math.random, TAU = Math.PI * 2, small = W < 700;
+          var size = function (w, h, d) { if (cv.width === Math.round(w * d) && cv.height === Math.round(h * d)) return; W = w; H = h; dpr = d; small = W < 700; cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); };
+          size(W, H, dpr);
+          var mix = function (a, b, k) { return a + (b - a) * k; }, clamp = function (v) { return v < 0 ? 0 : v > 1 ? 1 : v; };
+
+          // ---- the brushes: a soft grain and a four-point glitter, one of each per colour, painted once ----
+          // white-hot, then the four worlds (SuperNova, Nebula, BigBang, Orbit), then starlight
+          var COLS = ['255,244,222', '245,185,66', '224,82,156', '168,116,255', '78,168,255', '214,226,255'];
+          var brush = function (c, spikes) {
+            var b = make(64), x = b.getContext('2d'); x.translate(32, 32);
+            var gr = x.createRadialGradient(0, 0, 0, 0, 0, spikes ? 16 : 32);
+            gr.addColorStop(0, '#fff'); gr.addColorStop(.14, 'rgba(' + c + ',.95)'); gr.addColorStop(.4, 'rgba(' + c + ',.25)'); gr.addColorStop(1, 'rgba(' + c + ',0)');
+            x.fillStyle = gr; x.fillRect(-32, -32, 64, 64);
+            if (spikes) for (var q = 0; q < 4; q++) {
+              x.rotate(Math.PI / 2); var l = x.createLinearGradient(0, 0, 32, 0); l.addColorStop(0, '#fff'); l.addColorStop(.35, 'rgba(' + c + ',.7)'); l.addColorStop(1, 'rgba(' + c + ',0)');
+              x.fillStyle = l; x.beginPath(); x.moveTo(0, -2.2); x.lineTo(32, 0); x.lineTo(0, 2.2); x.fill();
+            }
+            return b;
+          };
+          var grain = COLS.map(function (c) { return brush(c, false); }), glit = COLS.map(function (c) { return brush(c, true); });
+          // a plain soft haze with no bright middle, for the glow behind the disc
+          var haze = COLS.map(function (c) { var b = make(128), x = b.getContext('2d'); var gr = x.createRadialGradient(64, 64, 0, 64, 64, 64);
+            gr.addColorStop(0, 'rgba(' + c + ',.8)'); gr.addColorStop(.3, 'rgba(' + c + ',.34)'); gr.addColorStop(.6, 'rgba(' + c + ',.09)'); gr.addColorStop(1, 'rgba(' + c + ',0)'); x.fillStyle = gr; x.fillRect(0, 0, 128, 128); return b; });
+          var pen = glPen(cv, grain.concat(glit), haze, make) || flatPen(cv), put = pen.put;
+
+          // ---- the stardust: k = 0 at the inner edge of the disc, 1 at the outer ----
+          var N = small ? 620 : 1300, dust = [], share = 1;
+          for (var n = 0; n < N; n++) {
+            var k = Math.pow(R(), 1.25), w = k + (R() - .5) * .22;
+            dust.push({ k: k, a: R() * TAU, h: (R() + R() - 1) * .07, s: R() < .06 ? 11 + R() * 9 : 3.4 + R() * 5, c: R() < .16 ? 5 : w < .12 ? 0 : w < .34 ? 1 : w < .56 ? 2 : w < .78 ? 3 : 4,
+              tw: R() * TAU, ts: 1.5 + R() * 5, born: R() * .6, in: .8 });
+          }
+          // stars that twinkle here and there; sparks: glitter thrown off by puff()
+          var twinkles = [], sparks = [];
+          for (n = 0; n < (small ? 18 : 36); n++) twinkles.push({ t: R() * 2, life: 0 });
+          var spark = function (x, y, vx, vy, c, s, life) { if (sparks.length < (small ? 320 : 760) * share) sparks.push({ x: x, y: y, vx: vx, vy: vy, c: c, s: s, t: 0, life: life, star: R() < .3 }); };
+
+          // the pointer leans the sky a little
+          var mx = 0, my = 0, lx = 0, ly = 0;
+          var p = 0, ending = false, opened = 0, launched = 0, last = 0, slow = 0, seen = 0, t0 = performance.now() - age, raf = 0;
+          var draw = function () {
+            var now = performance.now();
+            if (++drawn === (calm ? 1 : 4)) shown();
+            raf = calm ? 0 : requestAnimationFrame(draw);
+            // the count climbs towards 99 % while the site loads (the page says when it is done)
+            if (!opened && !ending) p = Math.max(p, .99 * (1 - Math.exp(-(now - t0) / 1050)));
+            var real = (now - (last || now)) / 1000, dt = Math.min(.05, real); last = now;
+            // a device that cannot keep up gets less dust, not a stutter
+            if (opened && now - opened > 1500 && !launched) { seen++; if (real > .026) slow++; if (seen >= 60) { if (slow > 24 && share > .3) share *= .65; seen = slow = 0; } }
+            var T = now / 1000;
+            // o: 0 = the loading black hole, 1 = the open galaxy. L: LAUNCH pressed, everything rushes past
+            var o = opened ? 1 - Math.pow(1 - clamp((now - opened) / 1900), 4) : 0, L = launched ? clamp((now - launched) / 1100) : 0;
+            if (calm) o = opened ? 1 : 0;
+            lx += (mx - lx) * Math.min(1, dt * 4); ly += (my - ly) * Math.min(1, dt * 4);
+
+            // last frame fades instead of being wiped: every grain draws its own short trail
+            var fade = calm ? 1 : 1 - Math.exp(-dt * mix(24, 9, L));   // also the share a steady glow adds each frame, so it never builds up
+            pen.begin(dpr, fade);
+
+            var U = Math.min(W * 1.12, H), cx = W / 2 - lx * 46 * o, cy = H * .41 - ly * 34 * o;
+            var hole = U * .125, r0 = mix(hole * 1.22, U * .16, o), r1 = mix(U * .47, Math.hypot(W, H) * .62, o);
+            var sq = mix(.27, .46, o) + ly * .12 * o, roll = -.24 + lx * .1 * o, cr = Math.cos(roll), sr = Math.sin(roll);
+            var rush = 1 + L * L * 3.2, i, d, x, y;
+
+            // the glow in the middle: grows with the count, flares as it opens, then stays as a faint core
+            var flare = opened && !calm ? Math.exp(-(now - opened) / 260) : 0;
+            pen.lean(cx, cy, roll, mix(.62, .5, o));   // it lies along the disc
+            put(haze[3], 0, 0, U * mix(1.3, 2, o), mix(.1 + p * .34, .17, o) * fade);
+            put(haze[1], 0, 0, U * mix(.62, .5, o), mix(p * .4, 0, o) * fade);
+            pen.lean(0, 0, 0, 1);
+            if (flare > .01) { put(haze[0], cx, cy, U * (.7 + (1 - flare) * 1.8), flare * .55 * fade); put(haze[2], cx, cy, U * (1.2 + (1 - flare) * 2.4), flare * .4 * fade); }
+
+            var M = Math.round(N * share);
+            // the loading disc uses all the dust; the open sky keeps none of it, so the page stays clean (LAUNCH brings it back)
+            var keep = 0, extra = Math.max(1 - o, L);
+            var grainAt = function (d, front, idx) {
+              var thin = idx < keep ? mix(1, .8, o) : extra; if (thin < .01) return;
+              var s = Math.sin(d.a); if ((s > 0) !== front) return;
+              var r = mix(r0, r1, d.k) * (1 + d.in * d.in * 2.4) * rush;
+              var ex = Math.cos(d.a) * r, ey = s * r * sq + d.h * r;
+              var a = (.55 + .45 * Math.sin(T * d.ts + d.tw)) * (1 - d.in) * mix(1, .85, o) * mix(1, .72 + s * .28, o) * thin;
+              put(d.s > 9 ? glit[d.c] : grain[d.c], cx + ex * cr - ey * sr, cy + ex * sr + ey * cr, d.s * mix(1, 1.15, o) * (small ? .85 : 1) * (1 + s * .22), a);
+            };
+            for (i = 0; i < M; i++) {
+              d = dust[i];
+              if (p > d.born || opened) d.in = calm ? 0 : Math.max(0, d.in - dt * (opened ? 3 : 1.15));
+              d.a += dt * (.35 + 2.1 * (1 - d.k) * (1 - d.k)) * mix(1.25, .2, o) * (1 + d.in * 1.5) * (1 + L * 5);
+              grainAt(d, false, i);
+            }
+            if (o < 1) {   // the hole itself, its ring of bent light, then the near side of the disc passing in front of it
+              var hr = hole * Math.pow(1 - o, 2.2);
+              pen.hole(cx, cy, hr);
+              // inside the hole: three arms of light spiralling down into it, faint at the rim and gone at the centre,
+              // with a deep violet glow under them (the count sits in the middle, see .sp-core)
+              var vf = fade * Math.pow(1 - o, 3) * (.45 + .55 * p);
+              if (vf > .01) {
+                pen.inside(cx, cy, hr * .98);
+                put(haze[3], cx, cy, hr * 1.9, .3 * vf); put(haze[1], cx, cy, hr * 1.2, .12 * vf);
+                for (var k = 0; k < 3; k++) for (var j = 0; j < 46; j++) {
+                  var q = ((j / 46) + T * .22) % 1, rr = hr * (.95 - q * .78), an = k * TAU / 3 + q * 4.6 - T * 1.25;
+                  put(grain[(k + j) % 3], cx + Math.cos(an) * rr, cy + Math.sin(an) * rr, U * .026 * (1 - q * .6), (1 - q) * (.35 + .65 * (1 - q)) * .95 * vf);
+                }
+                pen.inside(0, 0, 0);
+              }
+              for (i = 0; i < 150; i++) { var ra = i / 150 * TAU + T * .9, lit = clamp((p * 1.15 - i / 150) * 8); put(grain[i % 3 ? 0 : 1], cx + Math.cos(ra) * hr * 1.04, cy + Math.sin(ra) * hr * 1.04, U * .02, lit * (.62 + .38 * Math.sin(T * 5 + i * .42)) * fade * Math.pow(1 - o, 4)); }
+            }
+            for (i = 0; i < M; i++) grainAt(dust[i], true, i);
+
+            // glitter flashing across the sky
+            for (i = 0; i < twinkles.length * share * mix(.66, 1, o); i++) {
+              d = twinkles[i]; d.t += dt;
+              if (d.t >= d.life) { d.t = 0; d.life = .7 + R() * 1.9; d.x = R() * W; d.y = R() * H; d.s = 9 + Math.pow(R(), 3) * (small ? 24 : 38); d.c = opened || R() < .5 ? 5 : Math.floor(R() * 5); }
+              var f = Math.sin(Math.PI * (calm ? .5 : d.t / d.life)); put(glit[d.c], d.x - lx * d.s, (d.y -= dt * 7) - ly * d.s, d.s * (.6 + f * .4), f * f * mix(.25, .75, o) * (1 - L));
+            }
+            for (i = sparks.length - 1; i >= 0; i--) {
+              d = sparks[i]; d.t += dt; if (d.t > d.life) { sparks[i] = sparks[sparks.length - 1]; sparks.pop(); continue; }
+              var dr = Math.exp(-dt * 1.5); d.vx *= dr; d.vy = d.vy * dr + 9 * dt; d.x += d.vx * dt; d.y += d.vy * dt;
+              var e = 1 - d.t / d.life; put((d.star ? glit : grain)[d.c], d.x, d.y, d.s * (.5 + e * .5), e * (.6 + .4 * Math.sin(T * 17 + d.s * 9)));
+            }
+            pen.end();
+          };
+          var still = function () { if (calm) draw(); };
+          if (calm) draw(); else raf = requestAnimationFrame(draw);
+          return {
+            size: function (w, h, d) { size(w, h, d); still(); },
+            look: function (x, y) { mx = x; my = y; },
+            count: function (v) { ending = true; p = v; still(); },
+            // the hole bursts open into the galaxy
+            open: function () { if (!opened) { p = 1; opened = performance.now(); still(); } },
+            show: function () { launched = 0; if (calm) draw(); else if (!raf) { last = 0; raf = requestAnimationFrame(draw); } },
+            stop: function () { cancelAnimationFrame(raf); raf = 0; },
+            launch: function () { if (!launched) launched = performance.now(); },
+            puff: function (x, y, n, back) { for (var q = 0; q < n; q++) { var a = R() * TAU, v = 30 + R() * 150; spark(x, y, Math.cos(a) * v - back, Math.sin(a) * v * 1.2, R() < .4 ? 0 : R() < .6 ? 1 : 5, 7 + R() * 14, .4 + R() * .7); } }
+          };
         };
+
+        // main.tsx waits for this before it builds the site: from then on the black hole turns by itself
+        var moving; window.__introMoving = new Promise(function (r) { moving = r; setTimeout(r, 700); });
+        var ratio = function () { return Math.min(window.devicePixelRatio || 1, 1.5); };
+        var tell;   // tell(what, [values])
+        var here = function () {
+          var h = hole(cv, window.innerWidth, window.innerHeight, ratio(), calm, performance.now() - window.__introStart, function (n) { var b = document.createElement('canvas'); b.width = b.height = n; return b; }, moving);
+          tell = function (what, v) { h[what].apply(null, v || []); };
+        };
+        var threaded = false;
+        try { threaded = !!(window.Worker && cv.transferControlToOffscreen && new OffscreenCanvas(1, 1).getContext('2d')); } catch (e) {}
+        if (threaded) {
+          var code = 'var h, flatPen = ' + flatPen + ', glPen = ' + glPen + ', hole = ' + hole + ';onmessage = function (e) { var d = e.data; if (d.cv) { h = hole(d.cv, d.w, d.h, d.dpr, d.calm, d.age, function (n) { return new OffscreenCanvas(n, n); }, function () { postMessage(2); }); postMessage(1); } else h[d.what].apply(null, d.v); };';
+          var up = false, w = new Worker(URL.createObjectURL(new Blob([code], { type: 'text/javascript' }))), off = cv.transferControlToOffscreen();
+          w.onmessage = function (e) { up = true; if (e.data === 2) moving(); };
+          // no thread after all: a fresh canvas, drawn from here
+          w.onerror = function () { if (up) return; up = true; var c = document.createElement('canvas'); c.id = cv.id; cv.replaceWith(c); cv = c; here(); };
+          tell = function (what, v) { w.postMessage({ what: what, v: v || [] }); };
+          w.postMessage({ cv: off, w: window.innerWidth, h: window.innerHeight, dpr: ratio(), calm: calm, age: performance.now() - window.__introStart }, [off]);
+        } else here();
+
+        var p = 0, opened = false, running = true, t0 = window.__introStart;
+        window.addEventListener('pointermove', function (e) { if (running) tell('look', [e.clientX / window.innerWidth - .5, e.clientY / window.innerHeight - .5]); }, { passive: true });
+        window.addEventListener('resize', function () { if (running) tell('size', [window.innerWidth, window.innerHeight, ratio()]); });
+        // once the entry page has gone there is nothing left to draw on
+        var watch = 0, rest = function () { clearInterval(watch); watch = setInterval(function () { if (!cv.isConnected) { running = false; tell('stop'); clearInterval(watch); } }, 300); };
+
+        // The line fills by itself (an animation the browser runs apart from the page); the number follows as the page can.
+        var climb = function (t) { return .99 * (1 - Math.exp(-t / 1050)); }, runs = [];
+        var line = sp.querySelector('.sp-bar i'), dot = sp.querySelector('.sp-bar span');
+        if (line.animate && !calm) {
+          var a = [], b = [];
+          for (var q = 0; q <= 40; q++) { var v = climb(q * 200); a.push({ transform: 'scaleX(' + v + ')' }); b.push({ transform: 'translateX(' + v * 100 + '%)' }); }
+          runs = [line.animate(a, { duration: 8000, fill: 'forwards' }), dot.animate(b, { duration: 8000, fill: 'forwards' })];
+        }
+        var showP = function () { pct.textContent = Math.round(p * 100) + '%'; sp.style.setProperty('--p', p.toFixed(4)); };
+        var open = function () { if (opened) return; opened = true; clearInterval(tick); tell('open'); rest(); };
 
         // The count climbs towards 99 % while the site loads; once App.tsx adds .sp-out it runs to 100 % and the hole bursts open.
         var tick = setInterval(function () {
           if (opened) return;
           if (!document.getElementById('splash')) { clearInterval(tick); return; }
           if (sp.classList.contains('sp-out')) {
-            p = 1 - p < .01 ? 1 : p + (1 - p) * .4; showP();
+            runs.forEach(function (x) { x.cancel(); }); runs = [];
+            p = 1 - p < .01 ? 1 : p + (1 - p) * .4; showP(); tell('count', [p]);
             if (p === 1) open();
             return;
           }
-          p = Math.max(p, .99 * (1 - Math.exp(-(performance.now() - t0) / 1050))); showP();
-          if (calm) draw(performance.now());
+          p = Math.max(p, climb(performance.now() - t0)); showP();
+          if (calm) tell('count', [p]);
         }, 33);
-        if (!calm) raf = requestAnimationFrame(draw);
         // App.tsx: show() once the canvas is on the entry page (it starts again if it had stopped), launch() when LAUNCH is
         // pressed, puff() for a burst of glitter at a point
         window.__galaxy = {
-          canvas: cv,
-          show: function () { open(); launched = 0; if (calm) { draw(performance.now()); return; } if (!raf) { last = 0; size(); window.addEventListener('resize', onResize); raf = requestAnimationFrame(draw); } },
-          launch: function () { if (!launched) launched = performance.now(); },
-          puff: function (x, y, n, back) { for (var q = 0; q < n; q++) { var a = R() * TAU, v = 30 + R() * 150; spark(x, y, Math.cos(a) * v - back, Math.sin(a) * v * 1.2, R() < .4 ? 0 : R() < .6 ? 1 : 5, 7 + R() * 14, .4 + R() * .7); } }
+          get canvas() { return cv; },
+          show: function () { open(); running = true; tell('size', [window.innerWidth, window.innerHeight, ratio()]); tell('show'); rest(); },
+          launch: function () { tell('launch'); },
+          puff: function (x, y, n, back) { tell('puff', [x, y, n, back]); }
         };
       })();
     </script>

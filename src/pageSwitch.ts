@@ -5,7 +5,10 @@
 const MOVE = 1050;   // the planet's flight and the entrance of the page
 let quietAt = 0;
 
-export const pageSwitched = () => { quietAt = performance.now() + MOVE; };
+const listeners = new Set<(ms: number) => void>();
+export const pageSwitched = () => { quietAt = performance.now() + MOVE; listeners.forEach((f) => f(MOVE)); };
+/** Tells `f` of every page change and how long it takes. Returns a function that stops it. */
+export const onPageSwitch = (f: (ms: number) => void) => { listeners.add(f); return () => { listeners.delete(f); }; };
 export const isCalm = () => performance.now() >= quietAt;
 
 /** Runs `fn` when no page change is under way (at once if there is none). Returns a function that cancels it. */
@@ -30,3 +33,17 @@ const read = () => { view.y = window.scrollY; view.h = Math.max(1, window.innerH
 read();
 window.addEventListener('scroll', read, { passive: true });
 window.addEventListener('resize', read);
+
+/** For work that would be felt: at once behind the loading screen, later only while the visitor's hands are still. */
+let touched = 0;
+for (const t of ['pointermove', 'pointerdown', 'wheel', 'touchmove', 'keydown', 'scroll'] as const) window.addEventListener(t, () => { touched = performance.now(); }, { passive: true });
+export const restMoment = async () => {
+  const covered = () => { const s = document.getElementById('splash'); return !!s && !s.classList.contains('sp-out'); };
+  if (covered()) { await new Promise((r) => setTimeout(r)); return; }
+  do await new Promise((r) => setTimeout(r, 250)); while (performance.now() - touched < 1200 || document.hidden);
+  await idleMoment();
+};
+
+/** Settles once every place in space is prepared (Space.tsx), or there is no 3D. */
+export let spaceMade: () => void = () => {};
+export const spaceWarm = new Promise<void>((done) => { spaceMade = done; });

@@ -214,9 +214,9 @@ export const supernova: PlaceMaker = ({ u, on, sky, many }) => {
 export const nebula: PlaceMaker = ({ u, on, sky, many, photo }) => {
   const R = seeded(1656), t = { value: 0 }, uniforms = { ...u, on, t, map: { value: sky }, photo: { value: photo } };
   // read the photo small, to know where its light is; every point takes its place and its colour from it
-  const N = 300, c = document.createElement('canvas');
-  c.width = c.height = N;
-  const pen = c.getContext('2d', { willReadFrequently: true })!;
+  const N = 300, c = typeof document === 'undefined' ? new OffscreenCanvas(N, N) : Object.assign(document.createElement('canvas'), { width: N, height: N });
+  const pen = c.getContext('2d', { willReadFrequently: true }) as CanvasRenderingContext2D;
+  if (!photo!.flipY) { pen.translate(0, N); pen.scale(1, -1); }   // read upside down already for the graphics card
   pen.drawImage(photo!.image as CanvasImageSource, 0, 0, N, N);
   const px = pen.getImageData(0, 0, N, N).data, sum = new Float32Array(N * N);
   let total = 0;

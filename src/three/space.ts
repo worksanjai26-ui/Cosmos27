@@ -9,6 +9,8 @@
  *
  *  Moving the pointer looks around and leaves the view gliding; holding the button and dragging (or swiping sideways)
  *  turns space with the hand and lets it coast; scrolling flies onwards. Nothing here takes clicks from the page.
+ *  It knows nothing of the page: spaceHost.ts tells it what happens there (Word), so it can run in a thread of its own
+ *  (spaceWorker.ts) and nothing it does can hold up the page, nor the page hold up space.
  *  It draws fewer pixels when a device cannot keep up, rests while the tab is hidden, and is a single still picture
  *  for reduced motion.
  * ------------------------------------------------------------------ */
@@ -16,10 +18,17 @@ import * as THREE from 'three';
 import { PLACES, STAND, type PlaceKey } from './places';
 import type { Step } from './placeKit';
 import { skyAt } from './lives';
-import { idleMoment, isCalm, view } from '../pageSwitch';
 
 export type SpaceScene = 'logo' | 'full' | PlaceKey;
-export type SpaceHandle = { setScene: (scene: SpaceScene) => void; dispose: () => void };
+export type SpaceSetup = { low: boolean; weak: boolean; still: boolean; base: string; first: SpaceScene; w: number; h: number; dpr: number; y: number; vh: number };
+/** What the page tells space. middle: where a world's story is told (shares of the window). busy: a page is changing, for `ms`. */
+export type Word =
+  | { k: 'scene'; scene: SpaceScene } | { k: 'middle'; x: number; y: number; r: number } | { k: 'size'; w: number; h: number; dpr: number }
+  | { k: 'scroll'; y: number; h: number } | { k: 'busy'; ms: number } | { k: 'hidden'; hidden: boolean } | { k: 'warp' }
+  | { k: 'look'; x: number; y: number } | { k: 'nudge'; dx: number; dy: number } | { k: 'grab' } | { k: 'drag'; dx: number; dy: number; mouse: boolean } | { k: 'drop' };
+/** What space answers. shown: the first picture is up. ready: every place is prepared. lost: the pictures cannot be had. */
+export type Answer = 'shown' | 'ready' | 'lost';
+export type SpaceCore = { hear: (w: Word) => void; dispose: () => void };
 const LIGHT: Record<SpaceScene, [number, number, number]> = {
   logo: [1, 1, 1], full: [1, 1, 1], supernova: [1.25, 0.82, 0.58], nebula: [0.5, 0.62, 1.1], bigbang: [0.86, 0.78, 1.25], orbit: [0.6, 0.95, 1.2],
   food: [1.2, 0.9, 0.66], mypass: [0.72, 0.9, 1.2], certificate: [1.2, 0.98, 0.7]
@@ -119,18 +128,29 @@ const STREAK_VERT = `
 const UV_VERT = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }';
 
 async function texture(url: string, width: number, soft: boolean) {
-  const img = new Image();
-  img.decoding = 'async';
-  img.src = url;
-  await img.decode();
-  let source: TexImageSource = img;
-  if (img.naturalWidth > width) {
-    const c = document.createElement('canvas');
-    c.width = width; c.height = Math.round((width * img.naturalHeight) / img.naturalWidth);
-    c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height);
-    source = c;
+  let source: TexImageSource;
+  const inWorker = typeof document === 'undefined';
+  if (inWorker) {
+    // decoded here, the right way up for the graphics card already
+    const blob = await (await fetch(url)).blob(), how: ImageBitmapOptions = { imageOrientation: 'flipY', premultiplyAlpha: 'none' };
+    let bmp = await createImageBitmap(blob, how);
+    if (bmp.width > width) { const big = bmp; bmp = await createImageBitmap(big, { resizeWidth: width, resizeHeight: Math.round((width * big.height) / big.width), resizeQuality: 'medium' }); big.close(); }
+    source = bmp;
+  } else {
+    const img = new Image();
+    img.decoding = 'async';
+    img.src = url;
+    await img.decode();
+    source = img;
+    if (img.naturalWidth > width) {
+      const c = document.createElement('canvas');
+      c.width = width; c.height = Math.round((width * img.naturalHeight) / img.naturalWidth);
+      c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height);
+      source = c;
+    }
   }
   const t = new THREE.Texture(source as HTMLImageElement);
+  t.flipY = !inWorker;
   t.wrapS = THREE.RepeatWrapping;
   t.wrapT = soft ? THREE.MirroredRepeatWrapping : THREE.ClampToEdgeWrapping;
   // smaller copies of the picture for the places that show it shrunk: reading the full one there was most of the work
@@ -140,15 +160,12 @@ async function texture(url: string, width: number, soft: boolean) {
   return t;
 }
 
-/** Null where WebGL is missing. `shown` runs with the first picture on screen, `lost` when it can never come. */
-export function mountSpace(host: HTMLElement, base: string, first: SpaceScene, shown: () => void, lost: () => void): SpaceHandle | null {
-  const root = document.documentElement;
-  const low = root.classList.contains('tier-low'), weak = low && !root.classList.contains('live');
-  const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+/** Null where WebGL is missing. `idle` waits for a moment with nothing else to do (needed only on the page's own thread). */
+export function createSpace(canvas: HTMLCanvasElement | OffscreenCanvas, setup: SpaceSetup, tell: (a: Answer) => void, idle?: () => Promise<void>): SpaceCore | null {
+  const { low, weak, still, base, first } = setup, view = { y: setup.y, h: Math.max(1, setup.vh) };
   let gl: THREE.WebGLRenderer;
-  try { gl = new THREE.WebGLRenderer({ antialias: false, alpha: false, powerPreference: 'high-performance', preserveDrawingBuffer: still }); } catch { return null; }
-  const canvas = gl.domElement;
-  canvas.className = 'cz-space3d-canvas';
+  try { gl = new THREE.WebGLRenderer({ canvas: canvas as HTMLCanvasElement, antialias: false, alpha: false, powerPreference: 'high-performance', preserveDrawingBuffer: still }); } catch { return null; }
+  gl.outputColorSpace = THREE.LinearSRGBColorSpace;   // the shaders here write finished colours, to the screen and to `small` alike
   gl.autoClear = false;
   gl.debug.checkShaderErrors = false;   // asking for errors makes the page wait for the graphics card
 
@@ -237,8 +254,13 @@ export function mountSpace(host: HTMLElement, base: string, first: SpaceScene, s
     return m;
   })();
 
+  let quietAt = 0, hidden = false;
+  const isCalm = () => performance.now() >= quietAt;
+  const pause = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+  const calm = async () => { if (idle) await idle(); else while (!isCalm()) await pause(quietAt - performance.now() + 5); };
+
   // the other pages' places. `way`: -1 far ahead, 0 here, 1 gone by
-  type Place = { key: PlaceKey; group: THREE.Group; on: { value: number }; way: number; age: number; made: boolean };
+  type Place = { key: PlaceKey; group: THREE.Group; on: { value: number }; way: number; age: number; made: boolean; done: Promise<void> };
   const places = new Map<PlaceKey, Place>();
   let sky: THREE.Texture | null = null, helix: THREE.Texture | null = null;
   const placeOf = (key: PlaceKey) => {
@@ -246,32 +268,33 @@ export function mountSpace(host: HTMLElement, base: string, first: SpaceScene, s
     if (old || !sky || (key === 'nebula' && !helix)) return old;
     const on = { value: 1 }, group = new THREE.Group();
     group.add(...PLACES[key]({ u, on, sky, photo: helix, many: weak ? 0.2 : low ? 0.42 : 1 }));
-    const p: Place = { key, group, on, way: -1, age: 0, made: false };
+    const p: Place = { key, group, on, way: -1, age: 0, made: false, done: Promise.resolve() };
     places.set(key, p);
     scene.add(group);
     // compiled off to the side, so arriving never waits for it in the middle of a frame
-    return gl.compileAsync(group, camera, scene).then(async () => { await firstDraw(p); p.made = true; if (still && ready && alive) one(); }, () => { p.made = true; }), p;
+    p.done = gl.compileAsync(group, camera, scene).then(async () => { await firstDraw(p); p.made = true; if (still && ready && alive) one(); }, () => { p.made = true; });
+    return p;
   };
 
   // The first picture of a place is the slow one: the graphics card finishes its shaders and takes in its shapes. It is
-  // drawn ahead of time into a single pixel, fully faded, while no page is changing.
+  // drawn ahead of time into a single pixel that is never shown (the still sky behind the logo must stay as it is),
+  // while no page is changing.
+  const nowhere = new THREE.WebGLRenderTarget(1, 1);
   const firstDraw = async (p: Place) => {
-    if (kind !== p.key) await idleMoment();
+    if (kind !== p.key) await calm();
     if (!alive || !W) return;
     const was = p.on.value, culled: THREE.Object3D[] = [];
     p.on.value = 0;
     p.group.traverse((o) => { if (o.frustumCulled) { o.frustumCulled = false; culled.push(o); } });
     p.group.visible = true;
-    gl.setScissorTest(true); gl.setScissor(0, 0, 1, 1);
-    gl.render(p.group, camera);
-    gl.setScissorTest(false);
+    gl.setRenderTarget(nowhere); gl.render(p.group, camera); gl.setRenderTarget(null);
     p.group.visible = false;
     culled.forEach((o) => { o.frustumCulled = true; });
     p.on.value = was;
   };
 
   // pointer, drag and scroll
-  let mx = 0, my = 0, ex = 0, ey = 0, yaw = 0, pitch = 0, vy = 0, vp = 0, lastX = 0, lastY = 0, held = -1, idle = 0, sideways = false;
+  let mx = 0, my = 0, ex = 0, ey = 0, yaw = 0, pitch = 0, vy = 0, vp = 0, held = false, rest = 0;
   let scrolled = view.y / view.h, rush = 0, kind: SpaceScene = first, move = first === 'logo' ? 0 : 1;
   const quietSky = () => kind === 'logo', goalLight = new THREE.Vector3();
   let turned = HEADING[first][0], bright = HEADING[first][1], gone = kind === 'logo' || kind === 'full' ? 0 : 1, kick = 0;
@@ -280,17 +303,10 @@ export function mountSpace(host: HTMLElement, base: string, first: SpaceScene, s
   let alive = true, ready = false, raf = 0, last = 0, W = 0, H = 0, wide = true, base0 = 1, sharp = 1, slow = 0, seen = 0, drops = 0, moving = false, drawn = 1;
   const spot = new THREE.Vector3();
 
-  // The four worlds whose story is told around the middle of the page: where that is, measured once when the page
-  // opens and when the window changes (a share of the window across and down, and the size of the planet's own box).
+  // The four worlds whose story is told around the middle of the page.
   const STORY: Partial<Record<SpaceScene, number>> = { supernova: 2.6, nebula: 3.5, bigbang: 3.7, orbit: 2.85 };   // unit, in planet radii
   const STILL_AT: Partial<Record<SpaceScene, number>> = { supernova: 13, nebula: 60, bigbang: 17, orbit: 30 };   // reduced motion: one picture
-  let middle: { x: number; y: number; r: number } | null = null, soon = 0;
-  const findMiddle = () => {
-    if (!(kind in STORY)) return;
-    const box = [...document.querySelectorAll(`[data-world-planet="${kind}"]`)].map((e) => e.getBoundingClientRect()).find((b) => b.width > 2);
-    if (box) middle = { x: (box.left + box.width / 2) / window.innerWidth - 0.5, y: 0.5 - (box.top + window.scrollY + box.height / 2) / window.innerHeight, r: box.width / 2 / window.innerHeight };
-  };
-  const findSoon = () => { clearTimeout(soon); soon = window.setTimeout(() => { findMiddle(); if (still && ready) one(); }, 60); };
+  let middle: { x: number; y: number; r: number } | null = null;
 
   let drift = 0;
   const place = (dt: number) => {
@@ -337,7 +353,28 @@ export function mountSpace(host: HTMLElement, base: string, first: SpaceScene, s
     u.dim.value = (0.86 - 0.2 * back) * (0.8 + 0.2 * u.on.value) * bright * u.born.value;
   };
   const fade = { value: 1 };
-  const render = () => { gl.clear(); gl.render(scene, camera); };
+  // Fewer pixels: the picture is drawn into a corner of `small`, and that corner is stretched over the canvas. The canvas
+  // keeps its own size, so nothing has to be built again when the sharpness changes.
+  const corner = { value: new THREE.Vector2(1, 1) }, edge = { value: new THREE.Vector2() }, picture = { value: null as THREE.Texture | null };
+  const sheet = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
+    uniforms: { corner, edge, picture }, depthTest: false, depthWrite: false,
+    vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+    fragmentShader: 'uniform sampler2D picture; uniform vec2 corner, edge; varying vec2 vUv; void main() { gl_FragColor = vec4(texture2D(picture, min(vUv * corner, edge)).rgb, 1.0); }'
+  }));
+  sheet.frustumCulled = false;
+  const screen = new THREE.Scene();
+  screen.add(sheet);
+  let small: THREE.WebGLRenderTarget | null = null;
+  const render = () => {
+    if (drawn > 0.99) { gl.clear(); gl.render(scene, camera); return; }
+    const w = Math.round(W * base0), h = Math.round(H * base0), a = Math.round(w * drawn), b = Math.round(h * drawn);
+    small ??= new THREE.WebGLRenderTarget(w, h, { generateMipmaps: false });
+    if (small.width !== w || small.height !== h) small.setSize(w, h);
+    small.viewport.set(0, 0, a, b);
+    picture.value = small.texture; corner.value.set(a / w, b / h); edge.value.set((a - 0.5) / w, (b - 0.5) / h);
+    gl.setRenderTarget(small); gl.clear(); gl.render(scene, camera);
+    gl.setRenderTarget(null); gl.render(screen, camera);
+  };
 
   const frame = (now: number) => {
     raf = requestAnimationFrame(frame);
@@ -352,11 +389,11 @@ export function mountSpace(host: HTMLElement, base: string, first: SpaceScene, s
     ex += ((quietSky() ? 0 : mx) - ex) * k(2.6); ey += ((quietSky() ? 0 : my) - ey) * k(2.6);
     if (quietSky()) { yaw -= yaw * k(2.4); pitch -= pitch * k(2.4); vy = vp = 0; }
     // the view coasts on after the hand lets go, then slowly finds its way home
-    if (held < 0) {
+    if (!held) {
       yaw += vy * dt; pitch += vp * dt;
       vy *= Math.exp(-1.15 * dt); vp *= Math.exp(-1.6 * dt);
-      idle += dt;
-      if (idle > 1.6) { const home = k(0.42 * Math.min(1, (idle - 1.6) / 2)); yaw -= yaw * home; pitch -= pitch * home; }
+      rest += dt;
+      if (rest > 1.6) { const home = k(0.42 * Math.min(1, (rest - 1.6) / 2)); yaw -= yaw * home; pitch -= pitch * home; }
     }
     pitch = Math.max(-0.7, Math.min(0.7, pitch));
     const goal = view.y / view.h, step = (goal - scrolled) * k(4.5);
@@ -388,30 +425,24 @@ export function mountSpace(host: HTMLElement, base: string, first: SpaceScene, s
     }
   };
   const run = () => {
-    const should = alive && ready && !still && !document.hidden && !(quietSky() && move === 0);
+    const should = alive && ready && !still && !hidden && !(quietSky() && move === 0);
     if (should && !raf) { last = performance.now(); raf = requestAnimationFrame(frame); }
     if (!should && raf) { cancelAnimationFrame(raf); raf = 0; }
   };
-  const one = () => { scrolled = window.scrollY / Math.max(1, window.innerHeight); u.on.value = quietSky() ? 0 : 1; u.light.value.set(...LIGHT[kind]); [turned, bright] = HEADING[kind]; gone = kind === 'logo' || kind === 'full' ? 0 : 1; if (gone) placeOf(kind as PlaceKey); places.forEach((p) => { p.way = p.key === kind ? 0 : -1; }); place(0); render(); };   // reduced motion
+  const one = () => { scrolled = view.y / view.h; u.on.value = quietSky() ? 0 : 1; u.light.value.set(...LIGHT[kind]); [turned, bright] = HEADING[kind]; gone = kind === 'logo' || kind === 'full' ? 0 : 1; if (gone) placeOf(kind as PlaceKey); places.forEach((p) => { p.way = p.key === kind ? 0 : -1; }); place(0); render(); };   // reduced motion
 
-  // Sharpness changes without touching the canvas's own size, which would make the browser build it again (a freeze):
-  // the picture is drawn into a corner of the canvas, and that corner is stretched over the screen.
   const applySize = () => {
     if (gl.getPixelRatio() !== base0) gl.setPixelRatio(base0);
     const was = gl.getSize(new THREE.Vector2());
     if (was.x !== W || was.y !== H) gl.setSize(W, H, false);
     drawn = Math.min(sharp, moving ? 0.7 : 1);
-    gl.setViewport(0, 0, W * drawn, H * drawn);
-    canvas.style.transform = drawn < 1 ? `scale(${1 / drawn})` : '';
     u.px.value = base0 * drawn;
   };
-  const size = () => {
-    const w = host.clientWidth, h = host.clientHeight;
+  const size = (w: number, h: number, dpr: number) => {
     // a phone's address bar coming and going is no reason to rebuild the picture
     if (!w || !h || (w === W && Math.abs(h - H) < 140)) return;
     W = w; H = h; wide = w >= 1024;
-    findSoon();
-    base0 = Math.min(window.devicePixelRatio || 1, weak ? 1.25 : low ? 2 : 1.5);
+    base0 = Math.min(dpr || 1, weak ? 1.25 : low ? 2 : 1.5);
     applySize();
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
@@ -421,42 +452,14 @@ export function mountSpace(host: HTMLElement, base: string, first: SpaceScene, s
     if (ready && !raf) one();
   };
 
-  const quiet = 'a,button,input,textarea,select,label,summary,[role="button"],[role="dialog"],.ev3d,p,h1,h2,h3,h4,li,dl,table,img';
-  const onMove = (e: PointerEvent) => {
-    if (quietSky()) return;
-    if (e.pointerType === 'mouse') {
-      mx = (e.clientX / window.innerWidth) * 2 - 1; my = (e.clientY / window.innerHeight) * 2 - 1;
-    }
-    if (held !== e.pointerId) {
-      if (e.pointerType === 'mouse' && held < 0) { vy = Math.max(-0.35, Math.min(0.35, vy - e.movementX * 0.0011)); vp = Math.max(-0.2, Math.min(0.2, vp - e.movementY * 0.0007)); idle = Math.min(idle, 1.2); }
-      return;
-    }
-    const dx = e.clientX - lastX, dy = e.clientY - lastY;
-    if (e.pointerType !== 'mouse' && !sideways) { if (Math.abs(dx) < 8 || Math.abs(dx) < Math.abs(dy)) return; sideways = true; }
-    lastX = e.clientX; lastY = e.clientY;
-    const turn = 1.7 / Math.min(1100, window.innerWidth + 300);
-    yaw += dx * turn; vy = vy * 0.6 + dx * turn * 60 * 0.4;
-    if (e.pointerType === 'mouse') { pitch += dy * turn * 0.8; vp = vp * 0.6 + dy * turn * 0.8 * 60 * 0.4; }
-    vy = Math.max(-2.4, Math.min(2.4, vy)); vp = Math.max(-1.2, Math.min(1.2, vp));
-    idle = 0;
-  };
-  const onDown = (e: PointerEvent) => {
-    const el = e.target as Element | null;
-    if (quietSky() || e.button || held >= 0 || (e.pointerType === 'mouse' ? el?.closest?.(quiet) : el?.closest?.('.ev3d,input,textarea,[role="dialog"],.pass-deck'))) return;
-    held = e.pointerId; lastX = e.clientX; lastY = e.clientY; vy = vp = 0; sideways = false;
-    if (e.pointerType === 'mouse') { root.classList.add('space-held'); getSelection()?.removeAllRanges(); }
-  };
-  const onUp = (e: PointerEvent) => { if (held === e.pointerId) { held = -1; idle = 0; root.classList.remove('space-held'); } };
-  const onWarp = () => { if (!quietSky()) rush = 1; };
   const onLost = (e: Event) => { e.preventDefault(); ready = false; run(); };
   const onBack = () => { ready = true; run(); if (still) one(); };
 
-  let observer: ResizeObserver | null = null;
-  const texs: THREE.Texture[] = [], later: number[] = [];
+  const texs: THREE.Texture[] = [];
   const opened = (async () => {
     sky = await texture(`${base}worlds/sky.webp`, weak ? 2048 : 4096, true);
     texs.push(sky);
-    texture(`${base}worlds/helix.webp`, 1041, true).then((h) => { helix = h; texs.push(h); if (still && ready && alive) one(); }, () => {});
+    const photo = texture(`${base}worlds/helix.webp`, 1041, true).then((h) => { helix = h; texs.push(h); if (still && ready && alive) one(); }, () => {});
     if (!alive) return;
     if (Math.min(gl.capabilities.maxTextureSize, 4096) < 4096) throw new Error('small textures');
     const map = { value: sky };
@@ -469,65 +472,81 @@ export function mountSpace(host: HTMLElement, base: string, first: SpaceScene, s
     galaxy.add(disc);
     ((galaxy.children[0] as THREE.Points).material as THREE.ShaderMaterial).uniforms = { ...u, on: fade };
     galaxy.visible = streaks.visible = true;
-    await gl.compileAsync(scene, camera);
+    await Promise.all([gl.compileAsync(scene, camera), gl.compileAsync(screen, camera)]);
     if (!alive) return;
     ready = true;
-    host.appendChild(canvas);
-    size();
+    size(setup.w, setup.h, setup.dpr);
     one();
-    observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(size);
-    observer?.observe(host);
     run();
-    shown();
-    // the other places are prepared one at a time while nothing else is going on
-    if (!still) (Object.keys(PLACES) as PlaceKey[]).forEach((key, i) => { later.push(window.setTimeout(() => { if (alive) placeOf(key); }, 3500 + i * 700)); });
+    tell('shown');
+    // the other places: in a thread of its own all together, straight away, else one at a time while nothing is going on
+    if (still) { tell('ready'); return; }
+    if (idle) await pause(3500);
+    await photo;
+    for (const key of Object.keys(PLACES) as PlaceKey[]) {
+      await calm();
+      if (!alive) return;
+      const p = placeOf(key);
+      if (idle) await p?.done;
+      await pause(idle ? 500 : 0);
+    }
+    await Promise.all([...places.values()].map((p) => p.done));
+    if (!alive) return;
+    tell('ready');
   })();
-  opened.catch(() => { if (alive) lost(); });
+  opened.catch(() => { if (alive) tell('lost'); });
 
-  document.addEventListener('visibilitychange', run);
-  window.addEventListener('cosmos-warp', onWarp);
   canvas.addEventListener('webglcontextlost', onLost);
   canvas.addEventListener('webglcontextrestored', onBack);
-  if (!still) {
-    window.addEventListener('pointermove', onMove, { passive: true });
-    window.addEventListener('pointerdown', onDown, { passive: true });
-    window.addEventListener('pointerup', onUp, { passive: true });
-    window.addEventListener('pointercancel', onUp, { passive: true });
-  }
+
+  const setScene = (next: SpaceScene) => {
+    if (next === kind) return;
+    const from = kind;
+    kind = next;
+    // a new place always comes up from far ahead, also when it was left by going past it
+    const p = places.get(next as PlaceKey);
+    if (p && p.way > 0.3) p.way = -1;
+    if (p) p.age = 0;
+    if (next === 'full' && gone > 0.3) gone = -1;
+    if (from !== 'logo' && !quietSky()) rush = 1;
+    if (next === 'logo') gone = 0;
+    if (quietSky()) { held = false; rush = 0; }
+    else { rush = Math.max(rush, 0.55); move = Math.max(move, 0.01); }
+    if (still && ready) one();
+    run();
+  };
+  const hear = (w: Word) => {
+    switch (w.k) {
+      case 'scene': setScene(w.scene); break;
+      case 'middle': middle = w; if (still && ready) one(); break;
+      case 'size': if (ready) size(w.w, w.h, w.dpr); setup.w = w.w; setup.h = w.h; setup.dpr = w.dpr; break;
+      case 'scroll': view.y = w.y; view.h = Math.max(1, w.h); break;
+      case 'busy': quietAt = performance.now() + w.ms; break;
+      case 'hidden': hidden = w.hidden; run(); break;
+      case 'warp': if (!quietSky()) rush = 1; break;
+      case 'look': mx = w.x; my = w.y; break;
+      case 'nudge': vy = Math.max(-0.35, Math.min(0.35, vy - w.dx * 0.0011)); vp = Math.max(-0.2, Math.min(0.2, vp - w.dy * 0.0007)); rest = Math.min(rest, 1.2); break;
+      case 'grab': held = true; vy = vp = 0; break;
+      case 'drag': {
+        const turn = 1.7 / Math.min(1100, W + 300);
+        yaw += w.dx * turn; vy = vy * 0.6 + w.dx * turn * 60 * 0.4;
+        if (w.mouse) { pitch += w.dy * turn * 0.8; vp = vp * 0.6 + w.dy * turn * 0.8 * 60 * 0.4; }
+        vy = Math.max(-2.4, Math.min(2.4, vy)); vp = Math.max(-1.2, Math.min(1.2, vp));
+        rest = 0;
+        break;
+      }
+      case 'drop': held = false; rest = 0; break;
+    }
+  };
 
   return {
-    setScene: (next) => {
-      if (next === kind) return;
-      const from = kind;
-      kind = next;
-      // a new place always comes up from far ahead, also when it was left by going past it
-      const p = places.get(next as PlaceKey);
-      if (p && p.way > 0.3) p.way = -1;
-      if (p) p.age = 0;
-      findMiddle(); findSoon();
-      if (next === 'full' && gone > 0.3) gone = -1;
-      if (from !== 'logo' && !quietSky()) rush = 1;
-      if (next === 'logo') gone = 0;
-      if (quietSky()) { held = -1; rush = 0; root.classList.remove('space-held'); }
-      else { rush = Math.max(rush, 0.55); move = Math.max(move, 0.01); }
-      if (still && ready) one();
-      run();
-    },
+    hear,
     dispose: () => {
       alive = false;
-      later.forEach(clearTimeout); clearTimeout(soon);
       run();
-      observer?.disconnect();
-      root.classList.remove('space-held');
-      document.removeEventListener('visibilitychange', run);
-      window.removeEventListener('cosmos-warp', onWarp);
-      window.removeEventListener('pointermove', onMove);
-      window.removeEventListener('pointerdown', onDown);
-      window.removeEventListener('pointerup', onUp);
-      window.removeEventListener('pointercancel', onUp);
-      canvas.remove();
       opened.catch(() => {}).finally(() => {
         scene.traverse((o) => { const m = o as THREE.Mesh; m.geometry?.dispose(); (m.material as THREE.Material | undefined)?.dispose(); });
+        sheet.geometry.dispose(); sheet.material.dispose(); small?.dispose(); nowhere.dispose();
         texs.forEach((t) => t.dispose());
         gl.dispose();
         gl.forceContextLoss();

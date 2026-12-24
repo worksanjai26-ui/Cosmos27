@@ -71,6 +71,9 @@ const show = async (page: Page) => {
     await refreshStatus();
     if (seq !== showSeq) return;   // another page was asked for meanwhile
   }
+  // the loading screen first: once the browser has shown it, it runs by itself, whatever the page is busy with
+  if (document.getElementById('splash')) await (window as Window & { __introMoving?: Promise<void> }).__introMoving;
+  if (seq !== showSeq) return;
   const maintenanceForVisitor = page === 'site' && siteStatus.maintenance && !siteStatus.staff;
   root.render(
     <React.StrictMode>

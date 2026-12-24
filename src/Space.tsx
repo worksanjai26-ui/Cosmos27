@@ -1,8 +1,10 @@
-/* The sky behind every page: live 3D space (src/three/space.ts) with a meteor now and then. Where WebGL is missing it
+/* The sky behind every page: live 3D space (src/three/space.ts, spaceHost.ts) with a meteor now and then. Where WebGL is missing it
    is a painted star sky instead. `scene`: still behind the logo, the galaxy after it, or the page's own place. */
 import { useEffect, useRef, useState } from 'react';
 import { DeepSky, SkyMeteors } from './sky';
-import type { SpaceHandle, SpaceScene } from './three/space';
+import { mountSpace, type SpaceHandle } from './three/spaceHost';
+import type { SpaceScene } from './three/space';
+import { spaceMade } from './pageSwitch';
 
 export default function Space({ scene }: { scene: SpaceScene }) {
   const host = useRef<HTMLDivElement>(null);
@@ -12,14 +14,10 @@ export default function Space({ scene }: { scene: SpaceScene }) {
   const [state, setState] = useState<'waiting' | 'ready' | 'off'>('waiting');
 
   useEffect(() => {
-    let stopped = false;
-    const off = () => { if (!stopped) { document.documentElement.classList.add('space-off'); setState('off'); } };
-    import('./three/space').then((m) => {
-      if (stopped || !host.current) return;
-      handle.current = m.mountSpace(host.current, import.meta.env.BASE_URL, now.current, () => { if (!stopped) setState('ready'); }, off);
-      if (!handle.current) off();
-    }, off);
-    return () => { stopped = true; handle.current?.dispose(); handle.current = null; };
+    const off = () => { document.documentElement.classList.add('space-off'); setState('off'); spaceMade(); };
+    const h = mountSpace(host.current!, import.meta.env.BASE_URL, now.current, (a) => { if (a === 'shown') setState('ready'); else if (a === 'ready') spaceMade(); else off(); });
+    handle.current = h;
+    return () => { h.dispose(); handle.current = null; };
   }, []);
   useEffect(() => handle.current?.setScene(scene), [scene, state]);
 

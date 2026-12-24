@@ -65,7 +65,7 @@ import { Equalizer } from './equalizer';
 import EventStage, { Stage3D } from './EventStage';
 import PaymentPanel from './PaymentPanel';
 import { SeatsBadge, registrationsClosed } from './Seats';
-import { pageSwitched } from './pageSwitch';
+import { pageSwitched, spaceWarm } from './pageSwitch';
 import { COSMOS_LOGO, ARENA_COLORS, COSMOS_LOGO_SM, PillButton, Planet, WorldPlanet, warmPlanets, planetFlight, cosmosCursorCss, type ArenaKey } from './cosmos';
 const BASE =import.meta.env.BASE_URL;
 const ADMIN_HOP_KEY = 'optimus27.adminHop';
@@ -115,11 +115,13 @@ class ThemeMusic {
   private ear: AnalyserNode | null = null;
   muted = false;
 
-  start() {
+  /** Builds the player without a sound: opening the audio device takes a moment, so it is done behind the loading screen. */
+  prepare() {
     if (!this.el) {
-      this.el = new Audio(MUSIC_SRC);
+      this.el = new Audio();
+      this.el.preload = 'none';
+      this.el.src = MUSIC_SRC;
       this.el.loop = true;
-      this.el.preload = 'auto';
       this.el.volume = 0;
       const AC = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
       if (AC) {
@@ -135,6 +137,11 @@ class ThemeMusic {
         boost.connect(this.ear);
       }
     }
+  }
+
+  start() {
+    this.prepare();
+    this.el!.preload = 'auto';
     if (this.ctx?.state === 'suspended') this.ctx.resume();
     if (!this.sfx) {
       this.sfx = new Audio(TRANSFORM_SFX.src);
@@ -5818,8 +5825,18 @@ export default function App() {
     ]).then(assetsOk, assetsOk);
     const assetsCap = window.setTimeout(assetsOk, 4000);
     setMount3D(true);
-    setSceneReady(true);                         // no 3D scene to build: the flat backdrop is ready at once
-    const sceneFallback = window.setTimeout(() => setSceneReady(true), 12000);   // no WebGL / hidden tab: never hold the page longer (the scene calibrates itself before this)
+    // Everything heavy is built behind the loading screen, so nothing is left to build under the first page: the places in
+    // space, the event scenes' studio and the audio. A slow device is not held for longer than the cap; the rest is then
+    // done while the visitor's hands are still. Coming back to the site there is no loading screen, so nothing waits.
+    const splash = document.getElementById('splash');
+    const warm = Promise.all([spaceWarm, (async () => {
+      warmPlanets();
+      const first = HEROES.map((h) => [[...h.events].sort((x, y) => (EVENT_SCHEDULE[x.id]?.day ?? 0) - (EVENT_SCHEDULE[y.id]?.day ?? 0))[0]?.id ?? '', CURSOR_HEX[h.theme]] as [string, string]);
+      await import('./three/eventStage').then((m) => m.warmStages([...first, ['trophy', '#ffd35a'], ['meal', '#f5b942'], ['seal', '#b4233f']])).catch(() => {});
+    })()]);
+    if (splash) { try { audioFX.prepare(); } catch { /* no audio device */ } }
+    warm.then(() => setSceneReady(true));
+    const sceneFallback = window.setTimeout(() => setSceneReady(true), !splash ? 0 : splash.classList.contains('is-quick') ? 2000 : 4200);
     return () => { clearTimeout(id); clearTimeout(sceneFallback); clearTimeout(assetsCap); };
   }, []);
   // The HTML intro (index.html) shows for at least INTRO_MIN, and keeps spinning until the logo and
@@ -5853,16 +5870,6 @@ export default function App() {
   // Becomes true as the entry screen starts to open: resumes the 3D scene and eases the site in.
   const [entered, setEntered] = useState(skipGate);
   useEffect(() => installSmoothWheel(), []);
-  // while the entry screen is up: fetch every world's picture and 3D code, so none has to load when it is opened
-  useEffect(() => {
-    const id = window.setTimeout(() => {
-      warmPlanets();
-      // and the 3D scene each page opens with
-      const first = HEROES.map((h) => [[...h.events].sort((x, y) => (EVENT_SCHEDULE[x.id]?.day ?? 0) - (EVENT_SCHEDULE[y.id]?.day ?? 0))[0]?.id ?? '', CURSOR_HEX[h.theme]] as [string, string]);
-      import('./three/eventStage').then((m) => m.warmStages([...first, ['trophy', '#ffd35a'], ['meal', '#f5b942'], ['seal', '#b4233f']])).catch(() => {});
-    }, 1500);
-    return () => clearTimeout(id);
-  }, []);
   // ?fps in the address: a small frame-rate readout (bottom left) to check smoothness on a real device.
   // FPS over the last half second, and the slowest frame of the last switch between home and the techno-fest page.
   useEffect(() => {
