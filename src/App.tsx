@@ -5026,11 +5026,11 @@ function FoodStayPage({ profile }: { profile: Profile | null }) {
 // the event days and the 24-hour hackathon on two tabs. Each has a big sticky title on the left and a rail on the
 // right that fills in, node by node, as the visitor scrolls past it.
 type TlGroup = { label: string; items: string[] };
-type TlItem = { when: string; title: string; text?: string; times?: [string, string][]; groups?: TlGroup[]; closes?: string };
+type TlItem = { when: string; title: string; text?: string; times?: [string, string][]; groups?: TlGroup[]; slots?: number };
 
 const KEY_DATES: TlItem[] = [
   { when: '25 Dec', title: 'Website launch', text: 'The site goes live and passes open for booking. Book early: workshop seats are limited.' },
-  { when: '29 Jan', title: 'Registrations close', text: 'Last day to book a pass and choose your events.', closes: '2027-01-29T23:59:59+05:30' },
+  { when: 'Fixed slots', title: 'Book your pass early', text: 'Every event has a fixed number of slots.', slots: 500 },
   {
     when: '11 Feb', title: 'Day 1',
     times: [['09:30 AM', 'Inauguration'], ['10:30 AM', 'Hackathon']],
@@ -5080,15 +5080,14 @@ function SectionLabel({ n, children }: { n?: string; children: React.ReactNode }
 }
 
 // One rail. The fill and the lit nodes follow the scroll position directly (no React state per frame).
-// The warning under "Registrations close": how few days are left, and the way to act on it.
-function Deadline({ closes, onRegister }: { closes: string; onRegister?: () => void }) {
-  const days = Math.ceil((Date.parse(closes) - Date.now()) / 864e5);
+// The notice under "Fixed slots": how many the hackathon has, and the way to act on it.
+function SlotsNotice({ slots, onRegister }: { slots: number; onRegister?: () => void }) {
   return (
     <div className="dl">
-      <span className="dl-n"><b>{days}</b>{days === 1 ? 'day' : 'days'}</span>
+      <span className="dl-n"><b>{slots}</b>slots</span>
       <div className="dl-b">
-        <p className="dl-t"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 22.5 21H1.5Z" /><path d="M12 10v5M12 17.8v.2" /></svg>{days === 1 ? 'Last day to register' : `Only ${days} days left`}</p>
-        <p className="dl-s">Apply soon. After Jan 29 you cannot book a pass for COSMOS'27.</p>
+        <p className="dl-t"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 22.5 21H1.5Z" /><path d="M12 10v5M12 17.8v.2" /></svg>Only {slots} hackathon slots</p>
+        <p className="dl-s">Book your pass before the slots fill up.</p>
         {onRegister && <button type="button" onClick={onRegister} className="dl-go">Register now<ChevronRight aria-hidden="true" /></button>}
       </div>
     </div>
@@ -5147,9 +5146,7 @@ function TimelineRail({ items, compact, onRegister }: { items: TlItem[]; compact
           <div className="tl-body">
             <h3 className="tl-title">{it.title}</h3>
             {it.text && <p className="tl-text">{it.text}</p>}
-            {it.closes && Date.parse(it.closes) > Date.now() && (
-              <Deadline closes={it.closes} onRegister={onRegister} />
-            )}
+            {it.slots && <SlotsNotice slots={it.slots} onRegister={onRegister} />}
             {it.times && (
               <ul className="tl-times">
                 {it.times.map(([t, what]) => (

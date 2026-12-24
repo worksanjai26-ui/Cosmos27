@@ -915,7 +915,7 @@ function AnnouncementsTab() {
     <div className="space-y-5 max-w-3xl">
       <form onSubmit={post} className="p-4 rounded-xl bg-slate-900 border border-slate-800 space-y-3">
         <label className={label}>NEW ANNOUNCEMENT · SHOWN IN THE SITE'S ANNOUNCEMENTS SECTION</label>
-        <textarea required maxLength={300} rows={2} value={message} onChange={(e) => setMessage(e.target.value)} placeholder="e.g. Hackathon registrations close on Jan 25!" className={input} />
+        <textarea required maxLength={300} rows={2} value={message} onChange={(e) => setMessage(e.target.value)} placeholder="e.g. Only 500 hackathon slots. Book your pass early." className={input} />
         <div className="flex items-center justify-between">
           <span className="text-[10px] font-mono text-slate-500">{message.length}/300</span>
           <button type="submit" className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-amber-400 text-black text-xs font-black tracking-widest">
