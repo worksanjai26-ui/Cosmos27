@@ -11,6 +11,7 @@ import { BACKEND_ENABLED, getClient, rememberReturnHash, setRemember } from './s
 import type { Profile, MemberCheck } from './identity';
 import type { Registration, Announcement, Overrides } from './adminData';
 import type { MyPassData } from './schedule';
+import { isNetworkError } from './scanQueue';
 
 export { BACKEND_ENABLED };
 // Who is an admin is decided by the database (the staff list), managed from the admin panel's Permissions tab.
@@ -58,6 +59,7 @@ export const signOutUser = async () => {
 // Both are removed on sign-out (or when the session turns out to be gone).
 const PROFILE_KEY = 'optimus27.profileCache';
 const QR_KEY = 'optimus27.qrCache';
+const PASS_KEY = 'optimus27.passCache';
 const readKey = (k: string) => { try { return localStorage.getItem(k); } catch { return null; } };
 const writeKey = (k: string, v: string | null) => {
   try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch { /* storage blocked */ }
@@ -68,7 +70,12 @@ export const cachedProfile = (): Profile | null => {
 export const cacheProfile = (p: Profile | null) => writeKey(PROFILE_KEY, p ? JSON.stringify(p) : null);
 export const cachedQr = () => readKey(QR_KEY) ?? '';
 export const cacheQr = (url: string | null) => writeKey(QR_KEY, url);
-export const clearLocalSession = () => { writeKey(PROFILE_KEY, null); writeKey(QR_KEY, null); };
+// The passes and bookings too, so the pass type stays under the QR with no connection.
+export const cachedMyPass = (): MyPassData | null => {
+  try { const v = readKey(PASS_KEY); return v ? (JSON.parse(v) as MyPassData) : null; } catch { return null; }
+};
+export const cacheMyPass = (p: MyPassData) => writeKey(PASS_KEY, JSON.stringify(p));
+export const clearLocalSession = () => { writeKey(PROFILE_KEY, null); writeKey(QR_KEY, null); writeKey(PASS_KEY, null); };
 
 /* ------------------------------- errors -------------------------------- */
 /** A readable message from a failed backend call. Messages we raise ourselves in SQL are safe to show as they are. */
@@ -76,7 +83,7 @@ export const backendError = (e: unknown): string => {
   const err = e as { code?: string; message?: string; status?: number };
   if (err?.code === 'P0001' && err.message) return err.message;           // raise exception '...'
   if (err?.code === '42501' || err?.status === 401 || err?.status === 403) return 'Please sign in with Google first.';
-  if (/failed to fetch|network/i.test(err?.message ?? '')) return 'Cannot reach the server. Check your connection and try again.';
+  if (isNetworkError(e)) return 'Cannot reach the server. Check your connection and try again.';
   // The server does not have this feature yet: supabase/schema.sql has not been re-run since it was added.
   if (err?.code === 'PGRST202' || err?.code === '42883' || err?.code === '42P01' || /could not find the function|does not exist/i.test(err?.message ?? '')) {
     return 'This is not switched on on the server yet. Please try again later.';
@@ -174,12 +181,14 @@ export const adminRevokeScanner = (optimusId: string) => rpc<{ ok: true }>('admi
 
 /* ------------------------------ certificates --------------------------- */
 // No sign-in needed: the server checks that the Cosmos ID and name belong to the same person, then
-// lists the events of the passes they hold (exclusive: all but the hackathon; hackathon: the hackathon;
-// one-day / two-day: the events they chose). The events come only once the feedback form is sent.
+// lists the events of their passes where they were marked present (and, as `missed`, those where they were
+// not). The events come only once the feedback form is sent.
 export type CertificateClaim = {
   optimus_id: string; name: string; passes: string[];
   feedback_done: boolean;
-  events: { event_id: string; title: string; day: number }[];
+  events: { event_id: string; title: string; day: number }[];    // attended: one certificate each
+  missed?: { event_id: string; title: string; day: number }[];   // booked but never marked present
+  attended?: number;                                              // how many were attended (known before the feedback)
 };
 export const claimCertificates = (optimusId: string, name: string) =>
   rpc<CertificateClaim>('claim_certificates', { p_optimus_id: optimusId, p_name: name });
@@ -260,27 +269,27 @@ export const adminListAdmins = () => rpc<AdminEntry[]>('admin_list_admins');
 export const adminAddAdmin = (who: string) => rpc<{ email: string; optimus_id: string | null; name: string | null }>('admin_add_admin', { p_who: who });
 export const adminRemoveAdmin = (email: string) => rpc<{ ok: true }>('admin_remove_admin', { p_email: email });
 
+export type PassHeld = { pass: string; day: number | null };
 export type ScanResult = {
   status: 'marked' | 'already' | 'not-registered' | 'wrong-day' | 'no-gate-entry';
-  optimus_id: string; name: string; college: string; manual: boolean; day: number;
+  optimus_id: string; name: string; college: string; manual: boolean; day: number; passes?: PassHeld[];
   event_id?: string; event_title?: string; event_day?: number;
   at?: string; attendance_id?: string; warnings?: string[]; registered?: string[];
 };
-export const scanCode = (code: string, mode: 'entry' | 'event', eventId: string | null, day: number) =>
-  rpc<ScanResult>('scan', { p_code: code, p_mode: mode, p_event_id: eventId, p_day: day });
 export const undoScan = (attendanceId: string) => rpc<{ ok: true }>('undo_scan', { p_attendance_id: attendanceId });
 
 /** Step one of a scan: who is this and what are they booked for? Records nothing. */
 export type Lookup = {
-  optimus_id: string; name: string; college: string; manual: boolean;
+  optimus_id: string; name: string; college: string; manual: boolean; passes?: PassHeld[];
   events: { event_id: string; title: string; day: number; attended: boolean }[];
   entry_days: number[];
 };
 export const lookupParticipant = (code: string) => rpc<Lookup>('lookup_participant', { p_code: code });
 
-/** The YES button. `viaQr` is false when the coordinator typed the ID, so the record is flagged manual. */
-export const markPresent = (optimusId: string, mode: 'entry' | 'event', eventId: string | null, day: number, viaQr: boolean) =>
-  rpc<ScanResult>('scan', { p_code: optimusId, p_mode: mode, p_event_id: eventId, p_day: day, p_manual: !viaQr });
+/** The YES button. `code` is the whole scanned QR, whose signature the server checks again, or a typed Cosmos ID,
+ *  which the server always records as manual. */
+export const markPresent = (code: string, mode: 'entry' | 'event', eventId: string | null, day: number) =>
+  rpc<ScanResult>('scan', { p_code: code, p_mode: mode, p_event_id: eventId, p_day: day });
 /** The NO button: no attendance (takes back a mark if there was one). */
 export const markAbsent = (optimusId: string, mode: 'entry' | 'event', eventId: string | null, day: number) =>
   rpc<{ status: 'unmarked' | 'none' }>('unmark_attendance', { p_optimus_id: optimusId, p_mode: mode, p_event_id: eventId, p_day: day });

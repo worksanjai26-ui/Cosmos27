@@ -12,7 +12,7 @@
 export const IDENTITY_DEMO = true;
 
 export type Profile = {
-  id: string;            // e.g. OPT27-4821
+  id: string;            // e.g. COS27-4821
   name: string;          // capital letters, as printed on certificates
   email: string;
   phone: string;
@@ -37,7 +37,7 @@ const write = (key: string, value: unknown) => {
 };
 
 /* ---- ID format and name rules (shared by every form) ---- */
-export const OPTIMUS_ID_RE = /^OPT27-\d{4,5}$/;
+export const OPTIMUS_ID_RE = /^COS27-\d{4,5}$/;
 export const isOptimusId = (id: string) => OPTIMUS_ID_RE.test(id);
 export const normalizeName = (name: string) => name.trim().replace(/\s+/g, ' ');
 export const isCapsName = (name: string) => /^[A-Z][A-Z .'-]*$/.test(name);
@@ -56,9 +56,9 @@ export const createProfile = (data: Omit<Profile, 'id' | 'created_at'>): Profile
   // A random number from 1001 to 9999 that no profile on this browser already holds.
   const taken = allProfiles();
   const free: number[] = [];
-  for (let n = 1001; n <= 9999; n++) if (!taken[`OPT27-${n}`]) free.push(n);
+  for (let n = 1001; n <= 9999; n++) if (!taken[`COS27-${n}`]) free.push(n);
   if (!free.length) throw new Error('All Optimus IDs are taken.');
-  const profile: Profile = { ...data, id: `OPT27-${free[Math.floor(Math.random() * free.length)]}`, created_at: new Date().toISOString() };
+  const profile: Profile = { ...data, id: `COS27-${free[Math.floor(Math.random() * free.length)]}`, created_at: new Date().toISOString() };
   write(KEYS.profiles, { ...allProfiles(), [profile.id]: profile });
   write(KEYS.current, profile.id);
   return profile;

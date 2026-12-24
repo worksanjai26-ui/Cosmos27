@@ -37,6 +37,13 @@ export const PASS_QUOTA: Record<'oneday' | 'twoday', Record<'presentation' | 'wo
   twoday: { presentation: 2, workshop: 2, nontech: 2 }
 };
 
+const PASS_NAME: Record<string, string> = {
+  hackathon: 'Hackathon Pass', exclusive: 'Exclusive Pass', twoday: 'Two-Day Pass', oneday: 'One-Day Pass'
+};
+/** The pass type as people read it, for example "One-Day Pass (Feb 11)"; two passes are joined with "+". */
+export const passLabel = (passes: { pass: string; day: number | null }[]): string =>
+  passes.map((p) => (PASS_NAME[p.pass] ?? p.pass) + (p.pass === 'oneday' && p.day != null ? ` (Feb ${11 + p.day})` : '')).join(' + ');
+
 export type Booking = { eventId: string; day: number; attended: boolean };
 export type MyPassData = {
   events: Booking[];

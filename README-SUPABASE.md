@@ -31,11 +31,18 @@ public identifiers, not passwords.
 5. **Certificates** are issued only for events with a recorded scan. Booked events without one say
    "You didn't attend this event". Winners' certificates are handed out as hard copies by the organisers.
 
-Each person has one QR for the whole fest (gate entry and every booked event). It holds the Cosmos ID, the
-booked event codes and a signature, so it cannot be forged or edited. It never expires or changes, so it works
+Each person has one QR for the whole fest (gate entry and every booked event). It holds only an
+encrypted code and a signature, so other scanner apps show nothing about the person and it cannot be forged. It never expires or changes, so it works
 offline and from a screenshot; each scan shows the person's name and college for the coordinator to check, and a
 second gate scan the same day shows "already". If a QR will not scan, the coordinator types the Cosmos ID into the manual box (those scans are flagged MANUAL).
-A mistaken scan can be undone; the row is kept as a record.
+A mistaken scan can be undone with the **Undo** button beside it; the row is kept as a record.
+
+Only admins, the event's coordinators, the gate desk (gate entry only) and people an admin gave attendance-portal
+access can look up or mark anyone: the database refuses everybody else. Any other scanner app sees only a
+code such as `COSMOS27-7F3A…`.
+
+**No connection?** The scanner shows *Retrying*. An answer already given (YES, NO or Undo) is kept on that phone and
+sent again until the server has it, even after a reload. If the server refuses it, it stays on screen as *Not saved*.
 
 ## One-time setup
 
@@ -83,7 +90,7 @@ Event ids: `hackathon`, `paper`, `project`, `poster`, `presentation-4`, `worksho
 - **Scanner:** `https://worksanjai26-ui.github.io/cosmos27/#scan`. Open it on a phone, sign in with the staff Google
   account, choose *Gate entry* or *Event* (and the event), pick the day, and press *Start scanning*.
 - **Admin panel:** `https://worksanjai26-ui.github.io/cosmos27/#admin`. The **EXCEL** button downloads one workbook:
-  Participants, a sheet per pass, **Gate Entry** and **Event Attendance**.
+  Participants, a sheet per pass, **Gate Entry** and one sheet per event.
 - **Chief guests and sponsors:** the **GUESTS & SPONSORS** tab of the admin panel. Add each guest (photo, name,
   designation, label such as Chief Guest) and each sponsor (logo, name, tier, optional website), reorder them and
   save. The first guest is the headline on the site; untick "Show on site" to keep a guest as "to be announced".

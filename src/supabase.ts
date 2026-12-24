@@ -50,7 +50,7 @@ let clientPromise: Promise<SupabaseClient> | null = null;
 export const getClient = (): Promise<SupabaseClient> => {
   if (!BACKEND_ENABLED) return Promise.reject(new Error('The backend is not configured'));
   if (MOCK) return (clientPromise ??= import('./mockSupabase').then((m) => m.createMock(PRACTICE)));
-  clientPromise ??= import('@supabase/supabase-js').then(({ createClient }) =>
+  clientPromise ??= import('@supabase/supabase-js').catch((e) => { clientPromise = null; throw e; }).then(({ createClient }) =>
     // PKCE returns "?code=" instead of putting tokens in the URL hash, which this site uses for its pages.
     createClient(URL_!, KEY!, { auth: { flowType: 'pkce', persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, storage } })
   );

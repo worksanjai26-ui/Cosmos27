@@ -1023,7 +1023,7 @@ function AttendanceTab() {
     setNote(null);
     try {
       if (present) {
-        const res = await markPresent(id, mode, eventId, onDay, false);
+        const res = await markPresent(id, mode, eventId, onDay);
         const why: Record<string, string> = {
           marked: `${res.name || id} marked present at ${where}.`,
           already: `${res.name || id} was already marked at ${where}.`,

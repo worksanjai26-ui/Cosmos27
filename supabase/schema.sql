@@ -677,6 +677,19 @@ language sql stable security definer set search_path = public as $$
      or e.id in (select b.event_id from public.bookings b join public.registrations r on r.id = b.registration_id
                  where b.user_id = p_user and r.pass in ('oneday', 'twoday'))
 $$;
+-- The events a certificate is given for: only those of their passes where the person was marked present.
+create or replace function public.cert_attended(p_user uuid) returns setof public.events
+language sql stable security definer set search_path = public as $$
+  select e.* from public.cert_events(p_user) e
+  where exists (select 1 from public.attendance a
+                where a.user_id = p_user and a.kind = 'event' and a.event_id = e.id and a.voided_at is null)
+$$;
+-- The passes a person holds, for the scanner: [{"pass": "oneday", "day": 0}].
+create or replace function public.pass_list(p_user uuid) returns jsonb
+language sql stable security definer set search_path = public as $$
+  select coalesce(jsonb_agg(jsonb_build_object('pass', r.pass, 'day', r.day) order by r.pass), '[]'::jsonb)
+  from public.registration_members m join public.registrations r on r.id = m.registration_id where m.user_id = p_user
+$$;
 
 /* ------------------------------ feedback ---------------------------- */
 -- Participants fill in the feedback form before they get their certificates. One answer per participant,
@@ -697,21 +710,27 @@ create table if not exists public.feedback (
 alter table public.feedback enable row level security;
 revoke all on public.feedback from anon, authenticated;
 
--- Claiming certificates: the Cosmos ID and full name are checked (cert_participant), then the events of the
--- passes they hold are listed, but only once they have sent the feedback form (feedback_done).
+-- Claiming certificates: the Cosmos ID and full name are checked (cert_participant), then the events they
+-- attended are listed, but only once they have sent the feedback form (feedback_done). 'missed' lists the events
+-- of their passes where they were never marked present (no certificate); 'attended' is how many they attended.
 create or replace function public.claim_certificates(p_optimus_id text, p_name text) returns jsonb
 language plpgsql stable security definer set search_path = public as $$
 declare
   v_p public.profiles := public.cert_participant(p_optimus_id, p_name);
   v_done boolean := exists (select 1 from public.feedback where user_id = v_p.user_id);
   v_events jsonb := '[]'::jsonb;
+  v_missed jsonb := '[]'::jsonb;
 begin
   if v_done then
     select coalesce(jsonb_agg(jsonb_build_object('event_id', e.id, 'title', e.title, 'day', e.day) order by e.day, e.id), '[]'::jsonb)
-      into v_events from public.cert_events(v_p.user_id) e;
+      into v_events from public.cert_attended(v_p.user_id) e;
+    select coalesce(jsonb_agg(jsonb_build_object('event_id', e.id, 'title', e.title, 'day', e.day) order by e.day, e.id), '[]'::jsonb)
+      into v_missed from public.cert_events(v_p.user_id) e
+      where e.id not in (select a.id from public.cert_attended(v_p.user_id) a);
   end if;
   return jsonb_build_object('optimus_id', v_p.optimus_id, 'name', v_p.name, 'passes', to_jsonb(public.cert_passes(v_p.user_id)),
-                            'feedback_done', v_done, 'events', v_events);
+                            'feedback_done', v_done, 'events', v_events, 'missed', v_missed,
+                            'attended', (select count(*) from public.cert_attended(v_p.user_id)));
 end $$;
 
 -- The feedback form. Checks the same details as claim_certificates and that the participant holds a pass,
@@ -758,34 +777,24 @@ begin
 end $$;
 
 /* --------------------------------- QR ------------------------------- */
--- One QR per person for the whole fest: gate entry on both days and every event of their pass. It never expires,
--- so it does not change (only if their registration changes), works offline and from a screenshot. It is plain
--- text a phone camera can read: the pass, Cosmos ID, name, college, passes and events, then a signature over all
--- of it, so nothing in it can be edited or forged. No phone number or e-mail is inside. The scanner always reads
--- the person's current registration from the database. Older QRs ('OPTIMUS27|id|expiry|codes|signature') still
--- scan; those with a real expiry time still expire.
+-- One QR per person for the whole fest: gate entry on both days and every event of their pass. It never changes, so
+-- it works offline and from a screenshot. It holds only a code, 'COSMOS27-<code>-<signature>': the code is the
+-- person's account id encrypted with a key that never leaves the database, so another scanner app shows nothing about
+-- them, and the signature stops anyone making one up. Name, pass and events are looked up here, for staff only.
+-- QRs issued earlier (the readable 'COSMOS'27 PASS' text, and 'OPTIMUS27|id|expiry|codes|signature') still scan.
 create or replace function public.qr_token() returns text
 language plpgsql security definer set search_path = public, extensions as $$
 declare
-  v_p public.profiles;
+  v_uid uuid;
   v_key text;
-  v_passes text;
-  v_events text;
-  v_body text;
+  v_code text;
 begin
-  select * into v_p from public.profiles where user_id = auth.uid();
-  if v_p.user_id is null then raise exception 'Get your Cosmos ID first.'; end if;
-  select string_agg(case r.pass when 'hackathon' then 'HACKATHON PASS' when 'exclusive' then 'EXCLUSIVE PASS'
-                                when 'twoday' then 'TWO-DAY PASS' else 'ONE-DAY PASS (' || case r.day when 1 then 'FEB 12' else 'FEB 11' end || ')' end,
-                    ', ' order by r.pass)
-    into v_passes
-    from public.registration_members m join public.registrations r on r.id = m.registration_id where m.user_id = v_p.user_id;
-  select string_agg(e.title, ', ' order by e.day, e.id) into v_events from public.cert_events(v_p.user_id) e;
+  select user_id into v_uid from public.profiles where user_id = auth.uid();
+  if v_uid is null then raise exception 'Get your Cosmos ID first.'; end if;
   select value into v_key from public.app_secrets where name = 'qr_key';
-  v_body := 'COSMOS''27 PASS' || chr(10) || 'ID: ' || v_p.optimus_id || chr(10) || 'NAME: ' || v_p.name || chr(10) ||
-            'COLLEGE: ' || v_p.college || chr(10) || 'PASS: ' || coalesce(v_passes, 'NOT REGISTERED YET') || chr(10) ||
-            'EVENTS: ' || coalesce(v_events, '-');
-  return v_body || chr(10) || 'SIG: ' || substr(encode(extensions.hmac(v_body, v_key, 'sha256'), 'hex'), 1, 20);
+  -- one 16-byte block, encrypted with a key derived from qr_key (the signature uses qr_key itself)
+  v_code := upper(encode(extensions.encrypt(uuid_send(v_uid), extensions.hmac('qr-code', v_key, 'sha256'), 'aes-ecb/pad:none'), 'hex'));
+  return 'COSMOS27-' || v_code || '-' || upper(substr(encode(extensions.hmac('COSMOS27-' || v_code, v_key, 'sha256'), 'hex'), 1, 20));
 end $$;
 
 -- Internal: turns a scanned QR (or a typed ID, the manual fallback) into a profile.
@@ -794,8 +803,20 @@ language plpgsql security definer set search_path = public, extensions as $$
 declare v_parts text[]; v_key text; v_exp bigint; v_id text; v_at int; v_body text;
 begin
   p_code := btrim(replace(coalesce(p_code, ''), chr(13), ''));
-  if p_code like 'COSMOS''27 PASS%' then
-    -- the readable pass: everything before the SIG line is signed
+  if upper(p_code) like 'COSMOS27-%' then
+    v_parts := regexp_match(upper(p_code), '^COSMOS27-([0-9A-F]{32})-([0-9A-F]{20})$');
+    if v_parts is null then raise exception 'Unreadable QR code.'; end if;
+    select value into v_key from public.app_secrets where name = 'qr_key';
+    if upper(substr(encode(extensions.hmac('COSMOS27-' || v_parts[1], v_key, 'sha256'), 'hex'), 1, 20)) <> v_parts[2] then
+      raise exception 'This QR code is not valid.';
+    end if;
+    o_manual := false;
+    select * into o_profile from public.profiles where user_id =
+      encode(extensions.decrypt(decode(v_parts[1], 'hex'), extensions.hmac('qr-code', v_key, 'sha256'), 'aes-ecb/pad:none'), 'hex')::uuid;
+    if not found then raise exception 'This participant is no longer registered.'; end if;
+    return;
+  elsif p_code like 'COSMOS''27 PASS%' then
+    -- the earlier, readable pass: everything before the SIG line is signed
     v_at := position(chr(10) || 'SIG: ' in p_code);
     if v_at = 0 then raise exception 'Unreadable QR code.'; end if;
     v_body := substr(p_code, 1, v_at - 1);
@@ -831,15 +852,16 @@ end $$;
 
 /* ------------------------------ scanning ---------------------------- */
 drop function if exists public.scan(text, text, text, int);
--- p_manual: leave null to detect it (a typed Cosmos ID counts as manual). The scanner passes false when the
--- ID came from a real QR scan that the coordinator then confirmed with YES.
+-- Whether a mark is manual is decided here, from p_code itself: only a QR whose signature checks out counts as
+-- scanned, and a typed Cosmos ID is always recorded as manual. p_manual can add the flag but never remove it, so
+-- nobody can pass a typed ID off as a scan. The scanner sends the whole QR again when the coordinator presses YES.
 create or replace function public.scan(p_code text, p_mode text, p_event_id text default null, p_day int default 0, p_manual boolean default null)
 returns jsonb language plpgsql security definer set search_path = public, extensions as $$
 declare
   v_staff public.staff;
   v_prof public.profiles; v_manual boolean; v_res record;
   v_ev public.events;
-  v_base jsonb; v_id uuid; v_at timestamptz;
+  v_base jsonb; v_id uuid; v_at timestamptz; v_by text;
   v_has_entry boolean; v_require boolean;
 begin
   if auth.uid() is null then raise exception 'Please sign in with Google first.'; end if;
@@ -858,14 +880,18 @@ begin
 
   select * into v_res from public._resolve(p_code);
   v_prof := v_res.o_profile;
-  v_manual := coalesce(p_manual, v_res.o_manual);
+  v_manual := v_res.o_manual or coalesce(p_manual, false);
   v_base := jsonb_build_object('optimus_id', v_prof.optimus_id, 'name', v_prof.name, 'college', v_prof.college,
-                               'manual', v_manual, 'day', p_day);
+                               'manual', v_manual, 'day', p_day, 'passes', public.pass_list(v_prof.user_id));
 
   if p_mode = 'entry' then
-    select scanned_at into v_at from public.attendance
+    select id, scanned_at, scanned_by into v_id, v_at, v_by from public.attendance
       where user_id = v_prof.user_id and kind = 'entry' and day = p_day and voided_at is null;
-    if found then return v_base || jsonb_build_object('status', 'already', 'at', v_at); end if;
+    -- attendance_id only for the caller's own mark: after a lost reply the scanner sends the same scan again, gets
+    -- 'already', and can still undo it
+    if found then
+      return v_base || jsonb_build_object('status', 'already', 'at', v_at, 'attendance_id', case when v_by = v_staff.email then v_id end);
+    end if;
     begin
       insert into public.attendance (user_id, kind, day, scanned_by, manual)
       values (v_prof.user_id, 'entry', p_day, v_staff.email, v_manual) returning id, scanned_at into v_id, v_at;
@@ -892,9 +918,11 @@ begin
     return v_base || jsonb_build_object('status', 'no-gate-entry');
   end if;
 
-  select scanned_at into v_at from public.attendance
+  select id, scanned_at, scanned_by into v_id, v_at, v_by from public.attendance
     where user_id = v_prof.user_id and kind = 'event' and event_id = v_ev.id and day = p_day and voided_at is null;
-  if found then return v_base || jsonb_build_object('status', 'already', 'at', v_at); end if;
+  if found then
+    return v_base || jsonb_build_object('status', 'already', 'at', v_at, 'attendance_id', case when v_by = v_staff.email then v_id end);
+  end if;
   begin
     insert into public.attendance (user_id, kind, event_id, day, scanned_by, manual)
     values (v_prof.user_id, 'event', v_ev.id, p_day, v_staff.email, v_manual) returning id, scanned_at into v_id, v_at;
@@ -935,6 +963,7 @@ begin
   v_prof := v_res.o_profile;
   return jsonb_build_object(
     'optimus_id', v_prof.optimus_id, 'name', v_prof.name, 'college', v_prof.college, 'manual', v_res.o_manual,
+    'passes', public.pass_list(v_prof.user_id),
     'events', coalesce((
       select jsonb_agg(jsonb_build_object('event_id', e.id, 'title', e.title, 'day', e.day, 'attended', exists (
           select 1 from public.attendance a

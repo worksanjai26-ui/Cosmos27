@@ -185,19 +185,16 @@ test('admin delete frees the places again', async () => {
   await rpc('asha', 'submit_registration', 'hackathon', null, 'Cyber Knights', JSON.stringify([{ id: await idOf('ben'), name: 'BEN K' }, { id: await idOf('cara'), name: 'CARA S' }]), null);
 });
 
-test('QR tokens: one permanent signed code, and the scan rules hold', async () => {
+test('QR tokens: one permanent code that reveals nothing, and the scan rules hold', async () => {
   const token = await rpc('dev', 'qr_token');
   const devId = await idOf('dev');
-  // readable text: the pass, ID, name, college, passes and events, then a signature
-  assert.match(token, new RegExp(`^COSMOS'27 PASS\\nID: ${devId}\\nNAME: DEV P\\nCOLLEGE: KPR\\nPASS: ONE-DAY PASS \\(FEB 11\\)\\nEVENTS: [^\\n]+\\nSIG: [0-9a-f]{20}$`));
-  // the same QR every time: it never changes
+  // only a code: nothing about the person can be read from it
+  assert.match(token, /^COSMOS27-[0-9A-F]{32}-[0-9A-F]{20}$/);
+  for (const secret of [devId, devId.slice(6), 'DEV', 'KPR', users.dev.id.replace(/-/g, '')]) assert.ok(!token.includes(secret.toUpperCase()), secret);
+  // the same QR every time, and a different one for everybody
   assert.equal(await rpc('dev', 'qr_token'), token);
-  // it lists the events of the pass (dev booked Poster, CyberMotion Workshop, IPL Auction)
-  const evLine = token.split('\n').find((l) => l.startsWith('EVENTS: '));
-  for (const title of ['Poster Presentation', 'CyberMotion Workshop', 'IPL Auction']) assert.ok(evLine.includes(title), evLine);
-  assert.match(await rpc('ben', 'qr_token'), /\nPASS: HACKATHON PASS\n/);
-  // a camera may add carriage returns: still reads
-  assert.equal((await rpc('gate', 'lookup_participant', token.replace(/\n/g, '\r\n'))).optimus_id, devId);
+  assert.notEqual(await rpc('ben', 'qr_token'), token);
+  assert.equal((await rpc('gate', 'lookup_participant', token)).optimus_id, devId);
 
   // only staff can scan; coordinators only their own events
   await fails(rpc('rando', 'scan', token, 'entry', null, 0), /not on the staff list/);
@@ -205,12 +202,16 @@ test('QR tokens: one permanent signed code, and the scan rules hold', async () =
   await fails(rpc('quiz', 'scan', token, 'event', 'poster', 0), /not assigned/);
 
   // forged and expired codes are refused
-  const swap = (from, to) => token.replace(from, to);
-  await fails(rpc('gate', 'scan', token.replace(/SIG: [0-9a-f]{20}$/, 'SIG: ' + '0'.repeat(20)), 'entry', null, 0), /not valid/);
-  await fails(rpc('gate', 'scan', swap(`ID: ${devId}`, 'ID: COS27-1000'), 'entry', null, 0), /not valid/);
-  await fails(rpc('gate', 'scan', swap('NAME: DEV P', 'NAME: SOMEONE ELSE'), 'entry', null, 0), /not valid/);
-  await fails(rpc('gate', 'scan', swap('EVENTS: ', 'EVENTS: Free Fire, '), 'entry', null, 0), /not valid/);
-  await fails(rpc('gate', 'scan', token.replace(/\nSIG: .*$/, ''), 'entry', null, 0), /Unreadable/);
+  const [, code, sig] = token.split('-');
+  const [, benCode] = (await rpc('ben', 'qr_token')).split('-');
+  await fails(rpc('gate', 'scan', `COSMOS27-${code}-${'0'.repeat(20)}`, 'entry', null, 0), /not valid/);
+  await fails(rpc('gate', 'scan', `COSMOS27-${benCode}-${sig}`, 'entry', null, 0), /not valid/);   // someone else's code
+  await fails(rpc('gate', 'scan', `COSMOS27-${code}`, 'entry', null, 0), /Unreadable/);
+  // the readable QRs issued earlier still scan, and still cannot be edited
+  const body = `COSMOS'27 PASS\nID: ${devId}\nNAME: DEV P\nCOLLEGE: KPR\nPASS: ONE-DAY PASS (FEB 11)\nEVENTS: IPL Auction`;
+  const readable = body + '\nSIG: ' + (await db.query(`select substr(encode(extensions.hmac($1::text, (select value from public.app_secrets where name = 'qr_key'), 'sha256'), 'hex'), 1, 20) as s`, [body])).rows[0].s;
+  assert.equal((await rpc('gate', 'lookup_participant', readable.replace(/\n/g, '\r\n'))).optimus_id, devId);
+  await fails(rpc('gate', 'scan', readable.replace(devId, 'COS27-1000'), 'entry', null, 0), /not valid/);
   // QRs in the older format still scan (a saved copy on a phone)
   const v1 = (await db.query(`select 'OPTIMUS27|' || $1 || '|0|IP|' ||
       substr(encode(extensions.hmac($1 || '|0|IP', (select value from public.app_secrets where name = 'qr_key'), 'sha256'), 'hex'), 1, 20) as t`,
@@ -408,10 +409,13 @@ test('coordinator flow: look up the QR, then YES or NO', async () => {
   await fails(rpc('gate', 'lookup_participant', 'garbage'), /Unreadable/);
   assert.equal((await rpc('gate', 'lookup_participant', await idOf('dev'))).manual, true);   // typed ID
 
-  // YES: the coordinator confirms using the ID from the lookup, and it still counts as a QR scan
-  const yes = await rpc('admin', 'scan', found.optimus_id, 'event', 'workshop-core', 0, false);
+  assert.deepEqual(found.passes, [{ pass: 'oneday', day: 0 }]);   // the pass type, for the result card
+
+  // YES: the scanner sends the whole QR again, and its signature is checked again
+  const yes = await rpc('admin', 'scan', token, 'event', 'workshop-core', 0);
   assert.equal(yes.status, 'marked');
   assert.equal(yes.manual, false);
+  assert.deepEqual(yes.passes, [{ pass: 'oneday', day: 0 }]);
   assert.equal((await rpc('dev', 'my_pass')).events.find((e) => e.event_id === 'workshop-core').attended, true);
 
   // NO: takes it back; doing it twice is harmless; the wrong coordinator cannot
@@ -424,7 +428,50 @@ test('coordinator flow: look up the QR, then YES or NO', async () => {
   assert.equal((await rpc('dev', 'my_pass')).events.find((e) => e.event_id === 'quiz-fun').attended, true);
 });
 
-test('certificates: ID and name must match, feedback comes first, and the events follow the passes held', async () => {
+test('a typed ID can never be recorded as a QR scan', async () => {
+  const id = await idOf('dev');
+  // even when the caller claims it came from a QR
+  const r = await rpc('admin', 'scan', id, 'event', 'workshop-core', 0, false);
+  assert.equal(r.status, 'marked');
+  assert.equal(r.manual, true);
+  assert.equal((await as('admin', `select manual from public.attendance where id = $1`, [r.attendance_id]))[0].manual, true);
+  // sending the same scan again (a lost reply): no second row; the id comes back only to whoever marked it
+  const again = await rpc('admin', 'scan', id, 'event', 'workshop-core', 0);
+  assert.equal(again.status, 'already');
+  assert.equal(again.attendance_id, r.attendance_id);
+  await rpc('admin', 'undo_scan', r.attendance_id);
+  const g = await rpc('quiz', 'scan', await rpc('dev', 'qr_token'), 'entry', null, 0);
+  assert.equal(g.status, 'already');
+  assert.equal(g.attendance_id, null);
+});
+
+test('only admins, coordinators of the event and the gate desk can record attendance', async () => {
+  const token = await rpc('dev', 'qr_token');
+  const count = async () => (await as('admin', `select count(*)::int as c from public.attendance`))[0].c;
+  const before = await count();
+  // someone with no sign-in, another participant, and the participant themself
+  for (const who of [null, 'ben', 'dev']) {
+    const no = who ? /not on the staff list/ : /permission denied/;
+    await fails(rpc(who, 'lookup_participant', token), no);
+    await fails(rpc(who, 'scan', token, 'entry', null, 1), no);
+    await fails(rpc(who, 'scan', token, 'event', 'workshop-core', 0), no);
+    await fails(rpc(who, 'unmark_attendance', await idOf('dev'), 'entry', null, 0), no);
+    // nor by writing to the table directly, or by making themself staff
+    await fails(as(who, `insert into public.attendance (user_id, kind, day, scanned_by) values ($1, 'entry', 1, 'x')`, [users.dev.id]), /permission denied/);
+    await fails(as(who, `insert into public.staff (email, role) values ('ben@x.test', 'admin')`), /permission denied|row-level security/);
+  }
+  // a coordinator only at their own event; the gate desk at no event
+  await fails(rpc('quiz', 'scan', token, 'event', 'workshop-core', 0), /not assigned/);
+  await fails(rpc('gate', 'scan', token, 'event', 'workshop-core', 0), /not assigned/);
+  assert.equal(await count(), before);
+  // the event's coordinator and an admin can (dev is already marked at the auction)
+  assert.equal((await rpc('quiz', 'scan', token, 'event', 'quiz-fun', 0)).status, 'already');
+  const r = await rpc('admin', 'scan', token, 'event', 'workshop-core', 0);
+  assert.equal(r.status, 'marked');
+  await rpc('admin', 'undo_scan', r.attendance_id);
+});
+
+test('certificates: ID and name must match, feedback comes first, and only attended events count', async () => {
   const claim = (id, name, who = null) => rpc(who, 'claim_certificates', id, name);
   const feedback = (id, name, who = null, best = 'paper') => rpc(who, 'submit_feedback', id, name, 5, best, 'The workshops', 'More food stalls', 'yes');
   const ids = (r) => r.events.map((e) => e.event_id).sort();
@@ -452,32 +499,46 @@ test('certificates: ID and name must match, feedback comes first, and the events
   assert.equal(before.feedback_done, false);
   assert.deepEqual(before.events, []);
 
-  // one-day pass: exactly the events chosen (attendance does not matter)
+  assert.equal(before.attended, 2);
+  const missed = (r) => r.missed.map((e) => e.event_id).sort();
+  const attend = async (who, ev, day) => (await rpc('admin', 'scan', await rpc(who, 'qr_token'), 'event', ev, day)).attendance_id;
+
+  // one-day pass: the chosen events they were scanned at; the undone workshop scan does not count
   const dev = await feedback(await idOf('dev'), 'DEV P', null, 'quiz-fun');
   assert.equal(dev.feedback_done, true);
-  assert.deepEqual(ids(dev), ['poster', 'quiz-fun', 'workshop-core']);
+  assert.deepEqual(ids(dev), ['poster', 'quiz-fun']);
+  assert.deepEqual(missed(dev), ['workshop-core']);
+  // marked present later: the certificate appears
+  await attend('dev', 'workshop-core', 0);
   assert.deepEqual(ids(await claim(await idOf('dev'), 'DEV P')), ['poster', 'quiz-fun', 'workshop-core']);
 
-  // two-day pass: exactly the events chosen
+  // two-day pass, never scanned: booked events alone give no certificate
+  assert.equal((await claim(await idOf('eli'), 'ELI M')).attended, 0);
   const eli = await feedback(await idOf('eli'), 'ELI M', 'eli');
   assert.deepEqual(eli.passes, ['twoday']);
-  assert.deepEqual(ids(eli), ['gaming', 'paper', 'poster', 'quiz-fun', 'workshop-core', 'workshop-track-2']);
+  assert.deepEqual(ids(eli), []);
+  assert.deepEqual(missed(eli), ['gaming', 'paper', 'poster', 'quiz-fun', 'workshop-core', 'workshop-track-2']);
 
-  // exclusive pass: every event except the hackathon
+  // exclusive pass: only what was attended, and undoing the scan takes it away again
+  const fayScan = await attend('fay', 'paper', 1);
   const fay = await feedback(await idOf('fay'), 'FAY T');
   assert.deepEqual(fay.passes, ['exclusive']);
-  assert.equal(fay.events.length, 9);
-  assert.ok(!ids(fay).includes('hackathon'));
+  assert.deepEqual(ids(fay), ['paper']);
+  assert.equal(fay.missed.length, 8);
+  await rpc('admin', 'undo_scan', fayScan);
+  assert.deepEqual(ids(await claim(await idOf('fay'), 'FAY T')), []);
 
   // hackathon pass: the hackathon only, for the leader and for team members
   assert.deepEqual(ids(await feedback(await idOf('asha'), 'ASHA R')), ['hackathon']);
   assert.deepEqual(ids(await feedback(await idOf('ben'), 'BEN K')), ['hackathon']);
 
-  // hackathon pass and a fest pass together: both sets
+  // hackathon pass and a fest pass together: the attended ones of both sets
   await rpc('ben', 'submit_registration', 'oneday', 1, null, null, ['paper', 'gaming']);
+  await attend('ben', 'gaming', 1);
   const ben = await claim(await idOf('ben'), 'BEN K');
   assert.deepEqual(ben.passes, ['hackathon', 'oneday']);
-  assert.deepEqual(ids(ben), ['gaming', 'hackathon', 'paper']);
+  assert.deepEqual(ids(ben), ['gaming', 'hackathon']);
+  assert.deepEqual(missed(ben), ['paper']);
 
   // no pass yet: no events, and no feedback form
   await rpc('rando', 'issue_optimus_id', 'RANDO Q', '9876543210', 'KPR');

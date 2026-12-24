@@ -13,30 +13,35 @@ type State = {
   passes: { pass: string; day: number | null; team_name: string | null }[];
   events: Ev[];
   entry: number[];
+  marks: Record<string, { by: string; manual: boolean }>;   // who marked what: 'entry:0', 'event:paper'
 };
 const KEY = 'optimus27.mock';
 const SUPER = 'work.sanjai26@gmail.com';
 const ADMIN = 'sharvan.explore@gmail.com';
+// Practice coordinator: may mark gate entry and the IPL Auction, nothing else.
+const COORDINATOR = 'coordinator@preview.test';
+const MOCK_QR = 'COSMOS27-7F3A91C04E5D28B6A1F09C3E7D5B4826-0123456789ABCDEF0123';
+const COORDINATOR_EVENTS = ['quiz-fun'];
 const load = (): State => {
-  try { return { user: null, profile: null, passes: [], events: [], entry: [], ...JSON.parse(localStorage.getItem(KEY) ?? '{}') }; }
-  catch { return { user: null, profile: null, passes: [], events: [], entry: [] }; }
+  try { return { user: null, profile: null, passes: [], events: [], entry: [], marks: {}, ...JSON.parse(localStorage.getItem(KEY) ?? '{}') }; }
+  catch { return { user: null, profile: null, passes: [], events: [], entry: [], marks: {} }; }
 };
 // Fixed test participants for the certificate page, the same in every browser.
 type Tester = { profile: Record<string, string>; passes: State['passes']; events: Ev[] };
-const tester = (optimus_id: string, name: string, passes: State['passes'], events: string[]): Tester => ({
+const tester = (optimus_id: string, name: string, passes: State['passes'], events: string[], attended: string[] = []): Tester => ({
   profile: { optimus_id, name, email: `${name.toLowerCase().replace(/\s+/g, '.')}@preview.test`, college: 'KPR INSTITUTE' },
   passes,
-  events: events.map((event_id) => ({ event_id, day: EVENT_SCHEDULE[event_id]?.day ?? 0, attended: false }))
+  events: events.map((event_id) => ({ event_id, day: EVENT_SCHEDULE[event_id]?.day ?? 0, attended: attended.includes(event_id) }))
 });
 const TESTERS: Tester[] = [
   // one-day pass (Feb 11): Paper Presentation, Technical Workshop, IPL Auction
   tester('COS27-1001', 'JOSEPH VIJAY', [{ pass: 'oneday', day: 0, team_name: null }], ['paper', 'workshop-core', 'quiz-fun']),
-  // two-day pass: two of each kind across Feb 11 and 12
-  tester('COS27-2045', 'PRIYA SHARMA', [{ pass: 'twoday', day: null, team_name: null }], ['paper', 'poster', 'workshop-core', 'workshop-track-2', 'photography', 'gaming']),
-  // exclusive pass: every event except the hackathon (the events come from the pass)
+  // two-day pass: two of each kind across Feb 11 and 12; attended two of the six
+  tester('COS27-2045', 'PRIYA SHARMA', [{ pass: 'twoday', day: null, team_name: null }], ['paper', 'poster', 'workshop-core', 'workshop-track-2', 'photography', 'gaming'], ['paper', 'photography']),
+  // exclusive pass: every event except the hackathon (the events come from the pass); attended none
   tester('COS27-3187', 'ARUN KUMAR', [{ pass: 'exclusive', day: null, team_name: null }], []),
   // hackathon pass: the hackathon only
-  tester('COS27-4512', 'DIVYA RAMESH', [{ pass: 'hackathon', day: null, team_name: 'CODE TITANS' }], ['hackathon'])
+  tester('COS27-4512', 'DIVYA RAMESH', [{ pass: 'hackathon', day: null, team_name: 'CODE TITANS' }], ['hackathon'], ['hackathon'])
 ];
 const TPL_KEY = 'optimus27.mock.certTemplates';
 const FB_KEY = 'optimus27.mock.feedback';
@@ -61,7 +66,7 @@ const chooseAccount = () => new Promise<string | null>((resolve) => {
     '<div style="width:min(92vw,400px);background:#fff;border-radius:14px;overflow:hidden;box-shadow:0 20px 60px rgba(0,0,0,.4)">' +
     '<div style="padding:24px 20px 16px;text-align:center"><div style="font-size:22px;color:#202124;font-weight:500">Choose an account</div>' +
     '<div style="font-size:14px;color:#5f6368;margin-top:6px">to continue to COSMOS\'27</div></div>' +
-    row('Sharvan', ADMIN, 0) + row('Participant', 'participant@preview.test', 1) +
+    row('Sharvan', ADMIN, 0) + row('IPL Auction coordinator', COORDINATOR, 2) + row('Participant', 'participant@preview.test', 1) +
     '<form style="display:flex;gap:8px;padding:12px 20px;border-top:1px solid #e8eaed"><input type="email" required placeholder="Use another account" style="flex:1;min-width:0;padding:9px 12px;border:1px solid #dadce0;border-radius:8px;font-size:13.5px;color:#202124"/>' +
     '<button style="padding:9px 16px;border:0;border-radius:8px;background:#1a73e8;color:#fff;font-size:13.5px;font-weight:600;cursor:pointer">Next</button></form>' +
     '<button data-cancel style="width:100%;padding:12px;border:0;border-top:1px solid #e8eaed;background:#fff;color:#1a73e8;font-size:13.5px;font-weight:600;cursor:pointer">Cancel</button></div>';
@@ -83,8 +88,21 @@ export const createMock = (practice = false) => {
   let admins = ['srsanthosh7117@gmail.com', 'work.sanjai26@gmail.com', ADMIN];
   let scanners: { optimus_id: string; name: string; email: string; college: string; granted_by: string; granted_at: string }[] = [];
 
+  // The same answers as the real database about who may scan (current_staff and scan in supabase/schema.sql).
+  const isAdmin = () => !!s.user && admins.includes(s.user.email);
+  const isCoordinator = () => s.user?.email === COORDINATOR;
+  const refuseScan = (a: Record<string, unknown>) =>
+    !isAdmin() && !isCoordinator() ? fail('You are not on the staff list. Ask an admin to add your Google account.')
+      : a.p_mode === 'event' && !isAdmin() && !COORDINATOR_EVENTS.includes(String(a.p_event_id)) ? fail('You are not assigned to this event.')
+      : null;
+  const badCode = (code: unknown) => (code === MOCK_QR || /^COS27-\d{4,5}$/i.test(String(code).trim()) ? null : fail('Unreadable QR code.'));
+  const typed = (code: unknown) => code !== MOCK_QR;
+  const held = () => s.passes.map(({ pass, day }) => ({ pass, day }));
+
   const rpc = async (fn: string, a: Record<string, unknown> = {}) => {
     await new Promise((r) => setTimeout(r, 250));
+    // DevTools > Network > Offline works here too, so the scanner's retrying can be tried out.
+    if (!navigator.onLine) return { data: null, error: { code: '', message: 'TypeError: Failed to fetch' } };
     switch (fn) {
       case 'issue_optimus_id':
         s.profile = { optimus_id: 'COS27-1001', name: a.p_name as string, email: s.user!.email, phone: a.p_phone as string, college: a.p_college as string, created_at: new Date().toISOString() };
@@ -105,21 +123,22 @@ export const createMock = (practice = false) => {
       case 'my_pass':
         return ok({ events: [...s.events].sort((x, y) => x.day - y.day), entry_days: s.entry, passes: s.passes });
       case 'qr_token': {
-        // Same shape as the real one: readable lines (pass, ID, name, college, passes, events), then a signature.
-        const passName: Record<string, string> = { hackathon: 'HACKATHON PASS', exclusive: 'EXCLUSIVE PASS', twoday: 'TWO-DAY PASS', oneday: 'ONE-DAY PASS' };
-        const passes = s.passes.map((x) => passName[x.pass] + (x.pass === 'oneday' ? ` (${x.day === 1 ? 'FEB 12' : 'FEB 11'})` : '')).join(', ');
-        const events = [...s.events].sort((x, y) => x.day - y.day).map((e) => titleOf(e.event_id)).join(', ');
-        return ok([`COSMOS'27 PASS`, 'ID: COS27-1001', `NAME: ${s.profile?.name ?? 'ASHA RAMAN'}`, `COLLEGE: ${s.profile?.college ?? 'KPR INSTITUTE'}`,
-          `PASS: ${passes || 'NOT REGISTERED YET'}`, `EVENTS: ${events || '-'}`, 'SIG: mockmockmockmockmock'].join('\n'));
+        // Same shape as the real one: a code that says nothing about the person, then a signature.
+        return ok(MOCK_QR);
       }
-      case 'lookup_participant':
+      case 'lookup_participant': {
+        const no = refuseScan({}) ?? badCode(a.p_code);
+        if (no) return no;
         return ok({
           optimus_id: 'COS27-1001', name: s.profile?.name ?? 'ASHA RAMAN', college: s.profile?.college ?? 'KPR INSTITUTE',
-          manual: !/^COSMOS(27\||\s'27 PASS)/.test(String(a.p_code)),
+          manual: typed(a.p_code), passes: held(),
           events: [...s.events].sort((x, y) => x.day - y.day).map((e) => ({ event_id: e.event_id, title: titleOf(e.event_id), day: e.day, attended: e.attended })),
           entry_days: s.entry
         });
+      }
       case 'unmark_attendance': {
+        const no = refuseScan(a);
+        if (no) return no;
         const day = a.p_day as number;
         let n = 0;
         if (a.p_mode === 'entry') { if (s.entry.includes(day)) { s.entry = s.entry.filter((d) => d !== day); n = 1; } }
@@ -128,25 +147,34 @@ export const createMock = (practice = false) => {
         return ok({ status: n ? 'unmarked' : 'none' });
       }
       case 'scan': {
+        const no = refuseScan(a) ?? badCode(a.p_code);
+        if (no) return no;
         const day = a.p_day as number;
-        const base = { optimus_id: 'COS27-1001', name: s.profile?.name ?? 'ASHA R', college: s.profile?.college ?? 'KPR INSTITUTE', manual: (a.p_manual as boolean | null) ?? !/^COSMOS(27\||\s'27 PASS)/.test(String(a.p_code)), day };
+        const mark = { by: s.user!.email, manual: typed(a.p_code) };
+        const mine = (k: string, id: string) => (s.marks[k]?.by === s.user!.email ? id : null);
+        const base = { optimus_id: 'COS27-1001', name: s.profile?.name ?? 'ASHA R', college: s.profile?.college ?? 'KPR INSTITUTE', manual: mark.manual, day, passes: held() };
         if (a.p_mode === 'entry') {
-          if (s.entry.includes(day)) return ok({ ...base, status: 'already', at: new Date().toISOString() });
-          s.entry.push(day); save();
-          return ok({ ...base, status: 'marked', at: new Date().toISOString(), attendance_id: 'mock-entry' });
+          if (s.entry.includes(day)) return ok({ ...base, status: 'already', at: new Date().toISOString(), attendance_id: mine(`entry:${day}`, `mock-entry-${day}`) });
+          s.entry.push(day); s.marks[`entry:${day}`] = mark; save();
+          return ok({ ...base, status: 'marked', at: new Date().toISOString(), attendance_id: `mock-entry-${day}` });
         }
         const id = a.p_event_id as string;
         const ev = s.events.find((e) => e.event_id === id);
         const withEv = { ...base, event_id: id, event_title: titleOf(id) };
         if (!ev) return ok({ ...withEv, status: 'not-registered', registered: s.events.map((e) => titleOf(e.event_id)) });
         if (ev.day !== day) return ok({ ...withEv, status: 'wrong-day', event_day: ev.day });
-        if (ev.attended) return ok({ ...withEv, status: 'already', at: new Date().toISOString() });
-        ev.attended = true; save();
+        if (ev.attended) return ok({ ...withEv, status: 'already', at: new Date().toISOString(), attendance_id: mine(`event:${id}`, 'mock-' + id) });
+        ev.attended = true; s.marks[`event:${id}`] = mark; save();
         return ok({ ...withEv, status: 'marked', at: new Date().toISOString(), attendance_id: 'mock-' + id, warnings: s.entry.includes(day) ? [] : ['no-gate-entry'] });
       }
       case 'undo_scan': {
+        const no = refuseScan({});
+        if (no) return no;
         const id = String(a.p_attendance_id);
-        if (id === 'mock-entry') s.entry = []; else s.events.forEach((e) => { if ('mock-' + e.event_id === id) e.attended = false; });
+        const day = /^mock-entry-(\d)$/.exec(id)?.[1];
+        const k = day ? `entry:${day}` : `event:${id.slice(5)}`;
+        if (!isAdmin() && s.marks[k]?.by !== s.user!.email) return fail('You cannot undo this scan.');
+        if (day) s.entry = s.entry.filter((d) => d !== Number(day)); else s.events.forEach((e) => { if ('mock-' + e.event_id === id) e.attended = false; });
         save();
         return ok({ ok: true });
       }
@@ -169,7 +197,10 @@ export const createMock = (practice = false) => {
           else if (p === 'exclusive') Object.keys(EVENT_SCHEDULE).filter((e) => e !== 'hackathon').forEach((e) => ids.add(e));
         }
         if (passes.some((p) => p === 'oneday' || p === 'twoday')) who.events.forEach((e) => { if (e.event_id !== 'hackathon' || passes.includes('hackathon')) ids.add(e.event_id); });
-        const events = [...ids].map((e) => ({ event_id: e, title: titleOf(e), day: EVENT_SCHEDULE[e]?.day ?? 0 })).sort((x, y) => x.day - y.day);
+        const all = [...ids].map((e) => ({ event_id: e, title: titleOf(e), day: EVENT_SCHEDULE[e]?.day ?? 0 })).sort((x, y) => x.day - y.day);
+        // a certificate only for the events where the person was marked present
+        const was = (e: { event_id: string }) => who.events.some((x) => x.event_id === e.event_id && x.attended);
+        const events = all.filter(was), missed = all.filter((e) => !was(e));
         const feedback = readJson<Record<string, unknown>[]>(FB_KEY, []);
         if (fn === 'submit_feedback') {
           if (!passes.length) return fail('This Cosmos ID has no registered pass, so there is no certificate.');
@@ -189,7 +220,7 @@ export const createMock = (practice = false) => {
           }
         }
         const done = readJson<Record<string, unknown>[]>(FB_KEY, []).some((f) => f.optimus_id === id && f.name === nm);
-        return ok({ optimus_id: id, name: nm, passes, feedback_done: done, events: done ? events : [] });
+        return ok({ optimus_id: id, name: nm, passes, feedback_done: done, events: done ? events : [], missed: done ? missed : [], attended: events.length });
       }
       // Accommodation survey: the same test participants as certificates; answers kept in this browser.
       case 'stay_answer':
@@ -293,8 +324,10 @@ export const createMock = (practice = false) => {
       }
       case 'my_access': {
         // the admins on the preview's list are staff; any other account is an ordinary participant
-        const isAdmin = !!s.user && admins.includes(s.user.email);
-        return ok({ admin: isAdmin, super: s.user?.email === SUPER, scanner: false, role: isAdmin ? 'admin' : null, event_ids: [] });
+        return ok({
+          admin: isAdmin(), super: s.user?.email === SUPER, scanner: false,
+          role: isAdmin() ? 'admin' : isCoordinator() ? 'coordinator' : null, event_ids: isCoordinator() && !isAdmin() ? COORDINATOR_EVENTS : []
+        });
       }
       case 'admin_list_scanners':
         return ok(scanners);
@@ -342,7 +375,8 @@ export const createMock = (practice = false) => {
       const me = { optimus_id: 'COS27-1001', name: s.profile?.name ?? 'ASHA RAMAN', college: s.profile?.college ?? 'KPR INSTITUTE', email: s.user?.email ?? '', phone: s.profile?.phone ?? '' };
       if (table === 'attendance' && s.profile) {
         const at = new Date().toISOString();
-        const row = (kind: 'entry' | 'event', event_id: string | null, day: number) => ({ kind, event_id, day, scanned_at: at, scanned_by: 'gate@kpr.test', manual: true, profiles: me });
+        const row = (kind: 'entry' | 'event', event_id: string | null, day: number) => ({ kind, event_id, day, scanned_at: at,
+          scanned_by: s.marks[`${kind}:${event_id ?? day}`]?.by ?? 'gate@kpr.test', manual: s.marks[`${kind}:${event_id ?? day}`]?.manual ?? true, profiles: me });
         return [...s.entry.map((d) => row('entry', null, d)), ...s.events.filter((e) => e.attended).map((e) => row('event', e.event_id, e.day))];
       }
       if (table === 'registrations' && s.profile) {
@@ -412,7 +446,7 @@ export const createMock = (practice = false) => {
       save(); emit();
       return { error: null };
     },
-    signOut: async () => { s = { user: null, profile: s.profile, passes: s.passes, events: s.events, entry: s.entry }; save(); emit(); return { error: null }; }
+    signOut: async () => { s = { user: null, profile: s.profile, passes: s.passes, events: s.events, entry: s.entry, marks: s.marks }; save(); emit(); return { error: null }; }
   };
 
   return { rpc, from, auth } as never;

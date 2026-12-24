@@ -52,12 +52,12 @@ import {
 import {
   BACKEND_ENABLED, AuthUser, watchUser, signInWithGoogle, signOutUser, fetchMyProfile, createMyProfile,
   checkTeamMembers, submitRegistration, backendError, remoteOverrides, remoteAnnouncements, fetchMyPass, fetchQrToken,
-  cachedProfile, cacheProfile, cachedQr, cacheQr, clearLocalSession, fetchMyStaff, fetchMyAccess, type StaffInfo,
+  cachedProfile, cacheProfile, cachedQr, cacheQr, cachedMyPass, cacheMyPass, clearLocalSession, fetchMyStaff, fetchMyAccess, type StaffInfo,
   claimCertificates, fetchCertificateTemplate, submitFeedback, type CertificateClaim, type FeedbackAnswers,
   fetchGallery, fetchGalleryPhoto, type GalleryItem,
   stayAnswer, submitStaySurvey, type StayStatus, foodAnswer, submitFoodSurvey, type FoodStatus
 } from './backend';
-import { EVENT_SCHEDULE, KIND_LABEL, PASS_QUOTA, type EventKind, type MyPassData } from './schedule';
+import { EVENT_SCHEDULE, KIND_LABEL, PASS_QUOTA, passLabel, type EventKind, type MyPassData } from './schedule';
 // Public-folder files are served under the Vite base (the repo sub-path on GitHub Pages, '/' in dev).
 import { Magnetic } from './magnetic';
 import { Equalizer } from './equalizer';
@@ -3280,7 +3280,7 @@ function CertificatePage({ profile, onMyPass }: { profile: Profile | null; onMyP
   const [optimusId, setOptimusId] = useState('');
   const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState<null | 'locked' | 'none'>(null);
+  const [notice, setNotice] = useState<null | 'locked' | 'none' | 'absent'>(null);
   // missed = booked events the person was never scanned at: no certificate, and the page says so.
   const [results, setResults] = useState<{ name: string; id: string; certs: CertResult[]; missed: { id: string; title: string; arena: string }[]; allPdf: string | null } | null>(null);
   const [onResults, setOnResults] = useState(false);
@@ -3339,13 +3339,17 @@ function CertificatePage({ profile, onMyPass }: { profile: Profile | null; onMyP
       return { id: e.event_id, title: ev?.title ?? e.title.toUpperCase(), heroName: ev?.heroName ?? '' };
     });
     if (!events.length) {
-      setNotice('none');
+      setNotice('absent');
       return;
     }
+    const missed = (claim.missed ?? []).map((e) => {
+      const ev = find(e.event_id);
+      return { id: e.event_id, title: ev?.title ?? e.title.toUpperCase(), arena: ev?.heroName ?? '' };
+    });
     const tpls = await Promise.all(events.map((ev) => fetchCertificateTemplate(ev.id)
       .then(async (t) => (t?.image ? { img: await loadImg(t.image), layout: cleanLayout(t.layout) } : null))
       .catch(() => null)));
-    await render(claim.optimus_id, claim.name, events, tpls);
+    await render(claim.optimus_id, claim.name, events, tpls, missed);
   };
 
   const submit = async (e: React.FormEvent) => {
@@ -3370,12 +3374,13 @@ function CertificatePage({ profile, onMyPass }: { profile: Profile | null; onMyP
       return;
     }
     if (BACKEND_ENABLED) {
-      // The server checks the ID and name belong to the same person and which passes they hold. Certificates
+      // The server checks the ID and name belong to the same person and which events they attended. Certificates
       // come after the feedback form.
       setBusy(true);
       try {
         const claim = await claimCertificates(id, nm);
         if (!claim.passes.length) setNotice('none');
+        else if (claim.attended === 0) setNotice('absent');
         else if (!claim.feedback_done) {
           setPending(claim);
           window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -3502,7 +3507,7 @@ function CertificatePage({ profile, onMyPass }: { profile: Profile | null; onMyP
         <p className="cert-in text-slate-300 text-sm sm:text-base" style={{ animationDelay: '.48s' }}>
           {pending
             ? 'Your details are verified. Tell us how COSMOS\'27 went, and your certificates are ready as PDFs right after.'
-            : 'Enter your Cosmos ID and your full name, exactly as registered. After a short feedback form you get a PDF certificate for every event of your pass.'}
+            : 'Enter your Cosmos ID and your full name, exactly as registered. After a short feedback form you get a PDF certificate for every event you attended.'}
         </p>
       </div>
 
@@ -3615,6 +3620,9 @@ function CertificatePage({ profile, onMyPass }: { profile: Profile | null; onMyP
         {notice === 'locked' && (
           <Note tone="warn" title="Certificates open after the event">Participate in COSMOS'27 on Feb 11 – 12, 2027, then come back here after the fest to get your certificate.</Note>
         )}
+        {notice === 'absent' && (
+          <Note title="No attendance found">Certificates are issued only for events where your QR was scanned, and none is recorded for this Cosmos ID. Contact the organisers if this looks wrong.</Note>
+        )}
         {notice === 'none' && (
           <Note title={BACKEND_ENABLED ? 'No pass found' : 'No attendance found'}>
             {BACKEND_ENABLED
@@ -3726,7 +3734,8 @@ function MyPassPage({ profile, onProfile, authUser, authReady }: {
         () => { if (!stop) retry = window.setTimeout(loadQr, 8000); }   // keep the saved QR, try again soon
       );
     };
-    const refreshPass = () => fetchMyPass().then((d) => { if (!stop) setMyPass(d); }, () => {});
+    setMyPass((p) => p ?? cachedMyPass());
+    const refreshPass = () => fetchMyPass().then((d) => { if (!stop) { setMyPass(d); cacheMyPass(d); } }, () => {});
     loadQr(); refreshPass();
     const passTimer = window.setInterval(refreshPass, 20000);
     const onVisible = () => { if (document.visibilityState === 'visible') refreshPass(); };
@@ -3834,7 +3843,10 @@ function MyPassPage({ profile, onProfile, authUser, authReady }: {
             </div>
           )}
           <div className="idq">
-            <div className="idq-code">{qr && <img src={qr} alt={`QR code for ${profile.id}`} />}</div>
+            <div>
+              <div className="idq-code">{qr && <img src={qr} alt={`QR code for ${profile.id}`} />}</div>
+              {BACKEND_ENABLED && myPass && <p className="idq-pass">{passLabel(myPass.passes) || 'No pass yet'}</p>}
+            </div>
             <div>
               <h2>Your entry QR</h2>
               {BACKEND_ENABLED

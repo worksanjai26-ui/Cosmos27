@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "test:backend": "node --test tests/backend.test.mjs"
+    "test:backend": "node --test tests/backend.test.mjs tests/scanQueue.test.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.118.0",

@@ -1,6 +1,6 @@
 /* ------------------------------------------------------------------ *
  *  Excel (.xlsx) export for the admin panel: one sheet of participants and
- *  one sheet per pass, then the gate-entry and event-attendance scans.
+ *  one sheet per pass, then the gate-entry scans and one sheet per event.
  * ------------------------------------------------------------------ */
 import type { Registration } from './adminData';
 import type { Profile } from './identity';
@@ -22,6 +22,16 @@ const head = (labels: string[]): Cell[] => labels.map((value) => ({ value, fontW
 const dayLabel = (r: Registration) =>
   r.pass === 'oneday' ? (r.day == null ? '' : FEST_DAYS[r.day] ?? '') : r.pass === 'hackathon' ? 'FEB 11-12 (24 HOURS)' : 'FEB 11 & 12';
 const when = (iso: string) => new Date(iso).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' });
+
+// Excel allows 31 characters, none of \ / ? * [ ] :, no quote at either end and no two sheets with the same name.
+// Event titles can be edited in the admin panel, so they are made to fit.
+const sheetName = (wanted: string, used: string[]) => {
+  const base = wanted.replace(/[\\/?*[\]:]+/g, ' ').replace(/\s+/g, ' ').replace(/^[' ]+|[' ]+$/g, '') || 'Event';
+  const taken = new Set(used.map((u) => u.toLowerCase()));
+  let name = base.slice(0, 31).trim();
+  for (let n = 2; taken.has(name.toLowerCase()); n++) name = `${base.slice(0, 31 - ` (${n})`.length).trim()} (${n})`;
+  return name;
+};
 
 export const buildSheets = (registrations: Registration[], profiles: Profile[], attendance: AttendanceRow[]): SheetSpec[] => {
   const sheets: SheetSpec[] = [{
@@ -60,14 +70,16 @@ export const buildSheets = (registrations: Registration[], profiles: Profile[], 
     data: [head(['Cosmos ID', 'Name', 'College', 'Day', 'Scanned at', 'Scanned by', 'Manual']), ...attendance.filter((a) => a.kind === 'entry').map(scanRow)],
     columns: scanCols, stickyRowsCount: 1
   });
-  sheets.push({
-    sheet: 'Event Attendance',
-    data: [
-      head(['Cosmos ID', 'Name', 'College', 'Day', 'Scanned at', 'Scanned by', 'Manual', 'Event']),
-      ...attendance.filter((a) => a.kind === 'event').map((a): Cell[] => [...scanRow(a), title(a.eventId)])
-    ],
-    columns: [...scanCols, { width: 28 }], stickyRowsCount: 1
-  });
+  // One sheet per event, also when nobody has been scanned there yet.
+  const scans = attendance.filter((a) => a.kind === 'event');
+  const eventIds = [...new Set([...HEROES.flatMap((h) => h.events).map((e) => e.id), ...scans.map((a) => a.eventId ?? '')])];
+  for (const id of eventIds) {
+    sheets.push({
+      sheet: sheetName(title(id), sheets.map((s) => s.sheet)),
+      data: [head(['Cosmos ID', 'Name', 'College', 'Day', 'Scanned at', 'Scanned by', 'Manual']), ...scans.filter((a) => (a.eventId ?? '') === id).map(scanRow)],
+      columns: scanCols, stickyRowsCount: 1
+    });
+  }
   return sheets;
 };
 
