@@ -635,7 +635,7 @@ html .cz-nebula { background:
 /* ---- the home solar system: a warm sun behind the logo and an asteroid belt ---- */
 .cz-sunglow { transform-box: fill-box; transform-origin: center; animation: czSun 7s ease-in-out infinite; }
 @keyframes czSun { 50% { transform: scale(1.06); opacity: .85; } }
-.wp-ghost { will-change: transform, opacity; transform-origin: 50% 50%; contain: strict; }
+.wp-ghost { will-change: transform, opacity; transform-origin: 50% 50%; contain: size layout style; }   /* no paint containment: it cut Orbit's rings to the round box */
 /* the stand-in is drawn once and then only moved: its bands and corona hold still while it flies, so the
    browser never has to redraw it (a redraw of a scaled layer every frame is what made the landing stutter) */
 .wp-ghost * { animation-play-state: paused !important; }
@@ -1818,6 +1818,8 @@ html .sat-news span { margin: .5rem .6rem; font-size: 13px; font-weight: 600; li
 .scan-notes { position: absolute; inset: .5rem .5rem auto; z-index: 2; display: grid; gap: .5rem; max-height: calc(100% - 1rem); overflow-y: auto; }
 .scan-flash { display: flex; align-items: center; gap: .6rem; } .scan-flash > .note { flex: 1; min-width: 0; } .scan-flash > button { flex: none; }
 .scan-wait { display: flex; align-items: center; gap: .5rem; padding: .5rem .75rem; border-radius: .5rem; background: #050913; font-size: .8rem; font-weight: 700; color: #fcd34d; } .scan-wait svg { flex: none; width: 1rem; height: 1rem; animation: spin 1.6s linear infinite; }
+.scan-log-r { display: flex; align-items: center; gap: .6rem; } .scan-log li { align-items: center; } .scan-log-r b { font-size: 12.5px; color: #fcd34d; } .scan-log-r b.is-bad { color: #fda4af; }
+.scan-result > div { flex: 1; } .scan-app .scan-result > button.key-sm { flex: none; width: auto; min-height: 40px; padding-inline: .8rem; } .scan-app .scan-result > button svg { width: 1rem; height: 1rem; }
 .scan-pass { font-size: .95rem; font-weight: 800; color: #fcd34d; }
 .scan-undo { display: inline-flex; align-items: center; gap: .3rem; min-height: 32px; padding: 0 .6rem; border: 1px solid #475569; border-radius: .5rem; font-weight: 700; color: #f1f5f9; } .scan-undo svg { width: .9rem; height: .9rem; }
 @media (prefers-reduced-motion: reduce) { .scan-wait svg { animation: none; } }

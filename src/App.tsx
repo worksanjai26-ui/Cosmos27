@@ -11,6 +11,7 @@ import {
   Trophy,
   Users,
   Calendar,
+  Compass,
   ChevronLeft,
   ChevronRight,
   X,
@@ -1125,7 +1126,7 @@ const applyOverrides = (overrides: Overrides) => {
     if (id === SPONSORS_KEY) { SPONSORS = readSponsors(data); continue; }
     if (id.startsWith('hero:')) {
       const h = heroByKey(id.slice(5));
-      if (h && typeof data.prizePool === 'number') h.prizePool = data.prizePool;
+      if (h && h.prizePool != null && typeof data.prizePool === 'number') h.prizePool = data.prizePool;
       continue;
     }
     const ev = HEROES.flatMap((h) => h.events).find((e) => e.id === id);
@@ -3243,6 +3244,16 @@ function CertBackdrop() {
 // The page content sits on a starlit certificate: a soft gold-to-violet edge, a fine inner rule and a signature /
 // seal row at the foot. On entry it unfolds from its centre (a bright line opens sideways, then the sheet opens up
 // and down), a few stars spark around its edge, and the content rises in after it.
+// Booking window on laptops: only the choices on the left scroll. The wheel moves them from anywhere in the window
+// (over the ticket too), unless what is under the pointer can itself scroll that way.
+const passWheel = (e: React.WheelEvent<HTMLFormElement>) => {
+  const list = e.currentTarget.querySelector<HTMLElement>('.reg-left');
+  if (!list || !e.deltaY || e.ctrlKey || list.contains(e.target as Node) || getComputedStyle(list).overflowY !== 'auto') return;
+  const tk = (e.target as Element).closest('.reg-tk');
+  if (tk && (e.deltaY > 0 ? tk.scrollTop + tk.clientHeight < tk.scrollHeight - 1 : tk.scrollTop > 0)) return;
+  list.scrollBy({ top: e.deltaMode === 1 ? e.deltaY * 40 : e.deltaY });
+};
+
 function CertFrame({ children }: { children: React.ReactNode }) {
   const signature = (d: string, role: string) => (
     <div className="flex-1 min-w-0 max-w-[13rem] text-center">
@@ -4236,19 +4247,19 @@ const PRIZE_MOTES = Array.from({ length: 16 }, (_, i) => {
 function HomePanels({ announcements }: { announcements: Announcement[] }) {
   const latest = announcements.slice(0, 2);
   const day = (iso: string) => new Date(iso).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' });
-  const facts: [string, string][] = [
-    ['Date', 'Feb 11 – 12, 2027'],
-    ['Venue', 'KPRIET, Coimbatore'],
-    ['Coordinates', '11.0782° N, 77.1386° E']
-  ];
+  const facts = [
+    ['Date', 'Feb 11 – 12, 2027', Calendar],
+    ['Venue', 'KPRIET, Coimbatore', MapPin],
+    ['Coordinates', '11.0782° N, 77.1386° E', Compass]
+  ] as const;
   return (
     <>
       <aside className="sat sat-l" aria-label="COSMOS'27 at a glance" style={{ ['--c' as string]: '#a874ff' }}>
         <div className="sat-body cz-plate">
           <p className="sat-head"><Calendar aria-hidden="true" /><span className="sat-head-t">Fest at a glance</span></p>
           <dl className="sat-facts">
-            {facts.map(([k, v]) => (
-              <div key={k}><dt>{k}</dt><dd>{k === 'Coordinates'
+            {facts.map(([k, v, Icon]) => (
+              <div key={k}><Icon className="sat-ic" aria-hidden="true" /><dt>{k}</dt><dd>{k === 'Coordinates'
                 ? <a href={VENUE_MAP} target="_blank" rel="noopener noreferrer" className="sat-coord">{v}</a>
                 : v}</dd></div>
             ))}
@@ -4265,7 +4276,7 @@ function HomePanels({ announcements }: { announcements: Announcement[] }) {
               ))}
             </ul>
           ) : (
-            <div className="sat-quiet"><p><b>Nothing new yet</b>News from the organisers will show here.</p></div>
+            <div className="sat-quiet"><span className="sat-wave" aria-hidden="true"><Megaphone /></span><p><b>Nothing new yet</b>News from the organisers will show here.</p></div>
           )}
         </div>
       </aside>
@@ -7097,7 +7108,7 @@ export default function App() {
                   <div className="flex flex-wrap gap-3">
                     {HEROES.filter((h) => h.key !== active.key).map((h) => (
                       <button key={h.key} onClick={() => goHero(h.key)} className={`wk ${THEME[h.theme].btn}`}>
-                        <Planet arena={h.key as ArenaKey} size={26} className="wk-pic" />
+                        <Planet arena={h.key as ArenaKey} size={26} className={`wk-pic wk-pic-${h.key}`} />
                         {ARENA_COLORS[h.key as 'supernova'].name}
                       </button>
                     ))}
@@ -7243,7 +7254,7 @@ export default function App() {
                 </div>
               </div>
             ) : !registerSuccess ? (
-              <form onSubmit={handleRegisterSubmit} className="reg-form">
+              <form onSubmit={handleRegisterSubmit} onWheel={passWheel} className="reg-form">
                 {/* the band across the top, in the chosen pass's colour, as on the printed passes */}
                 <div className="reg-band">
                   <p>Fest pass registration</p>

@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { ScanLine, ArrowLeft, LogOut, Camera, CameraOff, Check, X, Keyboard, CircleCheck, CircleX, Undo2, RefreshCw } from 'lucide-react';
+import { ScanLine, ArrowLeft, LogOut, Camera, CameraOff, Check, X, Keyboard, CircleCheck, CircleX, Undo2, RefreshCw, CornerDownLeft } from 'lucide-react';
 import {
   BACKEND_ENABLED, AuthUser, StaffInfo, Lookup, watchUser, signInWithGoogle, signOutUser, backendError,
   fetchMyStaff, lookupParticipant, markPresent, markAbsent, undoScan
@@ -36,22 +36,30 @@ const festDayNow = (): number => {
 
 type Mode = 'entry' | 'event';
 type Outcome = 'present' | 'already' | 'absent' | 'waiting' | 'undone' | 'refused';
-// One answer given in this session. `mark` is the saved attendance row, when it is ours to undo.
+// The last answer given in this session about one person at one place; key is also the time of the answer. `mark` is the saved attendance row, when it is ours to undo.
 type Logged = {
   key: number; name: string; id: string; mode: Mode; eventId: string | null; day: number;
   outcome: Outcome; mark?: string; present: boolean; wasMarked: boolean; undoing?: boolean;
 };
-type Flash = { tone: 'ok' | 'warn' | 'bad'; text: string; undo?: number };   // undo: the key of the log row
-const OUTCOME: Record<Outcome, { text: string; color: string }> = {
-  present: { text: 'PRESENT', color: 'text-emerald-300' },
-  already: { text: 'ALREADY', color: 'text-amber-300' },
-  absent: { text: 'ABSENT', color: 'text-rose-300' },
-  waiting: { text: 'RETRYING', color: 'text-amber-300' },
-  undone: { text: 'UNDONE', color: 'text-slate-400' },
-  refused: { text: 'NOT SAVED', color: 'text-rose-300' }
-};
+// typed: the answer to a typed ID is shown under the ID box, the answer to a scan over the camera; undo: the key of the log row
+type Flash = { tone: 'ok' | 'warn' | 'bad'; title: string; text: string; typed?: boolean; undo?: number };
 const canUndo = (x: Logged) => x.present && !x.undoing && ((x.outcome === 'present' && !!x.mark) || x.outcome === 'waiting');
 const RETRY_MS = 4000;
+const clock = new Intl.DateTimeFormat('en-IN', { timeZone: 'Asia/Kolkata', hour: 'numeric', minute: '2-digit', hour12: true });
+const PREFIX = 'COS27-';
+/** Only the digits after COS27- (the whole ID may also be typed or pasted). */
+const digits = (v: string) => v.replace(/^.*-/, '').replace(/\D/g, '').slice(0, 5);
+
+function Result({ f, onUndo }: { f: Flash; onUndo?: () => void }) {
+  const Icon = f.tone === 'bad' ? CircleX : CircleCheck;
+  return (
+    <div role={f.tone === 'bad' ? 'alert' : 'status'} className={`scan-result is-${f.tone}`}>
+      <Icon aria-hidden="true" />
+      <div><b>{f.title}</b><span>{f.text}</span></div>
+      {onUndo && <button type="button" onClick={onUndo} className="key-sm"><Undo2 aria-hidden="true" /> Undo</button>}
+    </div>
+  );
+}
 
 function SignIn({ message }: { message?: string }) {
   const [busy, setBusy] = useState(false);
@@ -92,14 +100,35 @@ function Scanner({ user, staff }: { user: AuthUser; staff: StaffInfo }) {
   const [busy, setBusy] = useState(false);
   const [review, setReview] = useState<Lookup | null>(null);   // the participant on screen, waiting for YES / NO
   const [flash, setFlash] = useState<Flash | null>(null);
-  const [log, setLog] = useState<Logged[]>([]);
+  // who was entered in this browser tab (kept through a refresh)
+  const logKey = `cosmos27.scanlog2.${user.uid}`;
+  const [log, setLog] = useState<Logged[]>(() => { try { return JSON.parse(sessionStorage.getItem(logKey) ?? '[]'); } catch { return []; } });
+  useEffect(() => { try { sessionStorage.setItem(logKey, JSON.stringify(log)); } catch { /* storage blocked */ } }, [log, logKey]);
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  // At a desk with a mouse and keyboard the cursor always waits in the Cosmos ID box: on opening, after every
+  // answer and after any click, and typing anywhere on the page goes there. (Not on phones: the keyboard would cover the camera.)
+  const idBox = useRef<HTMLInputElement>(null);
+  const reviewing = !!review;
+  useEffect(() => {
+    if (reviewing || !window.matchMedia('(hover: hover) and (pointer: fine)').matches) return;
+    const busyElsewhere = () => /^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName ?? '');
+    const focus = () => idBox.current?.focus({ preventScroll: true });
+    const click = (e: MouseEvent) => { if (e.detail && !busyElsewhere()) focus(); };   // detail 0 = pressed from the keyboard: leave Tab users where they are
+    const change = (e: Event) => { if ((e.target as HTMLElement).tagName === 'SELECT') focus(); };
+    const key = (e: KeyboardEvent) => { if (/^[0-9]$/.test(e.key) && !e.ctrlKey && !e.metaKey && !e.altKey && !busyElsewhere()) focus(); };
+    focus();
+    document.addEventListener('click', click); document.addEventListener('change', change);
+    document.addEventListener('keydown', key); window.addEventListener('focus', focus);
+    return () => {
+      document.removeEventListener('click', click); document.removeEventListener('change', change);
+      document.removeEventListener('keydown', key); window.removeEventListener('focus', focus);
+    };
+  }, [reviewing]);
   const cfg = useRef({ mode, eventId, day });
   cfg.current = { mode, eventId, day };
   const hold = useRef(false);   // true while a lookup is running or a participant is on screen
   const lastSeen = useRef({ code: '', at: 0 });
-  const counter = useRef(0);
   const flashTimer = useRef(0);
   const scanned = useRef('');          // the QR (or typed ID) of the participant on screen, sent again with YES
   const attempt = useRef(0);           // changes when a look-up is cancelled, which stops its retries
@@ -109,11 +138,11 @@ function Scanner({ user, staff }: { user: AuthUser; staff: StaffInfo }) {
   const say = (f: Flash | null) => {
     clearTimeout(flashTimer.current);
     setFlash(f);
-    if (f) flashTimer.current = window.setTimeout(() => setFlash(null), f.undo ? 10000 : 4500);
+    if (f) flashTimer.current = window.setTimeout(() => setFlash(null), f.undo ? 10000 : 8000);
   };
 
   // Step one: look the QR (or typed ID) up. Nothing is recorded yet. With no connection it keeps trying.
-  const lookup = useCallback(async (code: string) => {
+  const lookup = useCallback(async (code: string, typed = false) => {
     if (hold.current) return;
     hold.current = true;
     const mine = ++attempt.current;
@@ -135,7 +164,7 @@ function Scanner({ user, staff }: { user: AuthUser; staff: StaffInfo }) {
           continue;
         }
         hold.current = false;
-        say({ tone: 'bad', text: backendError(e) });
+        say({ tone: 'bad', title: 'Not entered', text: `${typed ? `${code}: ` : ''}${backendError(e)}`, typed });
         navigator.vibrate?.([120, 60, 120]);
         break;
       }
@@ -162,7 +191,10 @@ function Scanner({ user, staff }: { user: AuthUser; staff: StaffInfo }) {
       );
     } finally {
       sending.current = false;
-      setPending(pendingScans(user.uid));
+      const left = pendingScans(user.uid);
+      setPending(left);
+      // a row waiting for something another tab has already dealt with
+      setLog((l) => l.filter((x) => x.outcome !== 'waiting' || left.some((s) => slotOf(s) === slotOf(x))));
     }
   }, [user.uid]);
   useEffect(() => {
@@ -184,7 +216,7 @@ function Scanner({ user, staff }: { user: AuthUser; staff: StaffInfo }) {
     const takeBackLater = () => {
       queue({ code: x.id, id: x.id, name: x.name, mode: x.mode, eventId: x.eventId, day: x.day, present: false, wasMarked: false });
       setLog((l) => l.map((y) => (y.key === key ? { ...y, outcome: 'waiting', mark: undefined, undoing: true } : y)));
-      say({ tone: 'warn', text: `No connection. Undoing ${x.name} is saved on this phone. Retrying…` });
+      say({ tone: 'warn', title: 'Retrying…', text: `No connection. Undoing ${x.name} is saved on this phone. Retrying…` });
     };
     if (x.outcome === 'waiting') {
       const mine = pendingScans(user.uid).find((s) => slotOf(s) === slotOf(x));
@@ -198,10 +230,10 @@ function Scanner({ user, staff }: { user: AuthUser; staff: StaffInfo }) {
     try {
       await withTimeout(undoScan(x.mark!));
       change('undone');
-      say({ tone: 'warn', text: `${x.name}: undone. Not marked present.` });
+      say({ tone: 'warn', title: 'Undone', text: `${x.id} · ${x.name} is not marked present.` });
     } catch (e) {
       if (isNetworkError(e) || isSignInError(e)) takeBackLater();
-      else say({ tone: 'bad', text: backendError(e) });
+      else say({ tone: 'bad', title: 'Not undone', text: backendError(e) });
     } finally {
       setUndoing(0);
     }
@@ -210,16 +242,16 @@ function Scanner({ user, staff }: { user: AuthUser; staff: StaffInfo }) {
   const done = (person: Lookup, outcome: Outcome, f: Flash, extra: { present: boolean; wasMarked?: boolean; mark?: string }) => {
     const { mode: m, eventId: ev, day: d } = cfg.current;
     const row: Logged = {
-      key: ++counter.current, name: person.name, id: person.optimus_id, mode: m, eventId: m === 'event' ? ev : null, day: d,
+      key: Date.now(), name: person.name, id: person.optimus_id, mode: m, eventId: m === 'event' ? ev : null, day: d,
       outcome, present: extra.present, wasMarked: !!extra.wasMarked, mark: extra.mark
     };
-    // the newest answer about this person here is the one that can be undone
-    setLog((l) => [row, ...l.map((x) => (slotOf(x) === slotOf(row) ? { ...x, mark: undefined, outcome: x.outcome === 'waiting' ? 'undone' as const : x.outcome } : x))]);
+    // One row per person and place: the newest answer. "Already entered" changes nothing, so an earlier row (and its Undo) stays.
+    if (outcome !== 'already') setLog((l) => [row, ...l.filter((x) => slotOf(x) !== slotOf(row))].slice(0, 500));
     if (canUndo(row)) f = { ...f, undo: row.key };
     lastSeen.current.at = performance.now();   // the same QR is still in front of the camera: do not reopen it
     setReview(null);
     hold.current = false;
-    say(f);
+    say({ ...f, typed: person.manual });
   };
 
   const answer = async (present: boolean) => {
@@ -234,31 +266,42 @@ function Scanner({ user, staff }: { user: AuthUser; staff: StaffInfo }) {
           navigator.vibrate?.(60);
           done(review, 'present', {
             tone: r.warnings?.includes('no-gate-entry') ? 'warn' : 'ok',
-            text: r.warnings?.includes('no-gate-entry')
-              ? `${review.name}: present.${pass} Not checked in at the gate on this day, please send them to the gate desk.`
-              : `${review.name}: marked present.${pass}`
+            title: 'Entered',
+            text: `${review.optimus_id} · ${review.name}.${pass}${r.warnings?.includes('no-gate-entry') ? ' Not checked in at the gate on this day, please send them to the gate desk.' : ''}`
           }, { present: true, mark: r.attendance_id ?? undefined });
         } else if (r.status === 'already') {
-          done(review, 'already', { tone: 'warn', text: `${review.name} was already marked present.` }, { present: true, wasMarked: true });
+          done(review, 'already', { tone: 'warn', title: 'Already entered', text: `${review.optimus_id} · ${review.name} was entered before.` }, { present: true, wasMarked: true });
         } else {
           setBusy(false);
-          say({ tone: 'bad', text: r.status === 'no-gate-entry' ? 'Not checked in at the gate yet.' : r.status === 'wrong-day' ? 'This event is on another day.' : 'Not registered for this event.' });
+          say({ tone: 'bad', title: 'Not entered', typed: review.manual, text: r.status === 'no-gate-entry' ? 'Not checked in at the gate yet.' : r.status === 'wrong-day' ? 'This event is on another day.' : 'Not registered for this event.' });
           return;
         }
       } else {
         await withTimeout(markAbsent(review.optimus_id, m, m === 'event' ? ev : null, d));
-        done(review, 'absent', { tone: 'warn', text: `${review.name}: marked absent.` }, { present: false });
+        done(review, 'absent', { tone: 'bad', title: 'Not entered', text: `${review.optimus_id} · ${review.name} is marked absent.` }, { present: false });
       }
     } catch (e) {
       if (isNetworkError(e) || isSignInError(e)) {
         // kept on this phone and sent again until it is saved, so the queue at the desk can move on
         queue({ code: scanned.current, id: review.optimus_id, name: review.name, mode: m, eventId: m === 'event' ? ev : null, day: d, present, wasMarked: already });
-        done(review, 'waiting', { tone: 'warn', text: `No connection. ${review.name}: ${present ? 'present' : 'absent'} is saved on this phone. Retrying…` }, { present, wasMarked: already });
-      } else say({ tone: 'bad', text: backendError(e) });
+        done(review, 'waiting', { tone: 'warn', title: 'Retrying…', text: `No connection. ${review.name}: ${present ? 'present' : 'absent'} is saved on this phone. Retrying…` }, { present, wasMarked: already });
+      } else say({ tone: 'bad', title: 'Not entered', text: backendError(e), typed: review.manual });
     } finally {
       setBusy(false);
     }
   };
+
+  // The card of a typed ID answers to the keyboard: Enter = YES (or cancel, when YES is not possible), Esc = cancel.
+  const yesBtn = useRef<HTMLButtonElement>(null), cancelBtn = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!review) return;
+    if (review.manual) (yesBtn.current?.disabled ? cancelBtn.current : yesBtn.current)?.focus({ preventScroll: true });
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') cancelReview(); };
+    window.addEventListener('keydown', esc);
+    return () => window.removeEventListener('keydown', esc);
+  }, [review]);   // eslint-disable-line react-hooks/exhaustive-deps
+  // a held-down Enter must not find someone and mark them in one go
+  const noRepeat = (e: React.KeyboardEvent) => { if (e.repeat) e.preventDefault(); };
 
   const cancelReview = () => { lastSeen.current.at = performance.now(); setReview(null); hold.current = false; };
 
@@ -308,6 +351,8 @@ function Scanner({ user, staff }: { user: AuthUser; staff: StaffInfo }) {
     `scan-seg ${on ? 'scan-seg-on' : 'scan-seg-off'}`;   // the chosen one is the gold plate (like START SCANNING)
   const canEvents = eventOptions.length > 0;
 
+  const shownLog = log.filter((x) => x.mode === mode && x.day === day && (mode === 'entry' || x.eventId === eventId) && x.outcome !== 'undone' && x.outcome !== 'absent');   // the gate, or the event being marked
+
   // What the coordinator needs to know before pressing YES.
   const booked = review?.events.find((e) => e.event_id === eventId);
   const atGate = !!review?.entry_days.includes(day);
@@ -317,7 +362,7 @@ function Scanner({ user, staff }: { user: AuthUser; staff: StaffInfo }) {
     else if (booked.day !== day) blocker = `This event is on ${FEST_DAYS[booked.day]}, not ${FEST_DAYS[day]}.`;
   }
   const already = review ? (mode === 'entry' ? atGate : !!booked?.attended) : false;
-
+  const result = flash && <Result f={flash} onUndo={!undoing && flash.undo && log.some((x) => x.key === flash.undo && canUndo(x)) ? () => undo(flash.undo!) : undefined} />;
 
   return (
     /* one screen, no page scrolling: the camera fills the left, everything else is on the right (stacked on phones).
@@ -327,14 +372,7 @@ function Scanner({ user, staff }: { user: AuthUser; staff: StaffInfo }) {
         <div className="scan-view relative rounded-xl overflow-hidden bg-slate-950 border border-slate-800 flex items-center justify-center">
           {/* over the camera, so a message never squeezes the picture or moves the buttons */}
           <div className="scan-notes">
-      {flash && (
-        <div className="scan-flash">
-          <Note tone={flash.tone}>{flash.text}</Note>
-          {!!flash.undo && log.some((x) => x.key === flash.undo && canUndo(x)) && (
-            <button type="button" onClick={() => undo(flash.undo!)} disabled={!!undoing} className="key-sm"><Undo2 aria-hidden="true" /> Undo</button>
-          )}
-        </div>
-      )}
+      {flash && !flash.typed && !review && result}
       {retrying && (
         <div className="scan-flash">
           <Note tone="warn" title="Retrying…">No connection. Still looking this participant up.</Note>
@@ -414,8 +452,11 @@ function Scanner({ user, staff }: { user: AuthUser; staff: StaffInfo }) {
             {already && !blocker && <Note tone="info">Already marked present for this {mode === 'entry' ? 'day' : 'event'}.</Note>}
           </div>
 
+          {flash && <div className="px-5 pb-3">{result}</div>}
           <div className="grid grid-cols-2 gap-3 p-5 pt-0">
             <button
+              ref={yesBtn}
+              onKeyDown={noRepeat}
               onClick={() => answer(true)}
               disabled={busy || !!blocker}
               className="py-4 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-base font-black tracking-widest flex items-center justify-center gap-2 disabled:opacity-40"
@@ -430,7 +471,7 @@ function Scanner({ user, staff }: { user: AuthUser; staff: StaffInfo }) {
               <X className="w-6 h-6" /> NO
             </button>
           </div>
-          <button onClick={cancelReview} disabled={busy} className="w-full pb-4 text-[11px] font-mono tracking-widest text-slate-500 hover:text-white">CANCEL · SCAN SOMEONE ELSE</button>
+          <button ref={cancelBtn} onKeyDown={noRepeat} onClick={cancelReview} disabled={busy} className="w-full pb-4 text-[11px] font-mono tracking-widest text-slate-500 hover:text-white">CANCEL · SCAN SOMEONE ELSE</button>
         </div>
       )}
       </div>
@@ -472,49 +513,52 @@ function Scanner({ user, staff }: { user: AuthUser; staff: StaffInfo }) {
       </div>
 
         <form
-          onSubmit={(e) => { e.preventDefault(); const id = manual.trim().toUpperCase(); if (id) { lookup(id); setManual(''); } }}
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!manual || busy || review) return;
+            if (manual.length < 4) { say({ tone: 'bad', title: 'Not entered', text: `${PREFIX}${manual}: type all the digits of the ID.`, typed: true }); idBox.current?.select(); return; }
+            lookup(PREFIX + manual, true); setManual('');
+          }}
           className="scan-type min-w-0"
         >
           <div className="scan-type-t">
             <p className="text-sm font-bold text-white">No QR?</p>
-            <p className="mt-1 text-xs text-slate-400 leading-relaxed">Type the participant's Cosmos ID and find them.</p>
+            <p className="mt-1 text-xs text-slate-400 leading-relaxed">Type the last digits of the Cosmos ID and press Enter.</p>
           </div>
-          <div className="relative">
-            <Keyboard className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
+          <label className="scan-id">
+            <Keyboard aria-hidden="true" />
+            <span>{PREFIX}</span>
             <input
+              ref={idBox}
               value={manual}
-              onChange={(e) => setManual(e.target.value.toUpperCase())}
-              placeholder="COS27-0000"
-              autoCapitalize="characters"
-              spellCheck={false}
-              aria-label="Cosmos ID, if the QR cannot be scanned"
-              className="w-full pl-9 pr-3 py-3 rounded-xl bg-slate-950 border border-slate-800 text-slate-200 text-sm font-mono focus:outline-none focus:border-slate-500"
+              onChange={(e) => setManual(digits(e.target.value))}
+              placeholder="0000"
+              inputMode="numeric"
+              enterKeyHint="go"
+              autoComplete="off"
+              aria-label="Digits of the Cosmos ID after COS27-"
             />
-          </div>
-          <button type="submit" disabled={busy || !!review} className="key-sm">Find participant</button>
+          </label>
+          <button type="submit" disabled={busy || !!review || !manual} className="key-sm"><CornerDownLeft aria-hidden="true" /> Enter</button>
+          {flash?.typed && !review && result}
         </form>
 
-      {log.length > 0 && (
-        <div className={`${panel} scan-log`}>
-          <p className="px-4 py-2.5 bg-slate-900 border-b border-slate-800 text-[10px] font-mono tracking-widest text-slate-400">THIS SESSION</p>
-          <ul className="divide-y divide-slate-800/80">
-            {log.map((x) => (
-              <li key={x.key} className="flex items-center justify-between gap-3 px-4 py-2 text-xs">
-                <span className="min-w-0 truncate text-slate-200">{x.name} <span className="font-mono text-slate-500">{x.id}</span></span>
-                <span className="shrink-0 inline-flex items-center gap-2">
-                  <span className={`inline-flex items-center gap-1 font-mono font-bold tracking-widest ${OUTCOME[x.outcome].color}`}>
-                    {x.outcome === 'waiting' ? <RefreshCw className="w-3.5 h-3.5" /> : x.outcome === 'present' || x.outcome === 'already' ? <CircleCheck className="w-3.5 h-3.5" /> : <CircleX className="w-3.5 h-3.5" />}
-                    {x.mode === 'entry' ? 'GATE' : 'EVENT'} · {OUTCOME[x.outcome].text}
-                  </span>
-                  {canUndo(x) && (
-                    <button type="button" onClick={() => undo(x.key)} disabled={!!undoing} aria-label={`Undo ${x.name}`} className="scan-undo"><Undo2 aria-hidden="true" /> Undo</button>
-                  )}
-                </span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
+      <div className={`${panel} scan-log ${shownLog.length ? '' : 'is-empty'}`}>
+        <h2><span>History</span><span>{shownLog.filter((x) => x.outcome === 'present' || x.outcome === 'already').length} entered</span></h2>
+        {shownLog.length === 0 ? <p>No one entered yet.</p> : (
+          <ul>{shownLog.map((x) => (
+            <li key={x.key}>
+              <span title={x.name}>{x.id}</span>
+              <div className="scan-log-r">
+                {x.outcome === 'waiting' && <b>{x.undoing ? 'Undoing…' : 'Retrying…'}</b>}
+                {x.outcome === 'refused' && <b className="is-bad">Not saved</b>}
+                <time dateTime={new Date(x.key).toISOString()}>{clock.format(x.key).toUpperCase()}</time>
+                {canUndo(x) && <button type="button" onClick={() => undo(x.key)} disabled={!!undoing} aria-label={`Undo ${x.name}, ${x.id}`} className="scan-undo"><Undo2 aria-hidden="true" /> Undo</button>}
+              </div>
+            </li>
+          ))}</ul>
+        )}
+      </div>
       </div>
     </div>
   );
