@@ -19,12 +19,12 @@ export default function Maintenance() {
           background-size: 48px 48px; -webkit-mask-image: radial-gradient(ellipse 70% 60% at 50% 45%, #000 30%, transparent 80%); mask-image: radial-gradient(ellipse 70% 60% at 50% 45%, #000 30%, transparent 80%); }
         .mnt-logo { width: clamp(84px, 16vw, 120px); height: auto; filter: drop-shadow(0 0 24px rgba(169,194,255,.35)); animation: mntPulse 2.6s ease-in-out infinite; }
         @keyframes mntPulse { 0%, 100% { opacity: .75; transform: scale(1); } 50% { opacity: 1; transform: scale(1.04); } }
-        .mnt-tape { display: inline-flex; align-items: center; gap: .9rem; padding: .45rem 1.1rem; color: #04050b; font-family: 'Bai Jamjuree', sans-serif; font-stretch: 115%;
+        .mnt-tape { display: inline-flex; align-items: center; gap: .9rem; padding: .45rem 1.1rem; color: #04050b; font-family: 'Geist', sans-serif; font-stretch: 115%;
           font-weight: 900; font-size: .75rem; letter-spacing: .3em; text-transform: uppercase;
           background: linear-gradient(180deg, rgba(255,255,255,.5) 0 1px, transparent 1px), linear-gradient(180deg, #eef2fa, #c2cce3 55%, #a6b2cf);
           clip-path: inset(0 round 18px); }
         .mnt-tape i { width: 34px; height: 10px; background: repeating-linear-gradient(115deg, #04050b 0 3px, transparent 3px 7px); }
-        .mnt-title { font-family: 'Bai Jamjuree', sans-serif; font-stretch: 62%; font-weight: 900; text-transform: uppercase; line-height: .92; letter-spacing: .01em;
+        .mnt-title { font-family: 'Geist', sans-serif; font-stretch: 62%; font-weight: 900; text-transform: uppercase; line-height: .92; letter-spacing: .01em;
           font-size: clamp(2.6rem, 9vw, 5.5rem); background: linear-gradient(180deg, #fff7d6 0%, #eef2fa 35%, #a6b2cf 75%, #b45309 100%);
           -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 0 22px rgba(166,178,207,.25)); }
         .mnt-bar { position: relative; width: 11rem; height: 3px; margin: 0 auto; overflow: hidden; background: rgba(148,163,184,.2); }

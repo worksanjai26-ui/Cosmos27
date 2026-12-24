@@ -1,0 +1,475 @@
+/* ------------------------------------------------------------------ *
+ *  The space behind the whole site, live in 3D.
+ *  - a painted sky (public/worlds/sky.webp) on a sphere all round the visitor, with far stars fixed to it;
+ *  - near stars in a box that wraps around the camera, so moving through them never ends;
+ *  - on the home page, a spiral galaxy built of tens of thousands of stars over a disc of gas;
+ *  - on every other page a place of its own (places.ts), in that place's light and another part of the sky.
+ *  Changing page flies there: the stars stretch into lines, the old place goes by, the new one comes up from afar.
+ *  'logo' is the still, quiet sky behind the COSMOS'27 logo.
+ *
+ *  Moving the pointer looks around and leaves the view gliding; holding the button and dragging (or swiping sideways)
+ *  turns space with the hand and lets it coast; scrolling flies onwards. Nothing here takes clicks from the page.
+ *  It draws fewer pixels when a device cannot keep up, rests while the tab is hidden, and is a single still picture
+ *  for reduced motion.
+ * ------------------------------------------------------------------ */
+import * as THREE from 'three';
+import { PLACES, STAND, type PlaceKey } from './places';
+
+export type SpaceScene = 'logo' | 'full' | PlaceKey;
+export type SpaceHandle = { setScene: (scene: SpaceScene) => void; dispose: () => void };
+const LIGHT: Record<SpaceScene, [number, number, number]> = {
+  logo: [1, 1, 1], full: [1, 1, 1], supernova: [1.25, 0.82, 0.58], nebula: [1.15, 0.78, 0.95], bigbang: [0.86, 0.78, 1.25], orbit: [0.6, 0.95, 1.2],
+  food: [1.2, 0.9, 0.66], mypass: [0.72, 0.9, 1.2], certificate: [1.2, 0.98, 0.7]
+};
+// which way each page looks: another part of the painted sky (radians), and how bright it is there
+const HEADING: Record<SpaceScene, [number, number]> = {
+  logo: [0, 1], full: [0, 1], supernova: [1.1, 0.62], nebula: [2.3, 0.5], bigbang: [3.5, 0.55], orbit: [-1.2, 0.72], food: [-2.2, 0.66], mypass: [4.4, 0.6], certificate: [-3.0, 0.62]
+};
+
+const rng = (seed: number) => () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+// blue-white hot stars to orange cool ones, in the proportions the eye sees
+const STARS: [number, number][] = [[0.16, 0xaac3ff], [0.36, 0xcddcff], [0.74, 0xffffff], [0.88, 0xfff2dc], [0.96, 0xffd6a5], [1, 0xffb482]];
+const starHex = (r: number) => STARS.find(([p]) => r <= p)![1];
+
+const SKY_FRAG = `
+  uniform sampler2D map; uniform float dim; uniform vec3 light; varying vec2 vUv;
+  float grain(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+  void main() {
+    vec3 c = texture2D(map, vUv).rgb;
+    // finer wisps inside the painted clouds, so they stay crisp on a sharp screen
+    float w = dot(texture2D(map, vUv * vec2(5.0, 4.0) + 0.21).rgb + texture2D(map, vUv.yx * vec2(9.0, 13.0) + 0.57).rgb * 0.6, vec3(0.62));
+    c *= 0.74 + 0.62 * w;
+    c = max(c - vec3(0.105, 0.105, 0.17), 0.0) * vec3(1.75, 1.6, 1.7);      // true black between the clouds
+    c = pow(c, vec3(1.18)) * light * dim + vec3(0.012, 0.014, 0.028);
+    gl_FragColor = vec4(c + (grain(gl_FragCoord.xy) - 0.5) / 200.0, 1.0);    // a breath of grain hides banding
+  }`;
+
+const POINT_FRAG = `
+  varying vec3 vC; varying float vA;
+  void main() {
+    float d = length(gl_PointCoord - 0.5) * 2.0;
+    float a = exp(-d * d * 5.5) * smoothstep(1.0, 0.7, d);
+    gl_FragColor = vec4(vC * a * vA, 1.0);
+  }`;
+
+const NEAR_VERT = `
+  uniform float time, px; uniform vec3 at; attribute vec3 color; attribute float size; varying vec3 vC; varying float vA;
+  const vec3 BOX = vec3(150.0, 110.0, 150.0);
+  void main() {
+    vec3 p = mod(position + at, BOX) - BOX * 0.5;
+    vec4 v = modelViewMatrix * vec4(p, 1.0);
+    float d = -v.z;
+    gl_Position = projectionMatrix * v;
+    float s = size * px * 62.0 / max(d, 1.0);
+    gl_PointSize = clamp(s, 2.2 * px, 15.0 * px);
+    float tw = 0.86 + 0.14 * sin(time * (0.6 + size) + position.x);
+    vA = tw * smoothstep(75.0, 42.0, d) * smoothstep(1.5, 9.0, d) * min(1.0, 0.3 + 0.7 * s / (2.2 * px));
+    vC = color;
+  }`;
+
+const FAR_VERT = `
+  uniform float px; attribute vec3 color; attribute float size; varying vec3 vC; varying float vA;
+  void main() { gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); gl_PointSize = (1.6 + size) * px; vA = min(1.0, 0.45 + size * 0.3); vC = color; }`;
+
+const GALAXY_VERT = `
+  uniform float px, on, time; attribute vec3 color; attribute float size; varying vec3 vC; varying float vA;
+  void main() {
+    float r = length(position.xz), an = time * 0.02 / (0.25 + r);           // the inner stars go round faster
+    float c = cos(an), s = sin(an);
+    vec4 v = modelViewMatrix * vec4(position.x * c - position.z * s, position.y, position.x * s + position.z * c, 1.0);
+    gl_Position = projectionMatrix * v;
+    float z = size * px * 62.0 / max(-v.z, 1.0);
+    gl_PointSize = max(z, 2.0 * px); vA = on * min(1.0, 0.35 + 0.65 * z / (2.0 * px)); vC = color;
+  }`;
+
+const DISC_FRAG = `
+  uniform sampler2D map; uniform float on, time; varying vec2 vUv;
+  void main() {
+    vec2 p = vUv * 2.0 - 1.0; float r = length(p);
+    if (r > 1.0) discard;
+    float spin = time * 0.012, cs = cos(spin), sn = sin(spin);
+    vec2 q = mat2(cs, -sn, sn, cs) * p;
+    float n = dot(texture2D(map, q * 0.23 + 0.5).rgb, vec3(0.6)), n2 = dot(texture2D(map, q.yx * 0.47 + 0.31).rgb, vec3(0.6));
+    float th = atan(q.y, q.x) * 2.0 - log(r + 0.05) * 5.2 + (n - 0.3) * 1.5;
+    float arm = pow(0.5 + 0.5 * cos(th), 1.7), lane = pow(0.5 + 0.5 * cos(th + 1.15), 5.0);
+    float gas = 0.35 + 1.9 * n2;
+    float d = exp(-r * 10.0) * 0.8 + arm * exp(-r * 2.3) * smoothstep(0.03, 0.24, r) * gas * 0.8 + exp(-r * 4.5) * 0.14;
+    d *= 1.0 - 0.72 * lane * smoothstep(0.05, 0.2, r);
+    d *= smoothstep(1.0, 0.55, r);
+    vec3 c = mix(vec3(1.0, 0.83, 0.62), vec3(0.46, 0.60, 1.0), smoothstep(0.04, 0.42, r));
+    c = mix(c, vec3(0.95, 0.42, 0.68), smoothstep(0.42, 0.62, n2) * arm * smoothstep(0.12, 0.3, r) * 0.75);
+    gl_FragColor = vec4(c * d * on, 1.0);
+  }`;
+
+// the near stars drawn out into lines while flying; `end` is 0 at the head and 1 at the tail
+const STREAK_VERT = `
+  uniform vec3 at; uniform float pull; attribute vec3 color; attribute float end; varying vec3 vC;
+  const vec3 BOX = vec3(150.0, 110.0, 150.0);
+  void main() {
+    vec3 p = mod(position + at, BOX) - BOX * 0.5;
+    float d = -p.z;
+    p.z -= end * pull * 34.0;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
+    vC = color * (1.0 - end) * smoothstep(75.0, 40.0, d) * smoothstep(2.0, 14.0, d) * min(1.0, pull * 1.6);
+  }`;
+
+const UV_VERT = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }';
+
+async function texture(url: string, width: number, soft: boolean) {
+  const img = new Image();
+  img.decoding = 'async';
+  img.src = url;
+  await img.decode();
+  let source: TexImageSource = img;
+  if (img.naturalWidth > width) {
+    const c = document.createElement('canvas');
+    c.width = width; c.height = Math.round((width * img.naturalHeight) / img.naturalWidth);
+    c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height);
+    source = c;
+  }
+  const t = new THREE.Texture(source as HTMLImageElement);
+  t.wrapS = THREE.RepeatWrapping;
+  t.wrapT = soft ? THREE.MirroredRepeatWrapping : THREE.ClampToEdgeWrapping;
+  t.generateMipmaps = false;
+  t.minFilter = THREE.LinearFilter;
+  t.needsUpdate = true;
+  return t;
+}
+
+/** Null where WebGL is missing. `shown` runs with the first picture on screen, `lost` when it can never come. */
+export function mountSpace(host: HTMLElement, base: string, first: SpaceScene, shown: () => void, lost: () => void): SpaceHandle | null {
+  const root = document.documentElement;
+  const low = root.classList.contains('tier-low'), weak = low && !root.classList.contains('live');
+  const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let gl: THREE.WebGLRenderer;
+  try { gl = new THREE.WebGLRenderer({ antialias: false, alpha: false, powerPreference: 'high-performance', preserveDrawingBuffer: still }); } catch { return null; }
+  const canvas = gl.domElement;
+  canvas.className = 'cz-space3d-canvas';
+  gl.autoClear = false;
+
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(60, 1, 0.5, 900);
+  camera.rotation.order = 'YXZ';
+  const R = rng(20270211), gauss = () => { let s = 0; for (let i = 0; i < 6; i++) s += R(); return (s - 3) / 1.75; };
+  const u = { time: { value: 0 }, px: { value: 1 }, at: { value: new THREE.Vector3() }, dim: { value: 0.8 }, on: { value: first === 'logo' ? 0 : 1 }, light: { value: new THREE.Vector3(...LIGHT[first]) } };
+  const add = { blending: THREE.AdditiveBlending, transparent: true, depthWrite: false } as const;
+  const c = new THREE.Color();
+
+  const cloud = (n: number, place: (i: number, p: number[]) => [size: number, hex: number, light: number]) => {
+    const pos = new Float32Array(n * 3), col = new Float32Array(n * 3), size = new Float32Array(n), p = [0, 0, 0];
+    for (let i = 0; i < n; i++) {
+      const [s, hex, light] = place(i, p);
+      pos.set(p, i * 3); size[i] = s;
+      c.setHex(hex, THREE.LinearSRGBColorSpace);
+      col.set([c.r * light, c.g * light, c.b * light], i * 3);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    g.setAttribute('size', new THREE.BufferAttribute(size, 1));
+    return g;
+  };
+  const points = (g: THREE.BufferGeometry, vertexShader: string, order: number, depthTest: boolean) => {
+    const m = new THREE.Points(g, new THREE.ShaderMaterial({ uniforms: u, vertexShader, fragmentShader: POINT_FRAG, ...add, depthTest }));
+    m.frustumCulled = false;
+    m.renderOrder = order;
+    return m;
+  };
+
+  // far: the sky and the stars that never come closer
+  const far = new THREE.Group();
+  far.rotation.set(0.1, 2.35, 0.12);
+  scene.add(far);
+  far.add(points(cloud(weak ? 2200 : low ? 3600 : 8000, (_, p) => {
+    const y = R() * 2 - 1, a = R() * Math.PI * 2, k = Math.sqrt(1 - y * y) * 400, m = R();
+    p[0] = Math.cos(a) * k; p[1] = y * 400; p[2] = Math.sin(a) * k;
+    return [m > 0.985 ? 2.6 : m > 0.9 ? 1.8 : 0.5 + R() * 0.8, starHex(R()), m > 0.9 ? 0.95 : 0.3 + R() * 0.4];
+  }), FAR_VERT, -9, false));
+
+  // near: stars to fly through
+  const near = points(cloud(weak ? 1600 : low ? 3200 : 7000, (_, p) => {
+    p[0] = R() * 150; p[1] = R() * 110; p[2] = R() * 150;
+    const m = R();
+    return [m > 0.97 ? 1.5 : 0.35 + R() * 0.55, starHex(R()), 0.95];
+  }), NEAR_VERT, 6, true);
+  scene.add(near);
+
+  // the galaxy, one unit in radius; placed and scaled for the screen in size()
+  const galaxy = new THREE.Group();
+  scene.add(galaxy);
+  galaxy.add(points(cloud(weak ? 7000 : low ? 16000 : 42000, (i, p) => {
+    if (i % 9 === 0) {                                              // the bulge
+      const r = Math.abs(gauss()) * 0.09;
+      const a = R() * Math.PI * 2, y = R() * 2 - 1, k = Math.sqrt(1 - y * y);
+      p[0] = Math.cos(a) * k * r; p[1] = y * r * 0.6; p[2] = Math.sin(a) * k * r;
+      return [0.1 + R() * 0.12, R() > 0.4 ? 0xffd9a8 : 0xfff1dc, 0.5];
+    }
+    const r = 0.06 + Math.pow(R(), 1.55) * 0.92, loose = R() < 0.28;
+    const a = (Math.log(r + 0.05) * 5.2) / 2 + (i % 2) * Math.PI + (loose ? R() * Math.PI * 2 : gauss() * (0.2 + 0.12 * r));
+    p[0] = Math.cos(a) * r; p[1] = gauss() * 0.013; p[2] = -Math.sin(a) * r;
+    const pink = !loose && R() > 0.95;
+    return [pink ? 0.34 : 0.09 + R() * R() * 0.32, pink ? 0xff7fb4 : r < 0.2 ? 0xffe6c4 : R() > 0.3 ? 0xa9c4ff : 0xffffff, (pink ? 0.55 : 0.85) * (1 - r * 0.45)];
+  }), GALAXY_VERT, -3, false));
+
+  // the lines the stars become in flight
+  const pull = { value: 0 };
+  const streaks = (() => {
+    const n = weak ? 260 : low ? 520 : 1100, pos = new Float32Array(n * 6), col = new Float32Array(n * 6), end = new Float32Array(n * 2);
+    for (let i = 0; i < n; i++) {
+      const p = [R() * 150, R() * 110, R() * 150];
+      pos.set([...p, ...p], i * 6); end[i * 2 + 1] = 1;
+      c.setHex(starHex(R()), THREE.LinearSRGBColorSpace).multiplyScalar(0.35 + R() * 0.5);
+      col.set([c.r, c.g, c.b, c.r, c.g, c.b], i * 6);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    g.setAttribute('end', new THREE.BufferAttribute(end, 1));
+    const m = new THREE.LineSegments(g, new THREE.ShaderMaterial({ uniforms: { ...u, pull }, vertexShader: STREAK_VERT, fragmentShader: 'varying vec3 vC; void main() { gl_FragColor = vec4(vC, 1.0); }', ...add, depthTest: false }));
+    m.frustumCulled = false;
+    m.renderOrder = 5;
+    scene.add(m);
+    return m;
+  })();
+
+  // the other pages' places. `way`: -1 far ahead, 0 here, 1 gone by
+  type Place = { key: PlaceKey; group: THREE.Group; on: { value: number }; way: number; made: boolean };
+  const places = new Map<PlaceKey, Place>();
+  let sky: THREE.Texture | null = null;
+  const placeOf = (key: PlaceKey) => {
+    const old = places.get(key);
+    if (old || !sky) return old;
+    const on = { value: 1 }, group = new THREE.Group();
+    group.add(...PLACES[key]({ u, on, sky, many: weak ? 0.2 : low ? 0.42 : 1 }));
+    const p: Place = { key, group, on, way: -1, made: false };
+    places.set(key, p);
+    scene.add(group);
+    // compiled off to the side, so arriving never waits for it in the middle of a frame
+    return gl.compileAsync(group, camera, scene).then(() => { p.made = true; if (still && ready && alive) one(); }, () => { p.made = true; }), p;
+  };
+
+  // pointer, drag and scroll
+  let mx = 0, my = 0, ex = 0, ey = 0, yaw = 0, pitch = 0, vy = 0, vp = 0, lastX = 0, lastY = 0, held = -1, idle = 0, sideways = false;
+  let scrolled = window.scrollY / Math.max(1, window.innerHeight), rush = 0, kind: SpaceScene = first, move = first === 'logo' ? 0 : 1;
+  const quietSky = () => kind === 'logo', goalLight = new THREE.Vector3();
+  let turned = HEADING[first][0], bright = HEADING[first][1], gone = kind === 'logo' || kind === 'full' ? 0 : 1, kick = 0;
+  const at = u.at.value;
+
+  let alive = true, ready = false, raf = 0, last = 0, W = 0, H = 0, wide = true, base0 = 1, sharp = 1, slow = 0, seen = 0, drops = 0;
+  const spot = new THREE.Vector3();
+
+  let drift = 0;
+  const place = (dt: number) => {
+    const s = scrolled, look = ex * 0.1, lift = ey * 0.06;
+    camera.position.set(ex * 2.6, -ey * 1.7, 0);
+    camera.rotation.set(pitch - lift, yaw - look, 0);
+    drift += dt * 0.0035;
+    far.rotation.y = 2.35 + drift + turned;
+    // further down the page the sky has turned, and the galaxy lies further off and fainter behind the text
+    far.rotation.x = 0.1 + s * 0.045;
+    const back = Math.min(1, s * 0.8);
+    galaxy.position.set(spot.x + Math.sin(s * 0.35) * 26 * back, spot.y + back * 9 - Math.sin(s * 0.23) * 7 * back, spot.z - back * 46 + (gone > 0 ? gone * 60 : gone * 300));
+    galaxy.rotation.set(0.66 + back * 0.22 + Math.sin(s * 0.3) * 0.12, 0, -0.33 + s * 0.02);
+    galaxy.visible = u.on.value > 0.01 && Math.abs(gone) < 0.98;
+    fade.value = u.on.value * (1 - 0.42 * back) * Math.max(0, 1 - Math.abs(gone) * 1.3);
+    // the places: scrolling drifts round them and a little further off
+    places.forEach((p) => {
+      const g = p.group;
+      g.visible = p.made && p.way > -0.995 && p.way < 0.98;
+      if (!g.visible) return;
+      const st = STAND[p.key], tall = 66 * 2 * Math.tan(Math.PI / 6), across = tall * camera.aspect, phone = camera.aspect < 0.8;
+      g.position.set(st.at[0] * (phone ? 0 : across) + Math.sin(s * 0.5) * 5 * back, (phone && st.up !== undefined ? st.up : st.at[1]) * tall + back * 4, -66 - back * 16 + (p.way < 0 ? p.way * 420 : p.way * 74));
+      g.scale.setScalar(p.key === 'nebula' ? tall * st.size : Math.min(across * (phone ? st.wide ?? 1.02 : 0.62), tall) * st.size);
+      g.rotation.set(st.tilt[0] + Math.sin(s * 0.4) * 0.16, p.key === 'nebula' ? 0 : s * 0.3, st.tilt[1]);
+      g.children.forEach((o) => { if (o.userData.turn) o.rotation.y += dt * o.userData.turn; });
+      p.on.value = (p.way < 0 ? Math.pow(1 + p.way, 1.5) : Math.max(0, 1 - p.way * 1.5)) * (1 - 0.3 * back);
+    });
+    if (still) kick = 0;
+    streaks.visible = kick > 0.02;
+    pull.value = kick;
+    const fov = 60 + kick * 20;
+    if (Math.abs(camera.fov - fov) > 0.02) { camera.fov = fov; camera.updateProjectionMatrix(); }
+    u.dim.value = (0.86 - 0.2 * back) * (0.8 + 0.2 * u.on.value) * bright;
+  };
+  const fade = { value: 1 };
+  const render = () => { gl.clear(); gl.render(scene, camera); };
+
+  const frame = (now: number) => {
+    raf = requestAnimationFrame(frame);
+    const gap = now - last;
+    if (weak && gap < 30) return;
+    // behind the logo nothing moves: once everything has come to rest, stop drawing
+    if (quietSky() && move < 0.004 && u.on.value < 0.004) { move = 0; u.on.value = 0; cancelAnimationFrame(raf); raf = 0; return; }
+    last = now;
+    const dt = Math.min(gap, 60) / 1000, k = (rate: number) => 1 - Math.exp(-rate * dt);
+    move += ((quietSky() ? 0 : 1) - move) * k(2.2);
+    u.time.value += dt * move;
+    ex += ((quietSky() ? 0 : mx) - ex) * k(2.6); ey += ((quietSky() ? 0 : my) - ey) * k(2.6);
+    if (quietSky()) { yaw -= yaw * k(2.4); pitch -= pitch * k(2.4); vy = vp = 0; }
+    // the view coasts on after the hand lets go, then slowly finds its way home
+    if (held < 0) {
+      yaw += vy * dt; pitch += vp * dt;
+      vy *= Math.exp(-1.15 * dt); vp *= Math.exp(-1.6 * dt);
+      idle += dt;
+      if (idle > 1.6) { const home = k(0.42 * Math.min(1, (idle - 1.6) / 2)); yaw -= yaw * home; pitch -= pitch * home; }
+    }
+    pitch = Math.max(-0.7, Math.min(0.7, pitch));
+    const goal = window.scrollY / Math.max(1, window.innerHeight), step = (goal - scrolled) * k(4.5);
+    scrolled += step;
+    rush *= Math.exp(-1.7 * dt);
+    at.z = (at.z + dt * (1.5 * move + rush * 95) + Math.min(9, Math.abs(step) * 26)) % 150;
+    at.y = (at.y + step * 9 + 1100) % 110;
+    u.on.value += ((quietSky() ? 0 : 1) - u.on.value) * k(2.4);
+    kick += (rush - kick) * k(5);
+    const [head, light] = HEADING[kind], home = kind === 'logo' || kind === 'full';
+    turned += (head - turned) * k(1.7); bright += (light - bright) * k(1.7);
+    gone += ((home ? 0 : 1) - gone) * k(home ? 1.9 : 3.2);
+    if (!home) placeOf(kind as PlaceKey);
+    // one that is only prepared, or was left before it was reached, waits far ahead; one that was reached goes by
+    places.forEach((p) => { if (p.made) p.way += ((p.key === kind ? 0 : p.way < -0.05 ? -1 : 1) - p.way) * k(p.key === kind ? 1.9 : 3.2); });
+    u.light.value.lerp(goalLight.set(...LIGHT[kind]), k(1.8));
+    place(dt * move);
+    render();
+    // too slow: draw fewer pixels
+    seen++;
+    if (seen > 30 && gap < 250) {
+      slow = slow * 0.95 + gap * 0.05;
+      if (slow > (weak ? 44 : 25) && sharp > 0.6) { sharp -= 0.14; seen = 0; slow = 0; drops++; applySize(); }
+      // a busy moment (the page opening) has passed: back to full sharpness, unless it keeps proving too much
+      else if (sharp < 1 && drops < 5 && seen > 240 && slow < 17.5) { sharp = Math.min(1, sharp + 0.14); seen = 0; slow = 0; applySize(); }
+    }
+  };
+  const run = () => {
+    const should = alive && ready && !still && !document.hidden && !(quietSky() && move === 0);
+    if (should && !raf) { last = performance.now(); raf = requestAnimationFrame(frame); }
+    if (!should && raf) { cancelAnimationFrame(raf); raf = 0; }
+  };
+  const one = () => { scrolled = window.scrollY / Math.max(1, window.innerHeight); u.on.value = quietSky() ? 0 : 1; u.light.value.set(...LIGHT[kind]); [turned, bright] = HEADING[kind]; gone = kind === 'logo' || kind === 'full' ? 0 : 1; if (gone) placeOf(kind as PlaceKey); places.forEach((p) => { p.way = p.key === kind ? 0 : -1; }); place(0); render(); };   // reduced motion
+
+  const applySize = () => { gl.setPixelRatio(base0 * sharp); gl.setSize(W, H, false); u.px.value = base0 * sharp; };
+  const size = () => {
+    const w = host.clientWidth, h = host.clientHeight;
+    // a phone's address bar coming and going is no reason to rebuild the picture
+    if (!w || !h || (w === W && Math.abs(h - H) < 140)) return;
+    W = w; H = h; wide = w >= 1024;
+    base0 = Math.min(window.devicePixelRatio || 1, weak ? 1.25 : low ? 2 : 1.5);
+    applySize();
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+    const tall = 2 * Math.tan(Math.PI / 6), across = tall * camera.aspect;
+    spot.set(0, 66 * tall * (wide ? -0.02 : -0.2), -66);
+    galaxy.scale.setScalar(66 * Math.min(across * (wide ? 0.47 : 0.95), tall * 0.8));
+    if (ready && !raf) one();
+  };
+
+  const quiet = 'a,button,input,textarea,select,label,summary,[role="button"],[role="dialog"],.ev3d,p,h1,h2,h3,h4,li,dl,table,img';
+  const onMove = (e: PointerEvent) => {
+    if (quietSky()) return;
+    if (e.pointerType === 'mouse') {
+      mx = (e.clientX / window.innerWidth) * 2 - 1; my = (e.clientY / window.innerHeight) * 2 - 1;
+    }
+    if (held !== e.pointerId) {
+      if (e.pointerType === 'mouse' && held < 0) { vy = Math.max(-0.35, Math.min(0.35, vy - e.movementX * 0.0011)); vp = Math.max(-0.2, Math.min(0.2, vp - e.movementY * 0.0007)); idle = Math.min(idle, 1.2); }
+      return;
+    }
+    const dx = e.clientX - lastX, dy = e.clientY - lastY;
+    if (e.pointerType !== 'mouse' && !sideways) { if (Math.abs(dx) < 8 || Math.abs(dx) < Math.abs(dy)) return; sideways = true; }
+    lastX = e.clientX; lastY = e.clientY;
+    const turn = 1.7 / Math.min(1100, window.innerWidth + 300);
+    yaw += dx * turn; vy = vy * 0.6 + dx * turn * 60 * 0.4;
+    if (e.pointerType === 'mouse') { pitch += dy * turn * 0.8; vp = vp * 0.6 + dy * turn * 0.8 * 60 * 0.4; }
+    vy = Math.max(-2.4, Math.min(2.4, vy)); vp = Math.max(-1.2, Math.min(1.2, vp));
+    idle = 0;
+  };
+  const onDown = (e: PointerEvent) => {
+    const el = e.target as Element | null;
+    if (quietSky() || e.button || held >= 0 || (e.pointerType === 'mouse' ? el?.closest?.(quiet) : el?.closest?.('.ev3d,input,textarea,[role="dialog"],.pass-deck'))) return;
+    held = e.pointerId; lastX = e.clientX; lastY = e.clientY; vy = vp = 0; sideways = false;
+    if (e.pointerType === 'mouse') { root.classList.add('space-held'); getSelection()?.removeAllRanges(); }
+  };
+  const onUp = (e: PointerEvent) => { if (held === e.pointerId) { held = -1; idle = 0; root.classList.remove('space-held'); } };
+  const onWarp = () => { if (!quietSky()) rush = 1; };
+  const onLost = (e: Event) => { e.preventDefault(); ready = false; run(); };
+  const onBack = () => { ready = true; run(); if (still) one(); };
+
+  let observer: ResizeObserver | null = null;
+  const texs: THREE.Texture[] = [], later: number[] = [];
+  const opened = (async () => {
+    sky = await texture(`${base}worlds/sky.webp`, weak ? 2048 : 4096, true);
+    texs.push(sky);
+    if (!alive) return;
+    if (Math.min(gl.capabilities.maxTextureSize, 4096) < 4096) throw new Error('small textures');
+    const map = { value: sky };
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(500, 48, 32), new THREE.ShaderMaterial({ uniforms: { map, dim: u.dim, light: u.light }, vertexShader: UV_VERT, fragmentShader: SKY_FRAG, side: THREE.BackSide, depthWrite: false, depthTest: false }));
+    dome.renderOrder = -10;
+    far.add(dome);
+    const disc = new THREE.Mesh(new THREE.PlaneGeometry(2.3, 2.3), new THREE.ShaderMaterial({ uniforms: { map, on: fade, time: u.time }, vertexShader: UV_VERT, fragmentShader: DISC_FRAG, side: THREE.DoubleSide, ...add, depthTest: false }));
+    disc.rotation.x = -Math.PI / 2;
+    disc.renderOrder = -4;
+    galaxy.add(disc);
+    ((galaxy.children[0] as THREE.Points).material as THREE.ShaderMaterial).uniforms = { ...u, on: fade };
+    galaxy.visible = streaks.visible = true;
+    await gl.compileAsync(scene, camera);
+    if (!alive) return;
+    ready = true;
+    host.appendChild(canvas);
+    size();
+    one();
+    observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(size);
+    observer?.observe(host);
+    run();
+    shown();
+    // the other places are prepared one at a time while nothing else is going on
+    if (!still) (Object.keys(PLACES) as PlaceKey[]).forEach((key, i) => { later.push(window.setTimeout(() => { if (alive) placeOf(key); }, 3500 + i * 700)); });
+  })();
+  opened.catch(() => { if (alive) lost(); });
+
+  document.addEventListener('visibilitychange', run);
+  window.addEventListener('cosmos-warp', onWarp);
+  canvas.addEventListener('webglcontextlost', onLost);
+  canvas.addEventListener('webglcontextrestored', onBack);
+  if (!still) {
+    window.addEventListener('pointermove', onMove, { passive: true });
+    window.addEventListener('pointerdown', onDown, { passive: true });
+    window.addEventListener('pointerup', onUp, { passive: true });
+    window.addEventListener('pointercancel', onUp, { passive: true });
+  }
+
+  return {
+    setScene: (next) => {
+      if (next === kind) return;
+      const from = kind;
+      kind = next;
+      // a new place always comes up from far ahead, also when it was left by going past it
+      const p = places.get(next as PlaceKey);
+      if (p && p.way > 0.3) p.way = -1;
+      if (next === 'full' && gone > 0.3) gone = -1;
+      if (from !== 'logo' && !quietSky()) rush = 1;
+      if (next === 'logo') gone = 0;
+      if (quietSky()) { held = -1; rush = 0; root.classList.remove('space-held'); }
+      else { rush = Math.max(rush, 0.55); move = Math.max(move, 0.01); }
+      if (still && ready) one();
+      run();
+    },
+    dispose: () => {
+      alive = false;
+      later.forEach(clearTimeout);
+      run();
+      observer?.disconnect();
+      root.classList.remove('space-held');
+      document.removeEventListener('visibilitychange', run);
+      window.removeEventListener('cosmos-warp', onWarp);
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerdown', onDown);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
+      canvas.remove();
+      opened.catch(() => {}).finally(() => {
+        scene.traverse((o) => { const m = o as THREE.Mesh; m.geometry?.dispose(); (m.material as THREE.Material | undefined)?.dispose(); });
+        texs.forEach((t) => t.dispose());
+        gl.dispose();
+        gl.forceContextLoss();
+      });
+    }
+  };
+}

@@ -1,7 +1,8 @@
 // COSMOS'27 shared building blocks (direction E · Celestial Orbit).
 // Styles live in src/index.css (.cz-*); colours and fonts are also Tailwind tokens (space, chrome, supernova,
 // nebula, bigbang, orbit; font-display, font-body). Everything here is flat SVG/CSS: no WebGL.
-import { useEffect, useId, useRef, type ReactNode, type CSSProperties, type ButtonHTMLAttributes, type AnchorHTMLAttributes } from 'react';
+import type { PlanetHandle } from './three/planet';
+import { useEffect, useState, useRef, type ReactNode, type CSSProperties, type ButtonHTMLAttributes, type AnchorHTMLAttributes } from 'react';
 
 const BASE = import.meta.env.BASE_URL;
 export const COSMOS_LOGO = BASE + 'assets/cosmos-logo.webp';      // full wordmark with "Beyond Infinity" (transparent)
@@ -17,31 +18,27 @@ export const ARENA_COLORS: Record<ArenaKey, { name: string; color: string; light
 };
 const ARENA_ORDER: ArenaKey[] = ['supernova', 'nebula', 'bigbang', 'orbit'];
 
-// a four-point star (sparkle) path centred on cx, cy: r = tip radius, w = waist
-const star = (cx: number, cy: number, r: number, w: number) =>
-  `M${cx} ${cy - r}C${cx + w * 0.35} ${cy - w * 0.35} ${cx + w * 0.35} ${cy - w * 0.35} ${cx + r} ${cy}` +
-  `C${cx + w * 0.35} ${cy + w * 0.35} ${cx + w * 0.35} ${cy + w * 0.35} ${cx} ${cy + r}` +
-  `C${cx - w * 0.35} ${cy + w * 0.35} ${cx - w * 0.35} ${cy + w * 0.35} ${cx - r} ${cy}` +
-  `C${cx - w * 0.35} ${cy - w * 0.35} ${cx - w * 0.35} ${cy - w * 0.35} ${cx} ${cy - r}Z`;
-/** The site's cursor as a stylesheet: a sparkle everywhere, a bigger glowing one over anything clickable. */
+/** The site's pointer as a stylesheet: a slim arrow cut from metal, two facets meeting along its spine, lit in the page's
+ *  colour over anything that can be pressed. The browser draws it itself, so it never lags the hand. */
 export const cosmosCursorCss = (hex: string) => {
-  const uri = (svg: string) => `data:image/svg+xml,${encodeURIComponent(svg)}`;
-  // everywhere: a single small white four-point sparkle (hotspot at its centre)
-  const spark =
-    `<svg xmlns='http://www.w3.org/2000/svg' width='28' height='28' viewBox='0 0 28 28'>` +
-    `<path d='${star(12, 12, 10.5, 3.6)}' fill='#ffffff' stroke='#04050b' stroke-width='1.2' stroke-linejoin='round'/></svg>`;
-  // over anything clickable: a bigger white sparkle inside a soft glow in the arena colour
-  const sparkle =
-    `<svg xmlns='http://www.w3.org/2000/svg' width='36' height='36' viewBox='0 0 36 36'>` +
-    `<defs><radialGradient id='g'><stop offset='0' stop-color='${hex}' stop-opacity='.55'/><stop offset='1' stop-color='${hex}' stop-opacity='0'/></radialGradient></defs>` +
-    `<circle cx='18' cy='18' r='17' fill='url(#g)'/>` +
-    `<path d='${star(18, 18, 13, 4.5)}' fill='#ffffff' stroke='#04050b' stroke-width='1.2'/>` +
-    `</svg>`;
+  const arrow = (press: boolean) => {
+    // two facets of one blade: the upper catches the light, the lower lies in shade
+    const [l1, l2, d1, d2] = press ? ['#ffffff', hex, hex, '#1a1730'] : ['#ffffff', '#c3ccdd', '#aab5ca', '#4b556d'];
+    const grad = (id: string, p: string, q: string) => `<linearGradient id='${id}' x1='.05' y1='0' x2='.9' y2='1'><stop offset='0' stop-color='${p}'/><stop offset='1' stop-color='${q}'/></linearGradient>`;
+    const blade = 'M4 3.5 L26 12.6 L16.2 16 L12.4 25.6 Z';
+    return `data:image/svg+xml,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'><defs>${grad('a', l1, l2)}${grad('b', d1, d2)}</defs>` +
+      `<path d='${blade}' transform='translate(1 1.8)' fill='#000' fill-opacity='.35' stroke='#000' stroke-opacity='.22' stroke-width='2.6' stroke-linejoin='round'/>` +
+      `<path d='${blade}' fill='#06070d' stroke='#06070d' stroke-width='2' stroke-linejoin='round'/>` +
+      `<path d='M4 3.5 L26 12.6 L16.2 16 Z' fill='url(#a)'/><path d='M4 3.5 L16.2 16 L12.4 25.6 Z' fill='url(#b)'/>` +
+      `<path d='M4 3.5 L16.2 16' stroke='#fff' stroke-opacity='.85' stroke-width='.5'/></svg>`)}`;
+  };
+  const at = (press: boolean, last: string) => `cursor:url("${arrow(press)}") 4 3, ${last} !important;`;
   return (
-    `html,body,*,*::before,*::after{cursor:url("${uri(spark)}") 12 12, auto !important;}` +
-    `a,button,[role='button'],select,summary,label[for],.cursor-pointer,.pass-card,.brief-tab,a *,button *,[role='button'] *,.pass-card *{cursor:url("${uri(sparkle)}") 18 18, pointer !important;}` +
+    `:root{--ptr:${hex};}@media (hover:hover) and (pointer:fine){` +
+    `html,body,*,*::before,*::after{${at(false, 'auto')}}` +
+    `a,button,[role='button'],select,summary,label[for],.cursor-pointer,.pass-card,.brief-tab,a *,button *,[role='button'] *,.pass-card *{${at(true, 'pointer')}}` +
     `input:not([type='button']):not([type='submit']):not([type='checkbox']):not([type='radio']),textarea{cursor:text !important;}` +
-    `:disabled,:disabled *{cursor:not-allowed !important;}`
+    `:disabled,:disabled *{cursor:not-allowed !important;}}`
   );
 };
 
@@ -92,68 +89,55 @@ export function OrbitBadge({ value, label, size = 104, lit, className }: { value
   );
 }
 
-/** A lit planet in an arena's colour. */
+/** The picture of a world's planet, taken from the live 3D one at its first moment (src/three/planet.ts), so the two
+ *  can stand in for each other unseen. The sphere is 58 of the box's 100; the picture reaches 35 past it on every side
+ *  for the glow and the rings. */
+const planetPicture = (arena: ArenaKey) => `${import.meta.env.BASE_URL}worlds/${arena}-planet.webp`;
+/** Fetch the pictures and the 3D code early, so opening a world has nothing left to wait for. */
+export const warmPlanets = () => {
+  ARENA_ORDER.forEach((a) => { const i = new Image(); i.src = planetPicture(a as ArenaKey); i.decode?.().catch(() => {}); warmed.push(i); });
+  import('./three/planet').then((m) => m.warmPlanets(), () => {});
+};
+const warmed: HTMLImageElement[] = [];
+
 export function Planet({ arena, size = 40, className }: { arena: ArenaKey; size?: number; className?: string }) {
-  const a = ARENA_COLORS[arena];
-  return <span aria-hidden="true" className={cx('cz-planet', className)}
-    style={{ width: size, height: size, ['--a' as string]: a.color, ['--l' as string]: a.light, ['--s' as string]: size + 'px' } as CSSProperties} />;
+  return <span aria-hidden="true" className={cx('wp-mini', className)} style={{ width: size, height: size }}><img className="wp-pic" src={planetPicture(arena)} alt="" decoding="async" /></span>;
 }
 
-/**
- * One planet drawing, used everywhere a world's planet appears (circling the home logo, flying, and big on its
- * world's page), so it always looks the same: a lit sphere in the world's colours turning on its own axis (surface
- * bands drifting across it), a soft halo and the world's mark (Orbit's ring, SuperNova's corona, Nebula's haze). Drawn on a sphere of radius 58 around 0,0; `uid` keeps its gradient and clip ids unique per copy
- * (a gradient found in a hidden copy does not paint).
- */
-function PlanetBody({ arena, uid, core }: { arena: ArenaKey; uid: string; core?: boolean }) {
-  const a = ARENA_COLORS[arena];
-  const id = `pb-${arena}-${uid}`;
-  return (
-    <>
-      <defs>
-        <radialGradient id={`${id}-p`} cx="36%" cy="32%" r="70%">
-          <stop offset="0" stopColor="#ffffff" /><stop offset=".3" stopColor={a.light} /><stop offset=".85" stopColor={a.color} /><stop offset="1" stopColor="#1a1030" />
-        </radialGradient>
-        <radialGradient id={`${id}-h`}>
-          <stop offset=".42" stopColor={a.color} stopOpacity=".4" /><stop offset="1" stopColor={a.color} stopOpacity="0" />
-        </radialGradient>
-        <radialGradient id={`${id}-s`} cx="30%" cy="28%" r="85%">
-          <stop offset=".45" stopColor="#04050b" stopOpacity="0" /><stop offset="1" stopColor="#04050b" stopOpacity=".62" />
-        </radialGradient>
-        <clipPath id={`${id}-c`}><circle r="58" /></clipPath>
-      </defs>
-      <circle r={arena === 'supernova' ? 98 : 88} fill={`url(#${id}-h)`} className={arena === 'supernova' ? 'wp-corona' : undefined} />
-      {arena === 'nebula' && <ellipse rx="96" ry="40" fill={a.color} fillOpacity=".12" transform="rotate(-20)" />}
-      {arena === 'orbit' && <ellipse rx="96" ry="24" fill="none" stroke={a.light} strokeOpacity=".5" strokeWidth="5" transform="rotate(-14)" />}
-      <circle r="58" fill={`url(#${id}-p)`} data-orbit-core={core ? arena : undefined} />
-      <g clipPath={`url(#${id}-c)`}>
-        <g className="cz-spin wp-spin" style={{ ['--w' as string]: '116px' }}>
-          {[-2, 0].map((ox) => (
-            <g key={ox} transform={`translate(${ox * 58} 0)`}>
-              <ellipse cx="29" cy="-22" rx="44" ry="7" fill="#000" fillOpacity=".15" />
-              <ellipse cx="76" cy="10" rx="34" ry="6" fill="#fff" fillOpacity=".15" />
-              <ellipse cx="52" cy="32" rx="28" ry="5" fill="#000" fillOpacity=".13" />
-              <ellipse cx="18" cy="-44" rx="22" ry="4" fill="#fff" fillOpacity=".1" />
-              <ellipse cx="96" cy="-4" rx="16" ry="5" fill="#000" fillOpacity=".1" />
-            </g>
-          ))}
-        </g>
-      </g>
-      <circle r="58" fill={`url(#${id}-s)`} />
-      {arena === 'orbit' && <path d="M -96 0 A 96 24 0 0 0 96 0" fill="none" stroke={a.light} strokeWidth="5" transform="rotate(-14)" />}
-    </>
-  );
-}
-
-/** A world's planet, big, for the top of its page (the same drawing as in the home orbit). The sphere's own box is
- *  the element marked data-world-planet, so the planet flying in from the home orbit lands exactly on it. */
+/** A world's planet, big, for the top of its page. The sphere's own box is the element marked data-world-planet, so a
+ *  planet flying in lands exactly on it. */
 export function WorldPlanet({ arena }: { arena: ArenaKey }) {
-  const uid = useId().replace(/:/g, '');
+  const host = useRef<HTMLDivElement>(null);
+  const [solid, setSolid] = useState(false);
+  // Its picture is there from the first frame, and the live 3D planet starts from exactly that picture, so there is
+  // no change to see. Where WebGL is missing, the picture stays.
+  useEffect(() => {
+    const el = host.current;
+    if (!el || typeof IntersectionObserver === 'undefined') return;
+    let handle: PlanetHandle | null = null, stopped = false, asked = false, near = false;
+    const open = () => {
+      if (asked) return;
+      asked = true;
+      import('./three/planet').then((m) => {
+        if (stopped) return;
+        handle = m.mountPlanet(el, arena, () => { if (!stopped) setSolid(true); });
+        handle?.setVisible(near);
+      }, () => { /* the picture stays */ });
+    };
+    const watcher = new IntersectionObserver(([entry]) => {
+      near = entry.isIntersecting;
+      if (near) open();
+      handle?.setVisible(near);
+    });
+    watcher.observe(el);
+    return () => { stopped = true; watcher.disconnect(); handle?.dispose(); setSolid(false); };
+  }, [arena]);
   return (
-    <div className="wp relative w-full aspect-square">
-      <svg viewBox="-100 -100 200 200" className="absolute inset-0 w-full h-full overflow-visible" aria-hidden="true">
-        <PlanetBody arena={arena} uid={uid} />
-      </svg>
+    <div className={`wp relative w-full aspect-square ${solid ? 'is-3d' : ''}`}>
+      <div className="wp-flat absolute inset-0">
+        <img className="wp-pic" src={planetPicture(arena)} alt="" decoding="sync" {...{ fetchpriority: 'high' }} draggable={false} />
+      </div>
+      <div ref={host} className="wp-3d" aria-hidden="true" />
       {/* the sphere's exact box (58 of 100 of the half-width): where a planet flying in from the home orbit lands */}
       <div data-world-planet={arena} className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full pointer-events-none" style={{ width: '58%', height: '58%' }} />
     </div>
@@ -166,7 +150,7 @@ export function WorldPlanet({ arena }: { arena: ArenaKey }) {
  * world page); after the next render `planetFlight.land()` finds where it is now and glides a stand-in sphere from
  * the old place to the new one (one transform transition), hiding the real planet until the stand-in arrives.
  */
-type Flight = { key: ArenaKey; from: DOMRect; dir: 'in' | 'out'; art?: SVGSVGElement; dur: number };
+type Flight = { key: ArenaKey; from: DOMRect; dir: 'in' | 'out'; art?: HTMLElement; dur: number };
 let flight: Flight | null = null;
 // what to do once the planet has landed (switching worlds: the next planet leaves its orbit right after)
 let after: (() => void) | null = null;
@@ -175,26 +159,21 @@ const onScreen = (r: DOMRect) => r.width > 2 && r.bottom > 0 && r.top < window.i
 const orbitDot = (key: string) => document.querySelector(`[data-orbit-core="${key}"]`) as SVGGraphicsElement | null;
 // the big planet that is actually shown (a page can hold a phone copy and a laptop copy; one has no size)
 const bigPlanet = (key: string) => [...document.querySelectorAll(`[data-world-planet="${key}"]`)].find((e) => e.getBoundingClientRect().width > 2) as HTMLElement | undefined ?? null;
-type SwapFlight = { to: string; from: DOMRect; art: SVGSVGElement; dir: 1 | -1 };
-// The stand-in holds its surface still while it flies, but the real planet's bands keep turning; shown again, they
-// would sit somewhere else (a visible jump: the "blink" on landing). So the real planet's turning is set back to the
-// stand-in's moment first: same drawing, same instant, no jump.
-const syncTurn = (ghost: Element, real: Element | null | undefined) => {
-  if (!real || !('getAnimations' in ghost)) return;
-  try {
-    const ga = ghost.getAnimations({ subtree: true }), ra = (real as HTMLElement).getAnimations({ subtree: true });
-    if (ga.length && ga.length === ra.length) ra.forEach((an, i) => { an.currentTime = ga[i].currentTime; });
-  } catch { /* older browser: the bands may jump a little */ }
+type SwapFlight = { to: string; from: DOMRect; art: HTMLElement; dir: 1 | -1 };
+/** The planet as it looks at this moment, to fly in its place. */
+const planetArt = (el: Element | null | undefined): HTMLElement | undefined => {
+  const wp = el?.closest('.wp');
+  const live = wp?.classList.contains('is-3d') ? (wp.querySelector('.wp-canvas') as (HTMLCanvasElement & { snap?: () => HTMLCanvasElement }) | null) : null;
+  const art = live?.snap?.() ?? (wp?.querySelector('img.wp-pic')?.cloneNode() as HTMLElement | undefined);
+  if (art) art.className = 'wp-pic';
+  return art;
 };
 let swapF: SwapFlight | null = null;
-const makeGhost = (art: SVGSVGElement, D: number) => {
+const makeGhost = (art: HTMLElement, D: number) => {
   const ghost = document.createElement('div');
   ghost.className = 'wp-ghost';
   const G = D / .58;
   ghost.style.width = ghost.style.height = `${G}px`;
-  art.removeAttribute('class');
-  art.setAttribute('width', '100%'); art.setAttribute('height', '100%');
-  art.style.overflow = 'visible';
   ghost.appendChild(art);
   document.body.appendChild(ghost);
   return { ghost, G };
@@ -202,7 +181,7 @@ const makeGhost = (art: SVGSVGElement, D: number) => {
 function runSwap(sf: SwapFlight) {
   const dest = bigPlanet(sf.to), to = dest?.getBoundingClientRect();
   const wp = dest?.closest('.wp') as HTMLElement | null;
-  const art = wp?.querySelector('svg')?.cloneNode(true) as SVGSVGElement | undefined;
+  const art = planetArt(wp);
   if (!dest || !to || !wp || !art || !onScreen(to)) return;
   wp.style.opacity = '0';
   const out = makeGhost(sf.art, sf.from.width), inn = makeGhost(art, to.width);
@@ -219,7 +198,7 @@ function runSwap(sf: SwapFlight) {
     put(out, sf.from, -sf.dir * vw * .55 * e, 1 - .55 * e, 1 - e);
     put(inn, to, sf.dir * vw * .55 * (1 - e), .45 + .55 * e, Math.min(1, e * 1.6));
     if (p < 1) requestAnimationFrame(step);
-    else { syncTurn(inn.ghost, wp); wp.style.opacity = ''; out.ghost.remove(); requestAnimationFrame(() => inn.ghost.remove()); }
+    else { wp.style.opacity = ''; out.ghost.remove(); requestAnimationFrame(() => inn.ghost.remove()); }
   };
   put(out, sf.from, 0, 1, 1); put(inn, to, sf.dir * vw * .55, .45, 0);
   requestAnimationFrame(step);
@@ -238,7 +217,7 @@ export const planetFlight = {
     const el = dir === 'in' ? orbitDot(key) : bigPlanet(key);
     const r = el?.getBoundingClientRect();
     // leaving a world: copy its planet drawing now (the page is about to go), to fly that very planet home
-    const art = dir === 'out' ? (el?.closest('.wp')?.querySelector('svg')?.cloneNode(true) as SVGSVGElement | undefined) : undefined;
+    const art = dir === 'out' ? planetArt(el) : undefined;
     if (r && onScreen(r)) flight = { key: key as ArenaKey, from: r, dir, art, dur: opts.dur ?? 950 };
   },
   /** switching straight from one world to the next: this planet leaves its page to one side while the next one
@@ -247,7 +226,7 @@ export const planetFlight = {
     flight = null; after = null; swapF = null;
     if (!(fromKey in ARENA_COLORS) || !(toKey in ARENA_COLORS) || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     const el = bigPlanet(fromKey), r0 = el?.getBoundingClientRect();
-    const art = el?.closest('.wp')?.querySelector('svg')?.cloneNode(true) as SVGSVGElement | undefined;
+    const art = planetArt(el);
     if (!r0 || !art) return;
     // where the old planet sits at the top of its page: the switch lands the new page at its top, so the old planet
     // steps out from there even when the visitor had scrolled down to the events (it was off screen then)
@@ -270,16 +249,13 @@ export const planetFlight = {
     hide.forEach((n) => { n.style.opacity = '0'; });
     // the stand-in is the real planet drawing (a copy of the big one), so it looks the same all the way: drawn
     // once at the size it lands or leaves at, then only moved and scaled (no layout or repaint while it flies)
-    const art = f.art ?? ((f.dir === 'in' ? dest.closest('.wp') : null)?.querySelector('svg')?.cloneNode(true) as SVGSVGElement | undefined);
+    const art = f.art ?? (f.dir === 'in' ? planetArt(dest) : undefined);
     if (!art) { hide.forEach((n) => { n.style.opacity = ''; }); runAfter(); return; }
     const ghost = document.createElement('div');
     ghost.className = 'wp-ghost';
     const big = f.dir === 'in' ? to : f.from;               // the sphere at its big size
     const D = big.width, G = D / .58;                       // the drawing's box is the sphere / 0.58
     ghost.style.width = ghost.style.height = `${G}px`;
-    art.removeAttribute('class');
-    art.setAttribute('width', '100%'); art.setAttribute('height', '100%');
-    art.style.overflow = 'visible';
     ghost.appendChild(art);
     document.body.appendChild(ghost);
 
@@ -301,14 +277,12 @@ export const planetFlight = {
       // arrived: the real planet fades in under the stand-in as it fades out (a cross-fade, no pop)
       // when another planet is waiting to leave, it goes now: this one simply settles into its orbit
       else if (after) {
-        if (f.dir === 'in') syncTurn(ghost, dest.closest('.wp'));
         ghost.remove();
         hide.forEach((n) => { n.style.opacity = ''; });
         runAfter();
       } else {
         // the real planet comes back at once under the stand-in (one repaint), and only the stand-in, a layer of
         // its own, fades: fading the real planet would repaint the whole orbit / page on every frame
-        if (f.dir === 'in') syncTurn(ghost, dest.closest('.wp'));
         hide.forEach((n) => { n.style.opacity = ''; });
         ghost.style.transition = 'opacity .22s ease-out'; ghost.style.opacity = '0';
         window.setTimeout(() => ghost.remove(), 260);

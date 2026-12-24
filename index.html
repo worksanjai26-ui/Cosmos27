@@ -4,8 +4,8 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>COSMOS'27 · KPR Institute of Engineering and Technology</title>
-    <!-- Typography: Manrope for text, Oxanium for headings, Bai Jamjuree for the certificate only; Michroma, the logo's
-         wide face, only for small spaced labels and the wordmark. Bold is never faked. -->
+    <!-- Typography: Michroma (the logo's lettering) for titles, figures and small spaced labels, Geist for text, Geist Mono for codes,
+         Bai Jamjuree for the certificate only. Bold is never faked. -->
     <!-- Tab icon: the COSMOS mark (a black hole with its orbit) -->
     <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png" />
     <link rel="icon" type="image/png" sizes="192x192" href="/favicon-192.png" />
@@ -13,38 +13,42 @@
     <meta name="theme-color" content="#04050b" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Bai+Jamjuree:ital,wght@0,300;0,400;0,500;0,600;0,700;1,500&family=Manrope:wght@400;500;600;700;800&family=Michroma&family=Oxanium:wght@500;600;700;800&family=Space+Grotesk:wght@500;600;700&family=Unbounded:wght@600;800&display=swap" rel="stylesheet" />
+    <style>
+      /* The logo's lettering: Michroma, sized to sit level with the text around it and drawn bold like the wordmark. */
+      @font-face { font-family: 'Cosmos Title'; font-weight: 400; font-display: swap; size-adjust: 86%; src: url(https://fonts.gstatic.com/s/michroma/v21/PN_zRfy9qWD8fEagAPg9pTk.woff2) format('woff2'), url(https://fonts.gstatic.com/s/michroma/v21/PN_zRfy9qWD8fEagAMg6.ttf) format('truetype'); }
+    </style>
+    <link href="https://fonts.googleapis.com/css2?family=Bai+Jamjuree:ital,wght@0,300;0,400;0,500;0,600;0,700;1,500&family=Geist:wght@400..700&family=Geist+Mono:wght@400..700&family=Mona+Sans:wdth,wght@125,400..600&display=swap" rel="stylesheet" />
     <!-- Preload the COSMOS mark so the ENTER button shows immediately on refresh -->
     <link rel="preload" as="image" href="/assets/cosmos-mark.webp" type="image/webp" fetchpriority="high" />
     <style>
       html, body, #root { height: 100%; }
       body { margin: 0; background: #04050b; }
-      /* Font system: Manrope for text, Oxanium for headings; Michroma for the wordmark and small spaced labels. */
+      /* Font system: Geist for text, Michroma, the logo's lettering, for headings. */
       html, body {
-        font-family: 'Manrope', ui-sans-serif, system-ui, sans-serif;
-        font-synthesis-weight: none;
+        font-family: 'Geist', ui-sans-serif, system-ui, sans-serif;
+        font-synthesis-weight: auto;
         -webkit-font-smoothing: antialiased;
         -moz-osx-font-smoothing: grayscale;
         text-rendering: optimizeLegibility;
       }
-      .font-sans { font-family: 'Manrope', ui-sans-serif, system-ui, sans-serif !important; }
-      /* Headings: Oxanium bold. */
+      .font-sans { font-family: 'Geist', ui-sans-serif, system-ui, sans-serif !important; }
+      /* Headings: the logo's lettering. */
       h1, h2, h3, h4 {
-        font-family: 'Oxanium', 'Manrope', ui-sans-serif, system-ui, sans-serif !important;
+        font-family: 'Cosmos Title', 'Mona Sans', 'Geist', ui-sans-serif, system-ui, sans-serif !important;
         font-weight: 700; letter-spacing: -0.005em;
       }
       /* Technical labels stay in the body face, with tabular figures. */
-      .font-mono { font-family: 'Manrope', ui-sans-serif, system-ui, sans-serif !important; font-variant-numeric: tabular-nums; }
+      .font-mono { font-family: 'Geist', ui-sans-serif, system-ui, sans-serif !important; font-variant-numeric: tabular-nums; }
       /* Big data numbers (countdown, prices, stats): display figures that don't jitter. */
       .font-num {
-        font-family: 'Manrope', ui-sans-serif, system-ui, sans-serif !important;
+        font-family: 'Geist', ui-sans-serif, system-ui, sans-serif !important;
         font-variant-numeric: tabular-nums;
         letter-spacing: 0;
       }
       /* Header navigation: the body face. */
-      .font-plex { font-family: 'Manrope', ui-sans-serif, system-ui, sans-serif !important; }
+      .font-plex { font-family: 'Geist', ui-sans-serif, system-ui, sans-serif !important; }
       /* The COSMOS'27 wordmark everywhere. */
-      .opt-word { font-family: 'Michroma', ui-sans-serif, system-ui, sans-serif !important; }
+      .opt-word { font-family: 'Cosmos Title', 'Mona Sans', ui-sans-serif, system-ui, sans-serif !important; }
     </style>
   </head>
   <body>
@@ -60,12 +64,12 @@
       #splash .sp-core { position: absolute; left: 50%; top: 41%; transform: translate(-50%, -50%); opacity: 0; animation: spFade .5s ease .1s forwards; }
       #splash.sp-out .sp-core { animation: spClear .25s ease both; }
       #splash .sp-core .sp-pct { font-size: max(18px, calc(min(112vw, 100vh) * .052)); letter-spacing: .02em; }
-      #splash .sp-pct { font-family: 'Oxanium', system-ui, sans-serif; font-weight: 700; font-size: clamp(30px, 6vmin, 46px); line-height: 1; color: #fff; font-variant-numeric: tabular-nums; text-shadow: 0 0 24px rgba(168,116,255,.7); }
+      #splash .sp-pct { font-family: 'Cosmos Title', 'Mona Sans', system-ui, sans-serif; font-weight: 700; font-size: clamp(30px, 6vmin, 46px); line-height: 1; color: #fff; font-variant-numeric: tabular-nums; text-shadow: 0 0 24px rgba(168,116,255,.7); }
       #splash .sp-bar { position: relative; width: min(56vw, 260px); height: 2px; margin: 16px 0 18px; border-radius: 2px; background: rgba(190,208,255,.16); }
       #splash .sp-bar i { position: absolute; inset: 0; border-radius: 2px; transform: scaleX(var(--p, 0)); transform-origin: 0 50%; background: linear-gradient(90deg, #4ea8ff, #a874ff 35%, #e0529c 68%, #f5b942); }
       #splash .sp-bar b { position: absolute; left: calc(var(--p, 0) * 100%); top: 50%; width: 26px; height: 26px; margin: -13px 0 0 -13px; border-radius: 50%;
         background: radial-gradient(circle closest-side, #fff 0 12%, rgba(255,226,170,.6) 26%, transparent 100%); }
-      #splash .sp-name { font-family: 'Michroma', system-ui, sans-serif; font-size: clamp(11px, 2vmin, 14px); line-height: 1; letter-spacing: .42em; margin-right: -.42em; color: #d5def4; }
+      #splash .sp-name { font-family: 'Cosmos Title', 'Mona Sans', system-ui, sans-serif; font-size: clamp(11px, 2vmin, 14px); line-height: 1; letter-spacing: .42em; margin-right: -.42em; color: #d5def4; }
       @keyframes spFade { to { opacity: 1; } }
       @keyframes spClear { from { opacity: 1; } to { opacity: 0; } }
       /* exit: the words go, the black behind clears onto the entry page, and the canvas (still running) moves there */
@@ -136,7 +140,7 @@
           dust.push({ k: k, a: R() * TAU, h: (R() + R() - 1) * .07, s: R() < .06 ? 11 + R() * 9 : 3.4 + R() * 5, c: R() < .16 ? 5 : w < .12 ? 0 : w < .34 ? 1 : w < .56 ? 2 : w < .78 ? 3 : 4,
             tw: R() * TAU, ts: 1.5 + R() * 5, born: R() * .6, in: .8 });
         }
-        // stars that twinkle here and there; sparks: the glitter the LAUNCH rocket leaves
+        // stars that twinkle here and there; sparks: glitter thrown off by puff()
         var twinkles = [], sparks = [];
         for (n = 0; n < (small ? 18 : 36); n++) twinkles.push({ t: R() * 2, life: 0 });
         var spark = function (x, y, vx, vy, c, s, life) { if (sparks.length < (small ? 320 : 760) * share) sparks.push({ x: x, y: y, vx: vx, vy: vy, c: c, s: s, t: 0, life: life, star: R() < .3 }); };
@@ -254,7 +258,7 @@
         }, 33);
         if (!calm) raf = requestAnimationFrame(draw);
         // App.tsx: show() once the canvas is on the entry page (it starts again if it had stopped), launch() when LAUNCH is
-        // pressed, puff() for the glitter the button's rocket leaves behind it
+        // pressed, puff() for a burst of glitter at a point
         window.__galaxy = {
           canvas: cv,
           show: function () { open(); launched = 0; if (calm) { draw(performance.now()); return; } if (!raf) { last = 0; size(); window.addEventListener('resize', onResize); raf = requestAnimationFrame(draw); } },

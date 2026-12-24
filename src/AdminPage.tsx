@@ -3,8 +3,9 @@ import { Note } from './Note';
 import React, { useState, useEffect } from 'react';
 import {
   Shield, LogOut, Users, Calendar, Megaphone, Download, Trash2, Search, RotateCcw, Save, Eye, UserCheck, KeyRound, Upload, Award, MessageSquare,
-  Star, Plus, ArrowUp, ArrowDown, ImagePlus, Images, BedDouble, ArrowLeft
+  Star, Plus, ArrowUp, ArrowDown, ImagePlus, Images, BedDouble, ArrowLeft, X
 } from 'lucide-react';
+import Maintenance from './Maintenance';
 import { Registration, Announcement, Overrides, VisitStats, getVisitStats } from './adminData';
 import {
   BACKEND_ENABLED, AuthUser, watchUser, signInWithGoogle, signOutUser, backendError,
@@ -16,8 +17,9 @@ import {
   fetchCertificateTemplate, adminSaveCertificateTemplate, adminDeleteCertificateTemplate, adminCertificateTemplates,
   adminListFeedback, FeedbackRow,
   fetchGallery, adminGalleryAdd, adminGalleryUpdate, adminGalleryReorder, adminGalleryDelete, GalleryItem,
-  adminListStay, StayRow, adminListFood, FoodRow, fetchSiteStatus, adminSetSiteFlag, SiteStatus
+  adminListStay, StayRow, adminListFood, FoodRow, fetchSiteStatus, adminSetSiteFlag, SiteStatus, markPresent, markAbsent
 } from './backend';
+import type { Profile } from './identity';
 import { openSite, openStaffPage, markEntered, markStaffView } from './siteSwitch';
 import {
   CertLayout, TextSpot, DEFAULT_LAYOUT, LAYOUT_FIELDS, cleanLayout, loadImg, drawOnTemplate, prepareTemplateImage
@@ -29,6 +31,7 @@ import {
   Contact, COORDINATORS_KEY, eventCoordinatorLimit, OVERALL_STUDENTS, OVERALL_FACULTY, cleanContacts, isPhone,
   GUESTS_KEY, SPONSORS_KEY, Guest, Sponsor, GUEST_TAGS, SPONSOR_TIERS, readGuests, readSponsors, safeLink
 } from './App';
+import { EVENT_SCHEDULE } from './schedule';
 
 /* ------------------------------------------------------------------ *
  *  /admin — COSMOS'27 control room (frontend-only, see adminData.ts).
@@ -287,7 +290,7 @@ function RegistrationsTab() {
 }
 
 /* ============================== EVENTS ============================ */
-type EventDraft = { title: string; tag: string; team: string; prize: string; desc: string; rules: string; placeholder: boolean; venue: string; coordinators: Contact[] };
+type EventDraft = { title: string; tag: string; team: string; prize: string; desc: string; rules: string; placeholder: boolean; venue: string; image: string; coordinators: Contact[] };
 
 /** `n` rows for the form: the saved contacts, then blank rows. */
 const contactRows = (saved: unknown, n: number): Contact[] => {
@@ -298,6 +301,7 @@ const contactRows = (saved: unknown, n: number): Contact[] => {
 const contactError = (rows: Contact[], what: string) => {
   for (const [i, c] of rows.entries()) {
     const name = c.name.trim(), phone = c.phone.trim();
+    if (!name && !phone && c.photo) return `${what} ${i + 1}: enter the name for this photo.`;
     if (!name && !phone) continue;
     if (!name) return `${what} ${i + 1}: enter the name.`;
     if (!phone) return `${what} ${i + 1}: enter the phone number.`;
@@ -307,27 +311,28 @@ const contactError = (rows: Contact[], what: string) => {
 };
 
 // Name + phone rows.
-function ContactRows({ rows, onChange, prefix, idBase, withRole = false, rolePlaceholder = '' }: {
-  rows: Contact[]; onChange: (rows: Contact[]) => void; prefix: string; idBase: string; withRole?: boolean; rolePlaceholder?: string;
+function ContactRows({ rows, onChange, prefix, idBase, rolePlaceholder = '' }: {
+  rows: Contact[]; onChange: (rows: Contact[]) => void; prefix: string; idBase: string; rolePlaceholder?: string;
 }) {
   const set = (i: number, k: keyof Contact, v: string) => onChange(rows.map((r, j) => (j === i ? { ...r, [k]: v } : r)));
   return (
     <div className="space-y-2">
       {rows.map((r, i) => (
-        <div key={i} className={`grid gap-2 ${withRole ? 'grid-cols-2 sm:grid-cols-[minmax(0,3fr)_minmax(0,3fr)_minmax(0,2fr)]' : 'grid-cols-[minmax(0,3fr)_minmax(0,2fr)]'}`}>
-          <div>
+        <div key={i} className="flex items-start gap-3 pb-2 border-b border-slate-800/60 last:border-0 last:pb-0">
+          <ImagePick src={r.photo ?? ''} onPick={(photo) => set(i, 'photo', photo)} shape="avatar" label={`Photo of ${prefix.toLowerCase()} ${i + 1}`} />
+          <div className="flex-1 min-w-0 grid grid-cols-2 gap-2">
+          <div className="col-span-2">
             <label htmlFor={`${idBase}-n${i}`} className={label}>{prefix} {i + 1} · NAME</label>
             <input id={`${idBase}-n${i}`} value={r.name} onChange={(e) => set(i, 'name', e.target.value)} maxLength={60} className={input} />
           </div>
-          {withRole && (
-            <div>
-              <label htmlFor={`${idBase}-r${i}`} className={label}>ROLE (OPTIONAL)</label>
-              <input id={`${idBase}-r${i}`} value={r.role ?? ''} onChange={(e) => set(i, 'role', e.target.value)} maxLength={40} placeholder={rolePlaceholder} className={input} />
-            </div>
-          )}
-          <div className={withRole ? 'col-span-2 sm:col-span-1' : ''}>
+          <div>
+            <label htmlFor={`${idBase}-r${i}`} className={label}>DESIGNATION</label>
+            <input id={`${idBase}-r${i}`} value={r.role ?? ''} onChange={(e) => set(i, 'role', e.target.value)} maxLength={40} placeholder={rolePlaceholder} className={input} />
+          </div>
+          <div>
             <label htmlFor={`${idBase}-p${i}`} className={label}>PHONE</label>
             <input id={`${idBase}-p${i}`} type="tel" inputMode="tel" value={r.phone} onChange={(e) => set(i, 'phone', e.target.value)} maxLength={20} placeholder="98765 43210" className={input} />
+          </div>
           </div>
         </div>
       ))}
@@ -336,7 +341,7 @@ function ContactRows({ rows, onChange, prefix, idBase, withRole = false, rolePla
 }
 const toDraft = (ev: EventItem): EventDraft => ({
   title: ev.title, tag: ev.tag, team: ev.team, prize: ev.prize, desc: ev.desc,
-  rules: ev.rules.join('\n'), placeholder: !!ev.placeholder, venue: ev.venue ?? '',
+  rules: ev.rules.join('\n'), placeholder: !!ev.placeholder, venue: ev.venue ?? '', image: ev.image ?? '',
   coordinators: contactRows(ev.coordinators, eventCoordinatorLimit(ev.id))
 });
 
@@ -356,7 +361,7 @@ function EventEditor({ ev, override, onSaved }: { ev: EventItem; override?: Reco
     };
     // Store only the fields that differ from the built-in data, so later code changes still show through.
     for (const f of EDITABLE_EVENT_FIELDS) {
-      const base = f === 'placeholder' ? !!ev.placeholder : f === 'coordinators' ? ev.coordinators ?? [] : f === 'venue' ? ev.venue ?? '' : ev[f];
+      const base = f === 'placeholder' ? !!ev.placeholder : f === 'coordinators' ? ev.coordinators ?? [] : f === 'venue' || f === 'image' ? ev[f] ?? '' : ev[f];
       if (JSON.stringify(data[f]) === JSON.stringify(base)) delete data[f];
     }
     try {
@@ -394,6 +399,10 @@ function EventEditor({ ev, override, onSaved }: { ev: EventItem; override?: Reco
         <div className="sm:col-span-2">
           <label className={label}>VENUE</label>
           <input value={draft.venue} onChange={(e) => set('venue', e.target.value)} maxLength={80} placeholder="e.g. Anna Centenary Auditorium · Block A   (leave empty: the site says To be announced)" className={input} />
+        </div>
+        <div className="sm:col-span-2 flex flex-wrap items-start gap-3">
+          <ImagePick src={draft.image} onPick={(image) => set('image', image)} shape="cover" label="EVENT POSTER" />
+          <p className="flex-1 min-w-[10rem] text-[11px] leading-relaxed text-slate-500">Optional. Shown whole, above the event's description. It is shrunk before saving, so pages stay quick to load. The date and time follow the fest timetable and are not edited here.</p>
         </div>
         <div className="sm:col-span-2"><label className={label}>DESCRIPTION</label><textarea rows={3} value={draft.desc} onChange={(e) => set('desc', e.target.value)} className={input} /></div>
         <div className="sm:col-span-2"><label className={label}>RULES (ONE PER LINE)</label><textarea rows={3} value={draft.rules} onChange={(e) => set('rules', e.target.value)} className={input} /></div>
@@ -452,11 +461,11 @@ function OverallCoordinatorsEditor({ override, onSaved, canEdit }: { override?: 
       <fieldset disabled={!canEdit} className="grid lg:grid-cols-2 gap-4 disabled:opacity-70">
         <fieldset className="p-3 rounded-xl bg-slate-950 border border-slate-800 space-y-2">
           <legend className="px-1 text-[10px] font-mono font-bold tracking-widest text-amber-300">STUDENT COORDINATORS (3)</legend>
-          <ContactRows rows={students} onChange={setStudents} prefix="STUDENT" idBase="overall-student" withRole rolePlaceholder="Student coordinator" />
+          <ContactRows rows={students} onChange={setStudents} prefix="STUDENT" idBase="overall-student" rolePlaceholder="Student coordinator" />
         </fieldset>
         <fieldset className="p-3 rounded-xl bg-slate-950 border border-slate-800 space-y-2 self-start">
           <legend className="px-1 text-[10px] font-mono font-bold tracking-widest text-cyan-300">FACULTY COORDINATORS (2)</legend>
-          <ContactRows rows={faculty} onChange={setFaculty} prefix="FACULTY" idBase="overall-faculty" withRole rolePlaceholder="Faculty coordinator" />
+          <ContactRows rows={faculty} onChange={setFaculty} prefix="FACULTY" idBase="overall-faculty" rolePlaceholder="Faculty coordinator" />
         </fieldset>
       </fieldset>
       {canEdit && (
@@ -580,7 +589,7 @@ function EventsTab({ superAdmin }: { superAdmin: boolean }) {
           <section key={h.key} className={`p-5 rounded-2xl bg-slate-900 border ${ht.ring} space-y-4`}>
             <div className="flex flex-wrap items-end justify-between gap-4">
               <div>
-                <div className="text-[10px] font-mono tracking-widest text-slate-400">{h.faction} · {h.role}</div>
+                <div className="text-[10px] font-mono tracking-widest text-slate-400">{h.role}</div>
                 <h2 className={`text-2xl font-black tracking-wide uppercase ${ht.text}`}>{h.name}</h2>
               </div>
               <PrizePoolEditor heroKey={h.key} base={h.prizePool} override={overrides[`hero:${h.key}`]} onSaved={reload} />
@@ -615,27 +624,36 @@ const shrinkImage = async (file: File, maxW: number, maxH: number): Promise<stri
 };
 const newKey = () => Math.random().toString(36).slice(2, 10);
 
-function ImagePick({ src, onPick, wide = false, label: text }: { src: string; onPick: (d: string) => void; wide?: boolean; label: string }) {
+const PICK = {
+  portrait: { box: 'w-24 h-32 rounded-lg bg-slate-950', img: 'w-full h-full object-cover', max: [640, 860] },
+  logo: { box: 'w-36 h-20 rounded-lg bg-white', img: 'max-w-full max-h-full object-contain p-2', max: [520, 300] },
+  cover: { box: 'w-44 h-28 rounded-lg bg-slate-950', img: 'w-full h-full object-contain', max: [960, 960] },
+  avatar: { box: 'w-14 h-14 mt-4 rounded-full bg-slate-950', img: 'w-full h-full object-cover', max: [320, 320] }
+} as const;
+
+function ImagePick({ src, onPick, shape = 'portrait', label: text }: { src: string; onPick: (d: string) => void; shape?: keyof typeof PICK; label: string }) {
   const [err, setErr] = useState('');
+  const look = PICK[shape];
   return (
     <div className="space-y-1">
-      <label className={`relative flex items-center justify-center overflow-hidden rounded-lg border border-dashed border-slate-700 hover:border-amber-400/60 cursor-pointer ${wide ? 'w-36 h-20 bg-white' : 'w-24 h-32 bg-slate-950'}`}>
-        {src ? <img src={src} alt="" className={wide ? 'max-w-full max-h-full object-contain p-2' : 'w-full h-full object-cover'} />
-             : <span className="flex flex-col items-center gap-1 text-[10px] font-mono text-slate-500"><ImagePlus className="w-5 h-5" />{text}</span>}
+      <label className={`relative flex items-center justify-center overflow-hidden border border-dashed border-slate-700 hover:border-amber-400/60 focus-within:border-amber-400 cursor-pointer ${look.box}`} title={src ? 'Change picture' : 'Add picture'}>
+        {src ? <img src={src} alt="" className={look.img} />
+             : <span className="flex flex-col items-center gap-1 text-[10px] font-mono text-slate-500"><ImagePlus className="w-5 h-5" aria-hidden="true" />{shape === 'avatar' ? null : text}</span>}
         <input
           type="file"
           accept="image/*"
           className="sr-only"
+          aria-label={text}
           onChange={async (e) => {
             const f = e.target.files?.[0];
             e.target.value = '';
             if (!f) return;
             setErr('');
-            try { onPick(await shrinkImage(f, wide ? 520 : 640, wide ? 300 : 860)); } catch (x) { setErr((x as Error).message || 'Could not read that image.'); }
+            try { onPick(await shrinkImage(f, look.max[0], look.max[1])); } catch (x) { setErr((x as Error).message || 'Could not read that image.'); }
           }}
         />
       </label>
-      {src && <button type="button" onClick={() => onPick('')} className="text-[10px] font-mono text-slate-500 hover:text-rose-400">REMOVE PICTURE</button>}
+      {src && <button type="button" onClick={() => onPick('')} className="block text-[10px] font-mono text-slate-500 hover:text-rose-400">{shape === 'avatar' ? 'REMOVE' : 'REMOVE PICTURE'}</button>}
       {err && <p className="text-[10px] font-mono text-rose-400 max-w-[9rem]">{err}</p>}
     </div>
   );
@@ -760,7 +778,7 @@ function SponsorsEditor({ initial, onSaved }: { initial: Sponsor[]; onSaved: () 
       <div className="space-y-3">
         {rows.map((x, i) => (
           <div key={x.id} className="flex flex-col sm:flex-row gap-4 p-4 rounded-xl bg-slate-950 border border-slate-800">
-            <ImagePick src={x.logo} onPick={(logo) => set(i, { logo })} wide label="LOGO" />
+            <ImagePick src={x.logo} onPick={(logo) => set(i, { logo })} shape="logo" label="LOGO" />
             <div className="flex-1 grid sm:grid-cols-3 gap-3 content-start">
               <div><label className={label}>NAME</label><input className={input} value={x.name} onChange={(e) => set(i, { name: e.target.value })} placeholder="Company name" /></div>
               <div><label className={label}>TIER</label><input className={input} list="sponsor-tiers" value={x.tier} onChange={(e) => set(i, { tier: e.target.value })} placeholder="Title Sponsor" /></div>
@@ -915,7 +933,7 @@ function AnnouncementsTab() {
     <div className="space-y-5 max-w-3xl">
       <form onSubmit={post} className="p-4 rounded-xl bg-slate-900 border border-slate-800 space-y-3">
         <label className={label}>NEW ANNOUNCEMENT · SHOWN IN THE SITE'S ANNOUNCEMENTS SECTION</label>
-        <textarea required maxLength={300} rows={2} value={message} onChange={(e) => setMessage(e.target.value)} placeholder="e.g. Only 500 hackathon slots. Book your pass early." className={input} />
+        <textarea required maxLength={300} rows={2} value={message} onChange={(e) => setMessage(e.target.value)} placeholder="e.g. Limited seats available. Book your pass early." className={input} />
         <div className="flex items-center justify-between">
           <span className="text-[10px] font-mono text-slate-500">{message.length}/300</span>
           <button type="submit" className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-amber-400 text-black text-xs font-black tracking-widest">
@@ -950,46 +968,115 @@ function AnnouncementsTab() {
 const eventName = (id: string | null) => HEROES.flatMap((h) => h.events).find((e) => e.id === id)?.title ?? id ?? '';
 const time = (iso: string) => new Date(iso).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
+// A status that reads at a glance, and (when `onToggle` is given) changes it.
+function Presence({ on, busy, onToggle, what }: { on: boolean; busy?: boolean; onToggle: () => void; what: string }) {
+  return (
+    <button type="button" disabled={busy} onClick={onToggle} aria-pressed={on} aria-label={`${what}: ${on ? 'present. Mark absent' : 'not marked. Mark present'}`}
+      className={`adm-att ${on ? 'is-in' : ''}`}>
+      <i aria-hidden="true" />{busy ? 'Saving…' : on ? 'Present' : 'Not marked'}
+    </button>
+  );
+}
+
+const download = (name: string, lines: unknown[][]) => {
+  const blob = new Blob(['﻿' + lines.map((l) => l.map(csvCell).join(',')).join('\n')], { type: 'text/csv;charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `${name}-${new Date().toISOString().slice(0, 10)}.csv`;
+  a.click();
+  URL.revokeObjectURL(a.href);
+};
+
 function AttendanceTab() {
   const [rows, setRows] = useState<AttendanceRow[]>([]);
   const [regs, setRegs] = useState<Registration[]>([]);
+  const [people, setPeople] = useState<Profile[]>([]);
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
-  const [view, setView] = useState<'entry' | string>('entry');   // 'entry' or an event id
+  const [view, setView] = useState<'people' | 'entry' | string>('people');   // 'people', 'entry' or an event id
   const [query, setQuery] = useState('');
+  const [day, setDay] = useState<0 | 1>(0);
+  const [only, setOnly] = useState<'all' | 'in' | 'out'>('all');
+  const [busy, setBusy] = useState('');
+  const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
+  const [addId, setAddId] = useState('');
 
-  const load = () => {
-    setStatus('loading');
-    Promise.all([adminListAttendance(), adminListRegistrations()]).then(([a, r]) => { setRows(a); setRegs(r); setStatus('ready'); }, () => setStatus('error'));
-  };
-  useEffect(load, []);
-  useEffect(() => { const t = setInterval(load, 30000); return () => clearInterval(t); }, []);
+  const load = () => Promise.all([adminListAttendance(), adminListRegistrations(), adminListProfiles()])
+    .then(([a, r, p]) => { setRows(a); setRegs(r); setPeople(p); setStatus('ready'); }, () => setStatus('error'));
+  useEffect(() => { load(); const t = setInterval(load, 30000); return () => clearInterval(t); }, []);
 
   const entry = rows.filter((r) => r.kind === 'entry');
   const eventRows = rows.filter((r) => r.kind === 'event');
   const allEvents = HEROES.flatMap((h) => h.events);
   const q = query.trim().toLowerCase();
-  const shown = (view === 'entry' ? entry : eventRows.filter((r) => r.eventId === view))
-    .filter((r) => !q || [r.name, r.optimusId, r.college].some((v) => v.toLowerCase().includes(q)));
+  const found = (values: string[]) => !q || values.some((v) => v.toLowerCase().includes(q));
+  const atGate = new Set(entry.map((r) => `${r.optimusId}:${r.day}`));
+  const listed = view === 'people' ? [] : (view === 'entry' ? entry : eventRows.filter((r) => r.eventId === view)).filter((r) => found([r.name, r.optimusId, r.college]));
+  const shownPeople = view !== 'people' ? [] : people.filter((p) =>
+    found([p.name, p.id, p.college]) && (only === 'all' || atGate.has(`${p.id}:${day}`) === (only === 'in')));
+  const eventsOf = (id: string) => [...new Set(eventRows.filter((r) => r.optimusId === id).map((r) => eventName(r.eventId)))];
 
-  const stat = (title: string, value: number, note: string, tone = 'text-cyan-400') => (
+  // Every change goes through the same server functions as the scanner, which check who is asking.
+  const change = async (id: string, present: boolean, mode: 'entry' | 'event', eventId: string | null, onDay: number) => {
+    const where = mode === 'entry' ? `the gate on ${FEST_DAYS[onDay]}` : eventName(eventId);
+    if (!present && !confirm(`Remove the attendance of ${id} at ${where}?`)) return;
+    setBusy(`${id}:${mode}:${eventId}:${onDay}`);
+    setNote(null);
+    try {
+      if (present) {
+        const res = await markPresent(id, mode, eventId, onDay, false);
+        const why: Record<string, string> = {
+          marked: `${res.name || id} marked present at ${where}.`,
+          already: `${res.name || id} was already marked at ${where}.`,
+          'not-registered': `${res.name || id} has not booked ${where}.`,
+          'wrong-day': `${where} is not on ${FEST_DAYS[onDay]}.`
+        };
+        setNote({ ok: res.status === 'marked' || res.status === 'already', text: why[res.status] ?? `${where}: ${res.status}` });
+        if (res.status === 'marked') setAddId('');
+      } else {
+        const res = await markAbsent(id, mode, eventId, onDay);
+        setNote({ ok: true, text: res.status === 'unmarked' ? `Removed ${id} from ${where}.` : `${id} was not marked at ${where}.` });
+      }
+      await load();
+    } catch (e) {
+      setNote({ ok: false, text: backendError(e) });
+    } finally {
+      setBusy('');
+    }
+  };
+
+  const exportCsv = () => view === 'people'
+    ? download('cosmos27-attendance-participants', [['Cosmos ID', 'Name', 'College', ...FEST_DAYS.map((d) => `Gate ${d}`), 'Events attended'],
+        ...shownPeople.map((p) => [p.id, p.name, p.college, ...[0, 1].map((d) => (atGate.has(`${p.id}:${d}`) ? 'Present' : 'Not marked')), eventsOf(p.id).join('; ')])])
+    : download(`cosmos27-attendance-${view}`, [['Cosmos ID', 'Name', 'College', 'Day', 'Scanned at', 'By', 'Manual'],
+        ...listed.map((r) => [r.optimusId, r.name, r.college, FEST_DAYS[r.day], time(r.at), r.by, r.manual ? 'yes' : ''])]);
+
+  const stat = (title: string, value: React.ReactNode, detail: string, tone = 'text-cyan-400') => (
     <div className="p-4 rounded-xl bg-slate-900 border border-slate-800">
       <div className={label}>{title}</div>
       <div className={`text-2xl font-black ${tone}`}>{value}</div>
-      <div className="text-[11px] text-slate-500">{note}</div>
+      <div className="text-[11px] text-slate-500">{detail}</div>
     </div>
   );
   const chip = (on: boolean) => `shrink-0 px-4 py-2.5 rounded-lg border text-[11px] font-mono font-bold tracking-widest whitespace-nowrap ${on ? 'border-amber-500/50 text-amber-400 bg-slate-900' : 'border-slate-800 text-slate-400 hover:text-white'}`;
+  const gateStat = (d: 0 | 1) => {
+    const n = entry.filter((r) => r.day === d).length;
+    return stat(`AT THE GATE · DAY ${d + 1}`, <>{n}<span className="text-sm text-slate-500"> / {people.length}</span></>, FEST_DAYS[d], 'text-emerald-400');
+  };
+  const th = (h: string) => <th key={h} className="px-4 py-3 text-[10px] font-mono tracking-widest text-slate-400 font-normal whitespace-nowrap">{h}</th>;
+  const empty = (cols: number, text: string) => <tr><td colSpan={cols} className="px-4 py-8 text-center text-xs font-mono text-slate-500">{text}</td></tr>;
+  const eventDay = EVENT_SCHEDULE[view]?.day ?? 0;
 
   return (
     <div className="space-y-5">
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         {stat('REGISTRATIONS', regs.length, 'passes registered')}
-        {stat('AT THE GATE · DAY 1', entry.filter((r) => r.day === 0).length, FEST_DAYS[0], 'text-emerald-400')}
-        {stat('AT THE GATE · DAY 2', entry.filter((r) => r.day === 1).length, FEST_DAYS[1], 'text-emerald-400')}
+        {gateStat(0)}
+        {gateStat(1)}
         {stat('EVENT SCANS', eventRows.length, 'across all events', 'text-amber-400')}
       </div>
 
       <div className="flex flex-wrap gap-2">
+        <button onClick={() => setView('people')} aria-pressed={view === 'people'} className={chip(view === 'people')}>PARTICIPANTS · {people.length}</button>
         <button onClick={() => setView('entry')} aria-pressed={view === 'entry'} className={chip(view === 'entry')}>GATE ENTRY · {entry.length}</button>
         {allEvents.map((e) => (
           <button key={e.id} onClick={() => setView(e.id)} aria-pressed={view === e.id} className={chip(view === e.id)}>
@@ -1001,39 +1088,80 @@ function AttendanceTab() {
       <div className="flex flex-col sm:flex-row gap-3">
         <div className="relative flex-1">
           <Search className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
-          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search name, Cosmos ID, college" className={`${input} pl-9`} />
+          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search name, Cosmos ID, college" aria-label="Search attendance" className={`${input} pl-9`} />
         </div>
+        {view === 'people' && (
+          <>
+            <select value={day} onChange={(e) => setDay(Number(e.target.value) as 0 | 1)} aria-label="Day to filter by" className={`${input} sm:!w-auto`}>
+              <option value={0}>Day 1 · {FEST_DAYS[0]}</option>
+              <option value={1}>Day 2 · {FEST_DAYS[1]}</option>
+            </select>
+            <select value={only} onChange={(e) => setOnly(e.target.value as 'all' | 'in' | 'out')} aria-label="Attendance status" className={`${input} sm:!w-auto`}>
+              <option value="all">Everyone</option>
+              <option value="in">Present that day</option>
+              <option value="out">Not marked that day</option>
+            </select>
+          </>
+        )}
         <button onClick={load} className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-slate-800 text-slate-300 hover:text-white text-xs font-mono"><RotateCcw className="w-3.5 h-3.5" /> REFRESH</button>
+        <button onClick={exportCsv} disabled={!(shownPeople.length || listed.length)} className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-slate-800 text-slate-300 hover:text-white text-xs font-mono disabled:opacity-40"><Download className="w-3.5 h-3.5" /> CSV</button>
       </div>
 
+      {view !== 'people' && view !== 'entry' && (
+        <form className="flex flex-col sm:flex-row gap-3" onSubmit={(e) => { e.preventDefault(); if (addId.trim()) change(addId.trim().toUpperCase(), true, 'event', view, eventDay); }}>
+          <input value={addId} onChange={(e) => setAddId(e.target.value.toUpperCase())} placeholder="COS27-0000" aria-label="Cosmos ID to mark present" className={`${input} font-mono sm:!w-56`} />
+          <button type="submit" disabled={!!busy || !addId.trim()} className="px-4 py-2 rounded-lg bg-amber-400 text-black text-xs font-black tracking-widest disabled:opacity-50">MARK PRESENT · {eventName(view)}</button>
+        </form>
+      )}
+
+      {note && <p role={note.ok ? 'status' : 'alert'} className={`text-xs font-mono ${note.ok ? 'text-emerald-400' : 'text-rose-400'}`}>{note.text}</p>}
       {status === 'error' && <Note>Could not load attendance. Check your connection and that this Google account is an admin.</Note>}
-      {status === 'loading' && !rows.length && <p className="text-xs font-mono text-slate-500">Loading…</p>}
+      {status === 'loading' && <p className="text-xs font-mono text-slate-500">Loading…</p>}
 
       <div className="rounded-2xl bg-slate-900 border border-slate-800 overflow-x-auto">
-        <table className="w-full text-sm">
-          <thead>
-            <tr className="text-left border-b border-slate-800">
-              {['COSMOS ID', 'NAME', 'COLLEGE', 'DAY', 'SCANNED AT', 'BY'].map((h) => <th key={h} className="px-4 py-3 text-[10px] font-mono tracking-widest text-slate-400 font-normal whitespace-nowrap">{h}</th>)}
-            </tr>
-          </thead>
-          <tbody>
-            {shown.map((r, i) => (
-              <tr key={i} className="border-b border-slate-800/70 last:border-0">
-                <td className="px-4 py-2.5 font-mono text-amber-300 whitespace-nowrap">{r.optimusId}</td>
-                <td className="px-4 py-2.5 font-bold text-slate-100">{r.name}</td>
-                <td className="px-4 py-2.5 text-slate-400">{r.college}</td>
-                <td className="px-4 py-2.5 text-slate-300 whitespace-nowrap">{FEST_DAYS[r.day]}</td>
-                <td className="px-4 py-2.5 text-slate-300 whitespace-nowrap">{time(r.at)}{r.manual && <span className="ml-2 text-[10px] font-mono text-amber-400">MANUAL</span>}</td>
-                <td className="px-4 py-2.5 text-slate-500 truncate max-w-[12rem]">{r.by}</td>
-              </tr>
-            ))}
-            {!shown.length && status !== 'loading' && (
-              <tr><td colSpan={6} className="px-4 py-8 text-center text-xs font-mono text-slate-500">
-                No {view === 'entry' ? 'gate check-ins' : `scans for ${eventName(view)}`} yet.
-              </td></tr>
-            )}
-          </tbody>
-        </table>
+        {view === 'people' ? (
+          <table className="adm-people w-full text-sm">
+            <thead><tr className="text-left border-b border-slate-800">{['COSMOS ID', 'NAME', 'COLLEGE', `GATE ${FEST_DAYS[0]}`, `GATE ${FEST_DAYS[1]}`, 'EVENTS ATTENDED'].map(th)}</tr></thead>
+            <tbody>
+              {shownPeople.map((p) => (
+                <tr key={p.id} className="border-b border-slate-800/70 last:border-0">
+                  <td className="px-4 py-2.5 font-mono text-amber-300 whitespace-nowrap">{p.id}</td>
+                  <td className="px-4 py-2.5 font-bold text-slate-100">{p.name}</td>
+                  <td className="px-4 py-2.5 text-slate-400">{p.college}</td>
+                  {([0, 1] as const).map((d) => (
+                    <td key={d} className="adm-gate px-4 py-2 whitespace-nowrap" data-label={`Gate ${FEST_DAYS[d]}`}>
+                      <Presence on={atGate.has(`${p.id}:${d}`)} busy={busy === `${p.id}:entry:null:${d}`} what={`${p.name}, gate, ${FEST_DAYS[d]}`}
+                        onToggle={() => change(p.id, !atGate.has(`${p.id}:${d}`), 'entry', null, d)} />
+                    </td>
+                  ))}
+                  <td className="adm-events px-4 py-2.5 text-slate-300" data-label="Events attended">{eventsOf(p.id).join(', ') || <span className="text-slate-600">—</span>}</td>
+                </tr>
+              ))}
+              {!shownPeople.length && status === 'ready' && empty(6, people.length ? 'Nobody matches these filters.' : 'No participants yet.')}
+            </tbody>
+          </table>
+        ) : (
+          <table className="w-full text-sm">
+            <thead><tr className="text-left border-b border-slate-800">{['COSMOS ID', 'NAME', 'COLLEGE', 'DAY', 'SCANNED AT', 'BY', ''].map(th)}</tr></thead>
+            <tbody>
+              {listed.map((r) => (
+                <tr key={`${r.optimusId}:${r.kind}:${r.eventId}:${r.day}`} className="border-b border-slate-800/70 last:border-0">
+                  <td className="px-4 py-2.5 font-mono text-amber-300 whitespace-nowrap">{r.optimusId}</td>
+                  <td className="px-4 py-2.5 font-bold text-slate-100">{r.name}</td>
+                  <td className="px-4 py-2.5 text-slate-400">{r.college}</td>
+                  <td className="px-4 py-2.5 text-slate-300 whitespace-nowrap">{FEST_DAYS[r.day]}</td>
+                  <td className="px-4 py-2.5 text-slate-300 whitespace-nowrap">{time(r.at)}{r.manual && <span className="ml-2 text-[10px] font-mono text-amber-400">MANUAL</span>}</td>
+                  <td className="px-4 py-2.5 text-slate-500 truncate max-w-[12rem]">{r.by}</td>
+                  <td className="px-2 py-1.5 text-right">
+                    <button type="button" disabled={!!busy} onClick={() => change(r.optimusId, false, r.kind, r.eventId, r.day)} aria-label={`Remove the attendance of ${r.name}`} title="Remove this mark"
+                      className="p-1.5 rounded-lg text-slate-500 hover:text-rose-400 hover:bg-slate-800"><Trash2 className="w-4 h-4" /></button>
+                  </td>
+                </tr>
+              ))}
+              {!listed.length && status === 'ready' && empty(7, view === 'entry' ? 'No gate check-ins yet.' : `No scans for ${eventName(view)} yet.`)}
+            </tbody>
+          </table>
+        )}
       </div>
     </div>
   );
@@ -1810,6 +1938,14 @@ function SiteSwitches() {
   const [ask, setAsk] = useState<'' | 'maintenance-on' | 'close-reg'>('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
+  const [preview, setPreview] = useState(false);
+  useEffect(() => {
+    if (!preview) return;
+    const title = document.title;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setPreview(false); };
+    window.addEventListener('keydown', onKey);
+    return () => { window.removeEventListener('keydown', onKey); document.title = title; };
+  }, [preview]);
   useEffect(() => { fetchSiteStatus().then(setSt, () => setErr('Could not read the site switches.')); }, []);
   const flip = async (flag: 'maintenance' | 'registrations_closed', on: boolean) => {
     setBusy(true); setErr('');
@@ -1834,6 +1970,7 @@ function SiteSwitches() {
             {st && sw(st.maintenance, 'Maintenance mode', st.maintenance ? 'On' : 'Off', '#f5b942', () => (st.maintenance ? flip('maintenance', false) : setAsk('maintenance-on')))}
           </div>
           <p className="text-xs text-slate-400">While it is on, visitors see "Under maintenance, please come back tomorrow" instead of the site. This panel, the scanner and your own view of the site keep working.</p>
+          <button type="button" onClick={() => setPreview(true)} className="self-start inline-flex items-center gap-1.5 text-[11px] font-mono font-bold tracking-widest text-cyan-300 hover:text-white"><Eye className="w-3.5 h-3.5" /> PREVIEW THE MAINTENANCE PAGE</button>
           {st && (ask === 'maintenance-on' ? (
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-xs text-amber-300 font-bold">Turn on maintenance? Visitors will not see the site.</span>
@@ -1867,6 +2004,12 @@ function SiteSwitches() {
         </div>
       </div>
       {err && <Note>{err}</Note>}
+      {preview && (
+        <div role="dialog" aria-modal="true" aria-label="Maintenance page preview" className="fixed inset-0 z-[60] overflow-y-auto">
+          <Maintenance />
+          <button type="button" autoFocus onClick={() => setPreview(false)} className="fixed top-4 right-4 key-sm"><X aria-hidden="true" /> Close preview</button>
+        </div>
+      )}
     </div>
   );
 }

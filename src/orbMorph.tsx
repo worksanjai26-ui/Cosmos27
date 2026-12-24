@@ -345,7 +345,7 @@ function textPoints(txt: string, n: number, r: () => number): P3[] {
   const g = c.getContext('2d');
   if (!g) return [];
   g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.font = '800 128px Oxanium, Manrope, sans-serif';
+  g.font = "600 118px 'Cosmos Title', 'Mona Sans', Geist, sans-serif";
   g.fillText(txt, W / 2, H / 2 + 6);
   const data = g.getImageData(0, 0, W, H).data, on: number[] = [];
   for (let i = 0; i < W * H; i++) if (data[i * 4 + 3] > 140) on.push(i);

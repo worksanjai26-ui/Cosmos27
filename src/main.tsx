@@ -6,10 +6,13 @@ import { BACKEND_ENABLED, fetchSiteStatus } from './backend';
 import { restoreReturnHash } from './supabase';
 import { SITE_EVENT, PAGE_EVENT, SKIP_GATE_KEY, siteStatus, STAFF_VIEW_KEY } from './siteSwitch';
 import './index.css';
+import './premium.css';
 import { cosmosCursorCss } from './cosmos';
 import { startOffscreenPause } from './offscreenPause';
+import { startLive } from './live';
 
 startOffscreenPause();
+startLive();
 
 // The app loaded, so the start page's one-time self-heal reload (index.html) can be used again next time.
 try { sessionStorage.removeItem('optimus27.healed'); } catch { /* storage blocked */ }
@@ -71,7 +74,7 @@ const show = async (page: Page) => {
   const maintenanceForVisitor = page === 'site' && siteStatus.maintenance && !siteStatus.staff;
   root.render(
     <React.StrictMode>
-      {/* the sparkle cursor on every page (the site's own pages tint it to the arena) */}
+      {/* the pointer on every page (the site's own pages tint it to the arena) */}
       <style dangerouslySetInnerHTML={{ __html: cosmosCursorCss('#cfe0ff') }} />
       {page === 'admin' ? <Suspense fallback={null}><AdminPage /></Suspense>
         : page === 'scan' ? <Suspense fallback={null}><ScanPage /></Suspense>

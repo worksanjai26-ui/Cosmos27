@@ -1,9 +1,10 @@
 import React, { useState, useEffect, useLayoutEffect, useRef, useCallback, useId } from 'react';
-import { DeepSky, SkyMeteors } from './sky';
+import { DeepSky } from './sky';
+import Space from './Space';
+import Pointer from './Pointer';
 import { createPortal } from 'react-dom';
 import { OrbMorph } from './orbMorph';
 import {
-  Rocket,
   Globe,
   Zap,
   Shield,
@@ -36,6 +37,7 @@ import {
   Sunrise,
   Crown as PatchCrown, Handshake as PatchHands, Cpu as PatchChip, BookOpen as PatchBook, Camera as PatchCamera, Utensils as PatchFood,
   Check
+  , UserRound
 } from 'lucide-react';
 import { Note } from './Note';
 import { notify, capsName, CollegeField, collegeError } from './formKit';
@@ -59,7 +61,10 @@ import { EVENT_SCHEDULE, KIND_LABEL, PASS_QUOTA, type EventKind, type MyPassData
 // Public-folder files are served under the Vite base (the repo sub-path on GitHub Pages, '/' in dev).
 import { Magnetic } from './magnetic';
 import { Equalizer } from './equalizer';
-import { COSMOS_LOGO, ARENA_COLORS, COSMOS_LOGO_SM, PillButton, WorldPlanet, planetFlight, cosmosCursorCss } from './cosmos';
+import EventStage, { Stage3D } from './EventStage';
+import PaymentPanel from './PaymentPanel';
+import { SeatsBadge, registrationsClosed } from './Seats';
+import { COSMOS_LOGO, ARENA_COLORS, COSMOS_LOGO_SM, PillButton, Planet, WorldPlanet, warmPlanets, planetFlight, cosmosCursorCss, type ArenaKey } from './cosmos';
 const BASE =import.meta.env.BASE_URL;
 const ADMIN_HOP_KEY = 'optimus27.adminHop';
 
@@ -142,6 +147,21 @@ class ThemeMusic {
     this.ear.getByteFrequencyData(out);
     return true;
   };
+
+  // A phone keeps playing a page's audio after the visitor switches away: hold it until they come back.
+  private away = false;
+  hold(hidden: boolean) {
+    if (hidden) {
+      this.away = !!this.el && !this.el.paused;
+      if (!this.away) return;
+      this.stopTransform();
+      clearInterval(this.fade);
+      this.el?.pause();
+    } else if (this.away) {
+      this.away = false;
+      if (!this.muted && this.el) this.play();
+    }
+  }
 
   setMuted(m: boolean) {
     this.muted = m;
@@ -227,8 +247,10 @@ class ThemeMusic {
   }
 }
 const audioFX = new ThemeMusic();
+const holdMusic = () => audioFX.hold(document.hidden);
+document.addEventListener('visibilitychange', holdMusic);
 // A dev hot-reload re-runs this module; stop the previous player so it can't keep playing.
-(import.meta as { hot?: { dispose: (cb: () => void) => void } }).hot?.dispose(() => audioFX.shutdown());
+(import.meta as { hot?: { dispose: (cb: () => void) => void } }).hot?.dispose(() => { document.removeEventListener('visibilitychange', holdMusic); audioFX.shutdown(); });
 
 /* ============================ THEME TOKENS ======================== */
 type ThemeKey = 'amber' | 'rose' | 'purple' | 'cyan';
@@ -281,15 +303,14 @@ export const THEME: Record<ThemeKey, {
 };
 
 /* ============================ COSMOS CURSOR ======================= */
-// The cursor across the whole site: a small white four-point sparkle, tinted to the arena on its page (starlight
-// blue on home). Over anything clickable it becomes a bigger glowing sparkle. The hotspot is the sparkle's centre.
+// Each world's colour, used by the pointer's ring and by everything that belongs to a world.
 const CURSOR_HEX: Record<ThemeKey, string> = {
   amber: '#f5b942',   // SuperNova
   rose: '#e0529c',    // Nebula
   purple: '#a874ff',  // BigBang
   cyan: '#4ea8ff'     // Orbit
 };
-// (the cursor itself is built in cosmos.tsx: cosmosCursorCss)
+// (the pointer: cosmosCursorCss in cosmos.tsx and Pointer.tsx)
 
 /* ============================ HERO DATA =========================== */
 export type EventItem = {
@@ -299,6 +320,7 @@ export type EventItem = {
   desc: string; rules: string[]; placeholder?: boolean;
   coordinators?: Contact[];   // student coordinators of this event (hackathon 4, others 2), set from the admin panel
   venue?: string;             // where it runs, set from the admin panel; until then the site says it is to be announced
+  image?: string;             // the event's poster or photo, uploaded from the admin panel
   split?: number[];       // 1st / 2nd / 3rd prize, in rupees
   extra?: { label: string; value: string }[];   // more facts (duration, format …)
 };
@@ -749,10 +771,14 @@ function EventBriefing({ ev, leader, btn, onRegister }: { ev: EventItem; leader:
   );
   return (
     <div className="brief-org">
-      <div className="space-y-2">
-        <HudLabel>{leader.name} · {kind}</HudLabel>
-        <h3 className="hud-title brief-title">{ev.title}</h3>
-        <p className="text-sm sm:text-base font-semibold text-amber-300">{ev.tag}</p>
+      <div className="bf-head">
+        <div className="bf-head-t space-y-2">
+          <HudLabel>{leader.name} · {kind}</HudLabel>
+          <h3 className="hud-title brief-title">{ev.title}</h3>
+          <p className="text-sm sm:text-base font-semibold text-amber-300">{ev.tag}</p>
+          <SeatsBadge />
+        </div>
+        <EventStage eventId={ev.id} arena={leader.key as ArenaKey} accent={CURSOR_HEX[leader.theme]} title={ev.title} />
       </div>
 
       {/* The essentials, side by side in one strip */}
@@ -772,6 +798,7 @@ function EventBriefing({ ev, leader, btn, onRegister }: { ev: EventItem; leader:
       <div className="bf-cols mt-2.5 grid md:grid-cols-5 gap-2.5 items-stretch">
         {/* Left: what it is, the rules, and the smaller details */}
         <HudBox label="About the event" inner="px-5 py-4" className="bf-fill md:col-span-3 min-w-0">
+          {ev.image && <img src={ev.image} alt={`${ev.title} poster`} className="bf-cover" loading="lazy" decoding="async" />}
           <p className="mt-2 text-slate-300 text-sm sm:text-[15px] leading-relaxed">{ev.desc}</p>
           <div className="bf-sep" />
           <HudLabel>Rules</HudLabel>
@@ -822,7 +849,7 @@ function EventBriefing({ ev, leader, btn, onRegister }: { ev: EventItem; leader:
             </div>
           </HudBox>
           <button onClick={onRegister} className={`bf-go w-full py-3.5 ${btn} font-black tracking-widest uppercase shadow-lg text-xs`}>
-            GET A PASS FOR THIS EVENT
+            {registrationsClosed() ? 'REGISTRATIONS CLOSED' : 'GET A PASS FOR THIS EVENT'}
           </button>
         </div>
       </div>
@@ -959,12 +986,12 @@ function ArenaIntel({ hero, events, onPick }: { hero: Hero; events: EventItem[];
 }
 
 // Event fields the admin panel may override (see adminData.ts).
-export const EDITABLE_EVENT_FIELDS = ['title', 'tag', 'team', 'prize', 'desc', 'rules', 'placeholder', 'coordinators', 'venue'] as const;
+export const EDITABLE_EVENT_FIELDS = ['title', 'tag', 'team', 'prize', 'desc', 'rules', 'placeholder', 'coordinators', 'venue', 'image'] as const;
 
 /* Coordinators: student coordinators per event (4 for the hackathon, 2 for the others) (stored with the event's edits), and the overall
    student (3) and faculty (2) coordinators for the whole fest, shown on the main page. Set from the admin
    panel, Events tab. */
-export type Contact = { name: string; phone: string; role?: string };
+export type Contact = { name: string; phone: string; role?: string; photo?: string };
 export const COORDINATORS_KEY = 'site:coordinators';
 /** Student coordinators an event has: 4 for the hackathon, 2 for every other event. */
 export const eventCoordinatorLimit = (eventId: string) => (eventId === 'hackathon' ? 4 : 2);
@@ -977,10 +1004,12 @@ export const cleanContacts = (raw: unknown, max: number): Contact[] =>
   (Array.isArray(raw) ? raw : [])
     .map((c) => {
       const role = typeof c?.role === 'string' ? c.role.trim().replace(/\s+/g, ' ').slice(0, 40) : '';
+      const photo = safeImg(c?.photo);
       return {
         name: typeof c?.name === 'string' ? c.name.trim().replace(/\s+/g, ' ').slice(0, 60) : '',
         phone: typeof c?.phone === 'string' ? c.phone.trim().slice(0, 20) : '',
-        ...(role ? { role } : {})   // only when set, so stored event coordinators keep their shape
+        ...(role ? { role } : {}),   // role and photo only when set, so stored coordinators keep their shape
+        ...(photo ? { photo } : {})
       };
     })
     .filter((c) => c.name)
@@ -995,7 +1024,15 @@ function ContactList({ people, accent }: { people: Contact[]; accent: string }) 
     <ul className="space-y-2">
       {people.map((c) => (
         <li key={c.name + c.phone} className="flex items-center justify-between gap-3">
-          <span className="text-sm font-bold text-slate-100 truncate">{c.name}</span>
+          <span className="flex items-center gap-2.5 min-w-0">
+            {c.photo
+              ? <img src={c.photo} alt="" className="crew-ph" loading="lazy" decoding="async" />
+              : <span className="crew-ph crew-ph-txt" aria-hidden="true">{c.name.charAt(0).toUpperCase()}</span>}
+            <span className="min-w-0">
+              <span className="block text-sm font-bold text-slate-100 truncate">{c.name}</span>
+              {c.role && <span className="block text-[11px] text-slate-400 truncate">{c.role}</span>}
+            </span>
+          </span>
           {c.phone && (
             <a href={telHref(c.phone)} onClick={(e) => e.stopPropagation()} className={`shrink-0 inline-flex items-center gap-1.5 font-mono text-xs ${accent} hover:underline`}>
               <Phone className="w-3.5 h-3.5" /> {c.phone}
@@ -1095,6 +1132,7 @@ const applyOverrides = (overrides: Overrides) => {
     if (!ev) continue;
     for (const f of EDITABLE_EVENT_FIELDS) if (f in data) (ev as Record<string, unknown>)[f] = data[f];
     if ('coordinators' in data) ev.coordinators = cleanContacts(data.coordinators, eventCoordinatorLimit(ev.id));
+    if ('image' in data) ev.image = safeImg(data.image);
   }
 };
 
@@ -1201,7 +1239,7 @@ function EventPicker({ pass, day, selected, onChange, ring, text }: {
 }
 
 /* ==================== QUALITY TIER AND PAGE STATE ==================== */
- // (the old Three.js scene is gone: the site's sky is flat CSS/SVG, see CosmosBackdrop and CybertronWorld)
+ // (the sky behind the site: Space.tsx)
 type QualityTier = 'low' | 'mid' | 'high';
 let cachedTier: QualityTier | null = null;
 const detectQualityTier = (width: number = window.innerWidth): QualityTier =>
@@ -1584,7 +1622,7 @@ const MOTION_CSS = `
 .hud-box-in { position: relative; height: 100%;
   background: linear-gradient(180deg, rgba(15,23,42,.97), rgba(3,7,18,.97));
   border-radius: calc(22px - 1px); overflow: hidden; }
-.hud-lbl { display: flex; align-items: center; gap: .5rem; font-family: 'Manrope', sans-serif; font-stretch: 112%; font-weight: 800;
+.hud-lbl { display: flex; align-items: center; gap: .5rem; font-family: 'Geist', sans-serif; font-stretch: 112%; font-weight: 800;
   text-transform: uppercase; letter-spacing: .16em; font-size: .72rem; color: #c7d7ff; text-shadow: 0 0 12px rgba(138,169,255,.45); }
 .hud-dia { width: 6px; height: 6px; flex-shrink: 0; transform: rotate(45deg); background: #8aa9ff; box-shadow: 0 0 6px rgba(138,169,255,.8); }
 .hud-val { font-family: var(--cz-title); font-weight: 900; line-height: 1; color: #fff; text-transform: uppercase;
@@ -1595,7 +1633,7 @@ const MOTION_CSS = `
   border-radius: 14px !important; border-radius: 20px; overflow: hidden; }
 .reg-hud input, .reg-hud select, .reg-hud textarea { border-radius: 14px !important; background: #050913 !important; }
 .reg-hud input:focus, .reg-hud select:focus, .reg-hud textarea:focus { border-color: rgba(200,215,255,.75) !important; }
-.reg-hud .reg-lbl { display: flex; align-items: center; gap: .5rem; margin-bottom: .55rem; font-family: 'Manrope', sans-serif; font-stretch: 112%;
+.reg-hud .reg-lbl { display: flex; align-items: center; gap: .5rem; margin-bottom: .55rem; font-family: 'Geist', sans-serif; font-stretch: 112%;
   font-weight: 800; text-transform: uppercase; letter-spacing: .16em; font-size: .7rem; color: #c7d7ff; text-shadow: 0 0 12px rgba(138,169,255,.45); }
 .reg-hud .reg-lbl::before { content: ''; width: 6px; height: 6px; flex-shrink: 0; transform: rotate(45deg); background: #8aa9ff; box-shadow: 0 0 6px rgba(138,169,255,.8); }
 /* a picked choice (pass, day, team size, event) is the site's gold key, like MY PASS and GENERATE PASS */
@@ -1628,12 +1666,12 @@ const MOTION_CSS = `
 .intro-show { animation: introShow .6s ease-out both; }
 @keyframes introShow { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .intro-show { animation: none; } }
-.hud-sub { font-family: 'Manrope', ui-sans-serif, sans-serif; font-size: .68rem; font-weight: 700; letter-spacing: .14em;
+.hud-sub { font-family: 'Geist', ui-sans-serif, sans-serif; font-size: .68rem; font-weight: 700; letter-spacing: .14em;
   text-transform: uppercase; color: #d3dbec; }
 .hud-title { font-family: var(--cz-title); font-weight: 900; line-height: .95; text-transform: uppercase; letter-spacing: .01em; color: #fff; }
-.hud-rank { display: block; font-family: 'Manrope', sans-serif; font-stretch: 112%; font-weight: 800; font-size: .62rem; letter-spacing: .18em;
+.hud-rank { display: block; font-family: 'Geist', sans-serif; font-stretch: 112%; font-weight: 800; font-size: .62rem; letter-spacing: .18em;
   text-transform: uppercase; color: #a9c2ff; }
-.hud-num { flex-shrink: 0; min-width: 1.9rem; padding: .1rem .35rem; text-align: center; font-family: ui-monospace, monospace; font-size: .7rem; font-weight: 700;
+.hud-num { flex-shrink: 0; min-width: 1.9rem; padding: .1rem .35rem; text-align: center; font-family: 'Geist Mono', ui-monospace, monospace; font-size: .7rem; font-weight: 700;
   color: #0b0f17; background: linear-gradient(180deg, #eef2fa, #a6b2cf);
   border-radius: 11px; overflow: hidden; }
 .hud-seg { display: flex; gap: 4px; }
@@ -1720,9 +1758,9 @@ const MOTION_CSS = `
   animation: guestScan 5.5s linear infinite; mix-blend-mode: screen; }
 @keyframes guestScan { 0% { transform: translateY(-110%); } 60%, 100% { transform: translateY(560%); } }
 .guest-lock { position: absolute; left: 0; right: 0; top: 9%; display: flex; flex-direction: column; align-items: center; gap: .35rem; text-align: center; }
-.guest-lock-k { font-family: 'Manrope', sans-serif; font-stretch: 112%; font-weight: 800; font-size: .7rem; letter-spacing: .3em; color: #a9c2ff;
+.guest-lock-k { font-family: 'Geist', sans-serif; font-stretch: 112%; font-weight: 800; font-size: .7rem; letter-spacing: .3em; color: #a9c2ff;
   text-shadow: 0 0 10px rgba(138,169,255,.7); padding: .3rem .7rem; border: 1px solid rgba(138,169,255,.45); background: rgba(3,7,18,.75); }
-.guest-lock-b { font-family: ui-monospace, monospace; font-size: .8rem; letter-spacing: .25em; color: rgba(200,215,255,.7); animation: guestCipher 1.2s steps(2) infinite; }
+.guest-lock-b { font-family: 'Geist Mono', ui-monospace, monospace; font-size: .8rem; letter-spacing: .25em; color: rgba(200,215,255,.7); animation: guestCipher 1.2s steps(2) infinite; }
 @keyframes guestCipher { 50% { opacity: .35; letter-spacing: .4em; } }
 .guest-card { position: relative; transition: translate .35s cubic-bezier(.2,.8,.2,1); }
 /* One row of guests: cards share the width (10-17rem each, so about six fit across a laptop), and past that the
@@ -1756,8 +1794,8 @@ const MOTION_CSS = `
 .sp-card { --hc: 12px; position: relative; min-width: 10.5rem; padding: .75rem .9rem .85rem;
   background: linear-gradient(180deg, rgba(15,23,42,.75), rgba(3,7,18,.75)); box-shadow: inset 0 0 0 1px rgba(200,215,255,.22);
   border-radius: 22px; overflow: hidden; }
-.sp-card-num { position: absolute; top: .6rem; right: .85rem; font-family: ui-monospace, monospace; font-size: .68rem; font-weight: 700; color: #475569; letter-spacing: .1em; }
-.sp-card-tier { text-align: center; font-family: 'Manrope', sans-serif; font-stretch: 112%; font-weight: 800; font-size: .62rem; letter-spacing: .22em;
+.sp-card-num { position: absolute; top: .6rem; right: .85rem; font-family: 'Geist Mono', ui-monospace, monospace; font-size: .68rem; font-weight: 700; color: #475569; letter-spacing: .1em; }
+.sp-card-tier { text-align: center; font-family: 'Geist', sans-serif; font-stretch: 112%; font-weight: 800; font-size: .62rem; letter-spacing: .22em;
   text-transform: uppercase; color: #a9c2ff; text-shadow: 0 0 10px rgba(138,169,255,.35); padding: 0 1.2rem; }
 .sp-card-logos { margin-top: .6rem; display: flex; flex-wrap: wrap; justify-content: center; gap: .6rem; }
 .sp-card .sp-item { width: 8rem; gap: .4rem; }
@@ -1785,7 +1823,7 @@ const MOTION_CSS = `
 .sp-tier { display: grid; gap: 1.25rem; padding: 2rem 0; border-top: 1px solid rgba(51,65,85,.6); }
 .sp-tier:last-child { border-bottom: 1px solid rgba(51,65,85,.6); }
 @media (min-width: 1024px) { .sp-tier { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 2.5rem; align-items: center; } }
-.sp-tier-num { font-family: ui-monospace, monospace; font-size: .8rem; font-weight: 700; color: #c2cce3; letter-spacing: .1em; }
+.sp-tier-num { font-family: 'Geist Mono', ui-monospace, monospace; font-size: .8rem; font-weight: 700; color: #c2cce3; letter-spacing: .1em; }
 .sp-tier-name { margin-top: .35rem; font-family: var(--cz-title); font-weight: 900; text-transform: uppercase; line-height: .9;
   font-size: clamp(2.6rem, 6vw, 4.6rem); color: #f1f5f9; letter-spacing: .01em; }
 .sp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr)); gap: 1rem; }
@@ -1801,7 +1839,7 @@ a.sp-item:hover, .sp-item:hover { translate: 0 -4px; }
 .sp-plate img { max-width: 100%; max-height: 100%; object-fit: contain; }
 .sp-grid-lead .sp-plate { aspect-ratio: 2 / 1; padding: 1.25rem 2rem; }
 .sp-plate-name { font-family: var(--cz-title); font-weight: 900; font-size: 1.4rem; text-transform: uppercase; color: #0f172a; text-align: center; }
-.sp-cap { font-family: ui-monospace, monospace; font-size: .68rem; font-weight: 700; letter-spacing: .18em; text-transform: uppercase; color: #94a3b8; text-align: center; }
+.sp-cap { font-family: 'Geist Mono', ui-monospace, monospace; font-size: .68rem; font-weight: 700; letter-spacing: .18em; text-transform: uppercase; color: #94a3b8; text-align: center; }
 .sp-open { --hc: 16px; padding: 1.4rem 1.5rem; border: 1px dashed rgba(138,169,255,.4); background: rgba(15,23,42,.5);
   border-radius: 22px; overflow: hidden; }
 .sp-convoy { position: relative; margin-top: 1rem; padding: 1.1rem 0; overflow: hidden;
@@ -1869,7 +1907,7 @@ a.sp-item:hover, .sp-item:hover { translate: 0 -4px; }
 .intel-core { font-family: var(--cz-title); font-weight: 900; line-height: 1; color: #fff; font-size: 2.6rem; margin: .2rem 0 .25rem;
   text-shadow: 0 0 18px rgba(200,215,255,.35); }
 .intel-core-sm { font-family: var(--cz-title); font-weight: 900; line-height: 1; color: #fff; font-size: 2.1rem; margin: .2rem 0 .25rem; }
-.intel-day-h { display: flex; align-items: center; gap: .5rem; font-family: 'Manrope', sans-serif; font-stretch: 112%; font-weight: 800; font-size: .66rem;
+.intel-day-h { display: flex; align-items: center; gap: .5rem; font-family: 'Geist', sans-serif; font-stretch: 112%; font-weight: 800; font-size: .66rem;
   letter-spacing: .18em; text-transform: uppercase; color: var(--ac); }
 .intel-day-h i { width: 14px; height: 3px; background: var(--ac); box-shadow: 0 0 6px var(--ac); }
 .intel-plate { position: relative; width: 100%; display: flex; align-items: center; gap: .6rem; padding: .62rem .8rem .62rem 1rem; text-align: left;
@@ -2045,7 +2083,7 @@ a.sp-item:hover, .sp-item:hover { translate: 0 -4px; }
 .prize-sec { background: #03050b; }
 /* Prize vault backdrop */
 /* "Choose your leader" label */
-.lead-label { font-family: 'Manrope', sans-serif; font-weight: 800; font-stretch: 125%; text-transform: uppercase; letter-spacing: .32em;
+.lead-label { font-family: 'Geist', sans-serif; font-weight: 800; font-stretch: 125%; text-transform: uppercase; letter-spacing: .32em;
   background: linear-gradient(90deg, #e2e8f4, #c2cce3 50%, #a6b2cf); -webkit-background-clip: text; background-clip: text; color: transparent;
   filter: drop-shadow(0 0 10px rgba(200,215,255,.35)); }
 .lead-hatch-r { transform: scaleX(-1); }
@@ -2056,7 +2094,7 @@ a.sp-item:hover, .sp-item:hover { translate: 0 -4px; }
   -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
   border-radius: 22px; overflow: hidden; }
 /* header navigation: Bai Jamjuree, semibold and lightly spaced */
-.nav-type { font-family: 'Manrope', sans-serif; font-weight: 600; }
+.nav-type { font-family: 'Geist', sans-serif; font-weight: 600; }
 /* section number in front of a section's label (01 · THE LEADERS) */
 .sec-n { margin-right: .9em; padding-right: .9em; border-right: 1px solid rgba(200,215,255,.45); }
 /* section titles: the fest's condensed gold type, the same on every section (the timeline's .tl-big is its larger sibling) */
@@ -2275,7 +2313,7 @@ a.sp-item:hover, .sp-item:hover { translate: 0 -4px; }
 .prize-rise { opacity: 0; }
 .prize-in .prize-rise { animation: prizeRise .7s cubic-bezier(.2,.8,.2,1) both; }
 @keyframes prizeRise { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: none; } }
-.prize-amount { font-family: 'Manrope', ui-sans-serif, system-ui, sans-serif; font-stretch: 125%; font-variant-numeric: tabular-nums; filter: drop-shadow(0 3px 0 rgba(0,0,0,.5)) drop-shadow(0 0 28px rgba(200,215,255,.4)); }
+.prize-amount { font-family: 'Geist', ui-sans-serif, system-ui, sans-serif; font-stretch: 125%; font-variant-numeric: tabular-nums; filter: drop-shadow(0 3px 0 rgba(0,0,0,.5)) drop-shadow(0 0 28px rgba(200,215,255,.4)); }
 .prize-plus { opacity: 0; margin-left: .04em; }
 .prize-plus-on { animation: prizePlus .5s cubic-bezier(.2,1.3,.4,1) both; }
 @keyframes prizePlus { from { opacity: 0; transform: scale(.4); } to { opacity: 1; transform: none; } }
@@ -2317,7 +2355,7 @@ a.sp-item:hover, .sp-item:hover { translate: 0 -4px; }
 .g-badge { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; flex: none; background: #fff;
   border-radius: 13px; overflow: hidden; box-shadow: inset 0 -1px 0 rgba(0,0,0,.15); }
 /* steel plate: 1px cyan edge (outer layer) around a gunmetal face */
-.tfb-steel { padding: 1px; color: #e2e8f0; font-family: 'Manrope', ui-monospace, monospace;
+.tfb-steel { padding: 1px; color: #e2e8f0; font-family: 'Geist Mono', ui-monospace, monospace;
   background: linear-gradient(135deg, #8aa9ff, rgba(138,169,255,.25) 45%, #a9c2ff); }
 .tfb-in { position: relative; display: flex; align-items: center; justify-content: center; width: 100%; overflow: hidden;
   border-radius: calc(22px - 1px); overflow: hidden;
@@ -2331,9 +2369,9 @@ a.sp-item:hover, .sp-item:hover { translate: 0 -4px; }
   border-radius: 22px; overflow: hidden;
   background: linear-gradient(180deg, rgba(255,255,255,.10) 0 1px, transparent 1px), linear-gradient(180deg, #131b2c, #070b14);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c) 60%, transparent), inset 0 -22px 36px -24px color-mix(in srgb, var(--c) 55%, transparent); }
-.hud-label { font-family: 'Manrope', sans-serif; font-weight: 800; font-stretch: 125%; text-transform: uppercase; letter-spacing: .3em; font-size: 10px; color: #cbd5e1; }
+.hud-label { font-family: 'Geist', sans-serif; font-weight: 800; font-stretch: 125%; text-transform: uppercase; letter-spacing: .3em; font-size: 10px; color: #cbd5e1; }
 .hud-hatch { width: 34px; height: 9px; }
-.hud-live { font-family: 'Manrope', monospace; font-size: 10px; font-weight: 700; letter-spacing: .3em; color: var(--c); animation: hudBlink 1s steps(2, start) infinite; }
+.hud-live { font-family: 'Geist Mono', monospace; font-size: 10px; font-weight: 700; letter-spacing: .3em; color: var(--c); animation: hudBlink 1s steps(2, start) infinite; }
 @keyframes hudBlink { to { visibility: hidden; } }
 .hud-name { font-family: var(--cz-title); font-weight: 900; text-transform: uppercase; letter-spacing: .1em; font-size: clamp(1.5rem, 4.4vw, 2rem); line-height: 1; }
 .hud-track { height: 10px; transform: skewX(-24deg); background: repeating-linear-gradient(90deg, rgba(148,163,184,.16) 0 15px, transparent 15px 19px); }
@@ -2357,11 +2395,9 @@ html.custom-scroll::-webkit-scrollbar { display: none; }
 .site-sb.is-on { opacity: 1; }
 .site-sb-thumb { position: absolute; inset: 0; transform-origin: 0 50%; transform: scaleX(0); will-change: transform;
   background: linear-gradient(90deg, rgba(166,178,207,.75), #eef2fa); box-shadow: 0 0 8px rgba(200,215,255,.55), 0 0 2px rgba(253,224,71,.9); }
-/* the rocket at the line's leading edge (moved by one transform); its flame flickers */
-.site-sb-rocket { position: absolute; left: 0; top: -4.5px; width: 33px; height: 12px; will-change: transform; filter: drop-shadow(0 0 4px rgba(255,120,60,.55)); }
-.sb-flame { transform-box: fill-box; transform-origin: 100% 50%; animation: sbFlick .12s ease-in-out infinite alternate; }
-@keyframes sbFlick { from { transform: scaleX(.75); opacity: .85; } to { transform: scaleX(1.15); opacity: 1; } }
-@media (prefers-reduced-motion: reduce) { .sb-flame { animation: none; } }
+/* a point of light at the line's leading edge (moved by one transform) */
+.site-sb-head { position: absolute; left: 0; top: -1.5px; width: 64px; height: 6px; margin-left: -64px; will-change: transform; border-radius: 6px;
+  background: radial-gradient(circle at 61px 50%, #fff 0 2.5px, transparent 3.5px), linear-gradient(90deg, transparent, rgba(207,224,255,.85)); }
 /* Popups and other inner scroll areas: the same slim, dark, gold-thumbed look */
 .custom-scroll .overflow-y-auto { scrollbar-width: thin; scrollbar-color: rgba(200,215,255,.55) transparent; }
 .custom-scroll .overflow-y-auto::-webkit-scrollbar { width: 6px; }
@@ -2396,7 +2432,7 @@ html.custom-scroll::-webkit-scrollbar { display: none; }
 @keyframes caWave { 0% { transform: scale(.4); opacity: .9; } 100% { transform: scale(2.6); opacity: 0; } }
 @keyframes caTwinkle { 0%, 100% { opacity: .9; } 50% { opacity: .25; } }
 @media (prefers-reduced-motion: reduce) { .ca-spin, .ca-spin-slow, .ca-wave, .ca-twinkle { animation: none; } }
-.tier-low .ca-spin, .tier-low .ca-spin-slow, .tier-low .ca-wave, .tier-low .ca-twinkle { animation: none; }
+.tier-low:not(.live) .ca-spin, .tier-low:not(.live) .ca-spin-slow, .tier-low:not(.live) .ca-wave, .tier-low:not(.live) .ca-twinkle { animation: none; }
 
 /* Announcements: plain dark steel between the techno-fest page and the prizes (both meet it on #03050b) */
 .ann-sec { background: #03050b; }
@@ -2409,8 +2445,8 @@ html.custom-scroll::-webkit-scrollbar { display: none; }
   background: linear-gradient(180deg, #141d30, #0a111e); box-shadow: inset 0 2px 0 #c2cce3, inset 0 0 0 1px rgba(148,163,184,.22);
   border-radius: 12px; overflow: hidden; }
 .ann-day { font-family: var(--cz-title); font-weight: 900; font-size: 1.85rem; line-height: 1; color: #f8fafc; }
-.ann-mon { margin-top: .25rem; font-family: 'Manrope', ui-monospace, monospace; font-size: .62rem; font-weight: 700; letter-spacing: .2em; margin-right: -.2em; color: #c2cce3; }
-.ann-yr { margin-top: .05rem; font-family: 'Manrope', ui-monospace, monospace; font-size: .55rem; letter-spacing: .14em; margin-right: -.14em; color: #64748b; }
+.ann-mon { margin-top: .25rem; font-family: 'Geist Mono', ui-monospace, monospace; font-size: .62rem; font-weight: 700; letter-spacing: .2em; margin-right: -.2em; color: #c2cce3; }
+.ann-yr { margin-top: .05rem; font-family: 'Geist Mono', ui-monospace, monospace; font-size: .55rem; letter-spacing: .14em; margin-right: -.14em; color: #64748b; }
 
 /* Timeline: sticky title on the left, a rail on the right that fills as it scrolls past */
 .tl-sec { background: transparent; }
@@ -2423,7 +2459,7 @@ html.custom-scroll::-webkit-scrollbar { display: none; }
   .tl-block { grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); gap: 2.5rem; align-items: start; }
 
 }
-.tl-num { font-family: ui-monospace, monospace; font-size: .75rem; font-weight: 700; color: #c2cce3; letter-spacing: .2em;
+.tl-num { font-family: 'Geist Mono', ui-monospace, monospace; font-size: .75rem; font-weight: 700; color: #c2cce3; letter-spacing: .2em;
   padding-bottom: 2px; border-bottom: 2px solid rgba(200,215,255,.6); }
 /* The heading column scrolls with the page (it no longer sticks), and the big titles are sized from the column's own
    width (cqi), not the screen's: the longest word (HACKATHON) always fits, at any screen size. */
@@ -2461,7 +2497,7 @@ html.custom-scroll::-webkit-scrollbar { display: none; }
 .gal-frame:hover img, .gal-frame:focus-visible img { transform: scale(1.06); filter: saturate(1.05); }
 .gal-frame:hover::after, .gal-frame:focus-visible::after { box-shadow: inset 0 0 0 2px rgba(200,215,255,.85), inset 0 -70px 60px -40px rgba(3,5,11,.85); }
 .gal-cap { position: absolute; left: 0; right: 0; bottom: 0; z-index: 1; display: flex; align-items: center; gap: .6rem; padding: .7rem .9rem; text-align: left; }
-.gal-tag { flex: none; padding: .18rem .5rem; font-family: 'Manrope', sans-serif; font-stretch: 115%; font-weight: 800; font-size: .6rem; letter-spacing: .2em;
+.gal-tag { flex: none; padding: .18rem .5rem; font-family: 'Geist', sans-serif; font-stretch: 115%; font-weight: 800; font-size: .6rem; letter-spacing: .2em;
   text-transform: uppercase; color: #0b0f17; background: linear-gradient(180deg, #eef2fa, #a6b2cf); }
 .gal-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; font-size: .85rem; color: #f8fafc; }
 /* the viewer */
@@ -2472,7 +2508,7 @@ html.custom-scroll::-webkit-scrollbar { display: none; }
 .gal-view-frame img { display: block; max-width: 100%; max-height: calc(100dvh - 10rem); object-fit: contain; }
 .gal-view-cap { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: .75rem 1rem; }
 .gal-view-cap > span:first-child { display: flex; align-items: center; gap: .6rem; }
-.gal-count { flex: none; font-family: 'Manrope', ui-monospace, monospace; font-size: .75rem; letter-spacing: .2em; color: #c2cce3; }
+.gal-count { flex: none; font-family: 'Geist Mono', ui-monospace, monospace; font-size: .75rem; letter-spacing: .2em; color: #c2cce3; }
 .gal-nav, .gal-close { position: absolute; display: flex; align-items: center; justify-content: center; color: #f8fafc;
   background: rgba(15,23,42,.85); box-shadow: inset 0 0 0 1px rgba(200,215,255,.45); transition: background .2s ease, color .2s ease; }
 .gal-nav { top: 50%; width: 2.75rem; height: 2.75rem; transform: translateY(-50%); }
@@ -2487,9 +2523,9 @@ html.custom-scroll::-webkit-scrollbar { display: none; }
   box-shadow: inset 0 0 0 1px rgba(200,215,255,.28); }
 @media (min-width: 640px) { .dossier { padding: 2.5rem 2.5rem 1.75rem; } }
 .dossier .sec-title { margin-top: .5rem; }
-.dos-sub { margin-top: .7rem; font-family: 'Manrope', sans-serif; font-stretch: 112%; font-weight: 600; font-size: .72rem; letter-spacing: .16em; text-transform: uppercase; color: #94a3b8; line-height: 1.7; }
+.dos-sub { margin-top: .7rem; font-family: 'Geist', sans-serif; font-stretch: 112%; font-weight: 600; font-size: .72rem; letter-spacing: .16em; text-transform: uppercase; color: #94a3b8; line-height: 1.7; }
 .dos-rule { height: 1px; margin: 1.6rem 0; background: linear-gradient(90deg, rgba(200,215,255,.55), rgba(138,169,255,.25) 50%, transparent); }
-.dos-group { display: flex; align-items: center; gap: .6rem; margin-bottom: .9rem; font-family: 'Manrope', sans-serif; font-stretch: 125%; font-weight: 800;
+.dos-group { display: flex; align-items: center; gap: .6rem; margin-bottom: .9rem; font-family: 'Geist', sans-serif; font-stretch: 125%; font-weight: 800;
   font-size: .78rem; letter-spacing: .3em; text-transform: uppercase; }
 .dos-group i { width: 8px; height: 8px; transform: rotate(45deg); }
 .dos-group.dos-gold { color: #c2cce3; } .dos-group.dos-gold i { background: #c2cce3; box-shadow: 0 0 8px rgba(200,215,255,.8); }
@@ -2506,9 +2542,9 @@ html.custom-scroll::-webkit-scrollbar { display: none; }
 .dos-card.dos-gold { --edge: #c2cce3; } .dos-card.dos-cyan { --edge: #8aa9ff; }
 .dos-name { font-family: var(--cz-title); font-weight: 900; font-size: 1.3rem; line-height: 1.05; text-transform: uppercase; color: #f8fafc;
   overflow-wrap: anywhere; }
-.dos-role { margin-top: .3rem; font-family: 'Manrope', ui-monospace, monospace; font-size: .68rem; letter-spacing: .16em; text-transform: uppercase; color: #94a3b8; }
+.dos-role { margin-top: .3rem; font-family: 'Geist Mono', ui-monospace, monospace; font-size: .68rem; letter-spacing: .16em; text-transform: uppercase; color: #94a3b8; }
 .dos-call { --cut: 8px; flex: none; display: inline-flex; align-items: center; gap: .45rem; padding: .5rem .8rem; white-space: nowrap;
-  font-family: 'Manrope', ui-monospace, monospace; font-weight: 700; font-size: .85rem; letter-spacing: .04em; color: #e2e8f4;
+  font-family: 'Geist Mono', ui-monospace, monospace; font-weight: 700; font-size: .85rem; letter-spacing: .04em; color: #e2e8f4;
   background: rgba(200,215,255,.1); box-shadow: inset 0 0 0 1px rgba(200,215,255,.55);
   border-radius: 22px; overflow: hidden; transition: background .2s ease, color .2s ease; }
 .dos-card.dos-cyan .dos-call { color: #c7d7ff; background: rgba(138,169,255,.1); box-shadow: inset 0 0 0 1px rgba(138,169,255,.55); }
@@ -2528,7 +2564,7 @@ html.custom-scroll::-webkit-scrollbar { display: none; }
   transition: left .55s cubic-bezier(.65,0,.35,1), width .55s cubic-bezier(.65,0,.35,1); }
 .tl-tab { position: relative; z-index: 1; }
 @media (prefers-reduced-motion: reduce) { .tl-tab-pill { transition: none; } }
-.tl-tab { padding: .55rem 1rem; font-family: ui-monospace, monospace; font-size: .7rem; font-weight: 700; letter-spacing: .22em; text-transform: uppercase;
+.tl-tab { padding: .55rem 1rem; font-family: 'Geist Mono', ui-monospace, monospace; font-size: .7rem; font-weight: 700; letter-spacing: .22em; text-transform: uppercase;
   color: #f8fafc; transition: color .2s ease, background .2s ease; }
 .tl-tab:hover { color: #e2e8f4; }
 .tl-tab.is-on { color: #0b0f17; transition: color .3s ease .2s;
@@ -2625,7 +2661,7 @@ html.custom-scroll::-webkit-scrollbar { display: none; }
 .fs-kicker { display: inline-flex; align-items: center; gap: .45rem; font-size: 11px; font-weight: 800; letter-spacing: .3em; text-transform: uppercase; color: var(--acc); }
 .fs-h { margin-top: 1rem; font-family: var(--cz-title); font-weight: 900; text-transform: uppercase; line-height: .95;
   font-size: clamp(1.9rem, 4.2vw, 2.6rem); color: #f8fafc; letter-spacing: .01em; }
-.fs-lbl { display: block; margin-bottom: .45rem; font-family: ui-monospace, monospace; font-size: 11px; font-weight: 700; letter-spacing: .2em; color: #94a3b8; }
+.fs-lbl { display: block; margin-bottom: .45rem; font-family: 'Geist Mono', ui-monospace, monospace; font-size: 11px; font-weight: 700; letter-spacing: .2em; color: #94a3b8; }
 .fs-input { width: 100%; padding: .8rem 1rem; font-size: .9rem; color: #f8fafc; background: #050913; border: 1px solid rgba(51,65,85,.9);
   border-radius: 22px; overflow: hidden; outline: none; transition: border-color .2s; }
 .fs-input:focus { border-color: var(--acc); }
@@ -2739,7 +2775,7 @@ html.custom-scroll::-webkit-scrollbar { display: none; }
 .tfb-lead:hover .tfb-in { background: linear-gradient(180deg, rgba(255,255,255,.12) 0 1px, transparent 1px), linear-gradient(180deg, #1c2638, #0d1524); }
 /* "Included in" passes: small access keycards (colour notch, name, price in the pass colour) */
 .pass-key { --cut: 7px; display: inline-flex; align-items: center; gap: .6rem; padding: .5rem .85rem .5rem .6rem;
-  font-family: 'Manrope', monospace; font-size: 10px; font-weight: 700; letter-spacing: .16em; color: #e2e8f0;
+  font-family: 'Geist Mono', monospace; font-size: 10px; font-weight: 700; letter-spacing: .16em; color: #e2e8f0;
   border-radius: 22px; overflow: hidden;
   background: linear-gradient(90deg, color-mix(in srgb, var(--c) 22%, transparent), transparent 75%), #0b1220;
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c) 45%, transparent); }
@@ -2752,7 +2788,7 @@ html.custom-scroll::-webkit-scrollbar { display: none; }
 .tfb-id .tfb-in { background: linear-gradient(180deg, color-mix(in srgb, var(--c) 16%, transparent) 0 1px, transparent 1px), linear-gradient(180deg, #172033, #0a101c); }
 .tfb-id:hover .tfb-in, .tfb-id.is-on .tfb-in { background: linear-gradient(180deg, color-mix(in srgb, var(--c) 30%, transparent) 0 1px, transparent 1px), linear-gradient(180deg, #212c42, #0f1726); }
 /* events count beside "Events under …" */
-.ev-count { --cut: 7px; display: inline-flex; align-items: baseline; gap: .4rem; padding: .35rem .7rem; font-family: 'Manrope', monospace;
+.ev-count { --cut: 7px; display: inline-flex; align-items: baseline; gap: .4rem; padding: .35rem .7rem; font-family: 'Geist Mono', monospace;
   font-size: 10px; font-weight: 700; letter-spacing: .2em; color: #cbd5e1;
   border-radius: 22px; overflow: hidden;
   background: color-mix(in srgb, var(--c) 18%, #0b1220); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c) 60%, transparent); }
@@ -2906,7 +2942,7 @@ html.custom-scroll::-webkit-scrollbar { display: none; }
 .tier-low .pass-card { filter: none !important; transition: transform .4s cubic-bezier(.2,.8,.2,1), opacity .3s ease; }
 .tier-low .cert-spark { display: none; }
 .tier-low .backdrop-blur-sm { -webkit-backdrop-filter: none; backdrop-filter: none; }
-.tier-low .pv-vault, .tier-low .cert-scan { animation: none; }
+.tier-low:not(.live) .pv-vault, .tier-low:not(.live) .cert-scan { animation: none; }
 .tier-low .prize-trophy, .tier-mid .prize-trophy { filter: none; }
 .tier-low .blur-2xl, .tier-low .blur-3xl, .tier-mid .blur-2xl, .tier-mid .blur-3xl { display: none; }
 .tier-low .prize-mote { display: none; }
@@ -3227,10 +3263,12 @@ function CertFrame({ children }: { children: React.ReactNode }) {
         {/* Signatures and the seal, like the foot of a printed certificate */}
         <div className="cert-in relative mt-8 sm:mt-10 lg:mt-5 flex items-end justify-between gap-3 sm:gap-8" style={{ animationDelay: '.7s' }} aria-hidden="true">
           {signature('M10 30 C30 8 45 34 62 18 S92 10 104 24 S140 28 150 14 S180 20 190 26', 'FEST CONVENOR')}
+          <Stage3D scene="seal" accent="#b4233f" label="The gold seal of COSMOS'27" className="ev3d-bare cert-stage" fallback={
           <div className="relative shrink-0 w-20 h-20 sm:w-24 sm:h-24 lg:w-16 lg:h-16 rounded-full border-2 border-[#ffd35a]/70 shadow-[0_0_24px_rgba(255,200,80,.25)] flex items-center justify-center">
             <span className="absolute inset-1.5 rounded-full border border-dashed border-[#ffd35a]/40" />
             <img src={BASE + 'assets/cosmos-mark.webp'} alt="" className="w-11 h-11 sm:w-14 sm:h-14 lg:w-10 lg:h-10 object-contain opacity-80" />
           </div>
+          } />
           {signature('M12 26 C26 12 40 30 56 20 S80 6 98 22 C110 32 128 10 146 20 S176 28 188 16', 'PRINCIPAL · KPRIET')}
         </div>
       </div>
@@ -3768,14 +3806,7 @@ function MyPassPage({ profile, onProfile, authUser, authReady }: {
     <div className="cid-badge" aria-hidden={profile ? undefined : true}>
       <span className="cid-slot" />
       <img src={COSMOS_LOGO} alt="" className="cid-logo" />
-      <svg className="cid-face" viewBox="0 0 202 220">
-        <circle cx="101" cy="108" r="92" fill="#fff" opacity=".2" />
-        <path d="M14 244c2-54 30-78 87-78s85 24 87 78z" fill="#f4f1ff" /><path d="M62 174h78v24q-39 18-78 0z" fill="#cfc8e6" />
-        <rect x="24" y="88" width="18" height="44" rx="8" fill="#b9b0d6" /><rect x="160" y="88" width="18" height="44" rx="8" fill="#b9b0d6" />
-        <circle cx="101" cy="108" r="68" fill="#fff" /><path d="M101 40a68 68 0 0 1 0 136 74 74 0 0 0 0-136z" fill="#ddd7ee" />
-        <rect x="47" y="72" width="108" height="76" rx="37" fill="#17122e" /><path d="M58 108c0-18 12-28 30-28h22c-26 6-36 20-38 46-9-2-14-8-14-18z" fill="#7a5cc8" />
-        <circle cx="132" cy="96" r="5" fill="#fff" /><circle cx="121" cy="88" r="2.5" fill="#fff" />
-      </svg>
+      <span className="cid-face"><UserRound strokeWidth={1} /></span>
       <div className="cid-foot">
         <b className={mine.name ? '' : 'is-empty'}>{mine.name || 'YOUR NAME'}</b>
         <span className={mine.college ? '' : 'is-empty'}>{mine.college || 'Your college'}</span>
@@ -3990,7 +4021,7 @@ function EnergonShards({ className, density = 1 }: { className?: string; density
    colours, two layers of stars, a few shooting streaks and the curved edge of a planet glowing along the bottom.
    It is sticky (it stays put while the sections scroll over it), so the lower half of the site reads as one place;
    the sections themselves are see-through and keep only their own soft accents. Pure CSS/SVG, no WebGL. */
-// The lower sections used to have their own sticky sky; now the one fixed universe (CosmosBackdrop) runs behind the
+// The lower sections used to have their own sticky sky; now the one fixed universe (Space.tsx) runs behind the
 // whole page, so there is no second sky and no seam where it would start.
 function CybertronWorld() {
   return null;
@@ -4188,85 +4219,9 @@ const PRIZE_MOTES = Array.from({ length: 16 }, (_, i) => {
 /* Roster artwork for each COSMOS arena (replaces the robot pictures): drawn in SVG, so nothing to download.
    SuperNova: a bursting star. Nebula: a glowing gas cloud with new stars. BigBang: a spiral galaxy from one point.
    Orbit: a ringed planet with moons. Each turns slowly (CSS), held still for reduced motion and weak devices. */
-/** The universe behind the site: nebula clouds, three layers of slowly drifting and twinkling stars, shooting stars,
- *  a distant spiral galaxy, a ringed planet and a small moon. Pure CSS (transforms and opacity only); the low tier
- *  and reduced motion get it still. Used fixed behind the whole page and sticky behind the lower sections. */
-// Deterministic so the sky is the same on every visit: stars that travel across the screen at their own depth
-// (near ones bigger, faster and brighter) and a few bright stars that twinkle in place.
-const SKY_TRAVEL = Array.from({ length: 34 }, (_, i) => {
-  const r = (n: number) => { const x = Math.sin(i * 91.7 + n * 37.3) * 43758.5453; return x - Math.floor(x); };
-  const depth = r(1);
-  return { y: r(2) * 100, s: 1 + depth * 2.2, dur: 70 - depth * 48, delay: -r(3) * 70, o: 0.35 + depth * 0.6, tint: i % 5 };
-});
-const SKY_TWINKLE = Array.from({ length: 10 }, (_, i) => {
-  const r = (n: number) => { const x = Math.sin(i * 53.1 + n * 11.9) * 24634.6345; return x - Math.floor(x); };
-  return { x: 4 + r(1) * 92, y: 4 + r(2) * 88, s: 6 + r(3) * 8, delay: -r(4) * 5 };
-});
-const SKY_TINTS = ['#ffffff', '#cfe0ff', '#ffe9be', '#e6d6ff', '#ffd1e8'];
-function CosmosSky() {
-  return (
-    <>
-      <div className="cz-nebula absolute inset-0" />
-      {/* the Milky Way: a faint diagonal river of countless stars with a dark dust lane through it */}
-      <div className="cz-milkyway" />
-      <div className="cz-dust-stars" />
-      {/* the deep sky, painted once: true-colour stars, bright ones with spikes, the Milky Way's star river and dust
-          lanes, two far galaxies and a star cluster */}
-      <DeepSky />
-      <div className="cz-starfield cz-sf-1" /><div className="cz-starfield cz-sf-2" /><div className="cz-starfield cz-sf-3" />
-      <div className="cz-galaxy"><i /></div>
-      {/* a gas giant half in shadow with its rings, a cratered moon and a far blue planet */}
-      <div className="cz-giant"><span className="cz-giant-ring cz-giant-ring-back" /><i /><span className="cz-giant-ring" /></div>
-      <div className="cz-moon" />
-      <div className="cz-farplanet" />
-      {/* satellites slowly crossing the sky, each with a blinking light, and a comet now and then */}
-      <div className="cz-sat cz-sat-a">
-        <svg viewBox="0 0 60 24" aria-hidden="true">
-          <rect x="0" y="7" width="20" height="10" rx="1" fill="#24306b" stroke="#8fa6ff" strokeWidth=".8" />
-          <path d="M5 7v10M10 7v10M15 7v10" stroke="#8fa6ff" strokeOpacity=".6" strokeWidth=".5" />
-          <rect x="40" y="7" width="20" height="10" rx="1" fill="#24306b" stroke="#8fa6ff" strokeWidth=".8" />
-          <path d="M45 7v10M50 7v10M55 7v10" stroke="#8fa6ff" strokeOpacity=".6" strokeWidth=".5" />
-          <path d="M20 12h4M36 12h4" stroke="#c9d2e6" strokeWidth="1" />
-          <rect x="24" y="6" width="12" height="12" rx="2" fill="#d9dee9" />
-          <rect x="24" y="6" width="12" height="5" rx="2" fill="#ffffff" opacity=".7" />
-          <path d="M30 6V1" stroke="#c9d2e6" strokeWidth=".8" />
-          <circle className="cz-sat-blink" cx="30" cy="1" r="1.4" fill="#ff5a5a" />
-        </svg>
-      </div>
-      <div className="cz-sat cz-sat-b">
-        <svg viewBox="0 0 60 24" aria-hidden="true">
-          <rect x="0" y="7" width="20" height="10" rx="1" fill="#24306b" stroke="#8fa6ff" strokeWidth=".8" />
-          <path d="M5 7v10M10 7v10M15 7v10" stroke="#8fa6ff" strokeOpacity=".6" strokeWidth=".5" />
-          <rect x="40" y="7" width="20" height="10" rx="1" fill="#24306b" stroke="#8fa6ff" strokeWidth=".8" />
-          <path d="M45 7v10M50 7v10M55 7v10" stroke="#8fa6ff" strokeOpacity=".6" strokeWidth=".5" />
-          <path d="M20 12h4M36 12h4" stroke="#c9d2e6" strokeWidth="1" />
-          <rect x="24" y="6" width="12" height="12" rx="2" fill="#d9dee9" />
-          <rect x="24" y="6" width="12" height="5" rx="2" fill="#ffffff" opacity=".7" />
-          <path d="M30 6V1" stroke="#c9d2e6" strokeWidth=".8" />
-          <circle className="cz-sat-blink" cx="30" cy="1" r="1.4" fill="#ff5a5a" />
-        </svg>
-      </div>
-      {/* real meteors now and then: curved, tapering, burning out (canvas, only running while one is alight) */}
-      <SkyMeteors />
-      <div className="cz-travel">
-        {SKY_TRAVEL.map((t, i) => (
-          <i key={i} style={{ top: `${t.y}%`, width: t.s, height: t.s, opacity: t.o, background: SKY_TINTS[t.tint],
-            boxShadow: `0 0 ${t.s * 3}px ${SKY_TINTS[t.tint]}`, animationDuration: `${t.dur}s`, animationDelay: `${t.delay}s` }} />
-        ))}
-      </div>
-      <div className="cz-twinkle">
-        {SKY_TWINKLE.map((t, i) => (
-          <i key={i} style={{ left: `${t.x}%`, top: `${t.y}%`, width: t.s, height: t.s, animationDelay: `${t.delay}s` }} />
-        ))}
-      </div>
-    </>
-  );
-}
-/* Two satellites low on either side of the home page, where the old arena boards stood (wide screens only): on the
-   left the date and the venue's map coordinates,
-   on the right the latest two announcements from the admin panel (live, like the old arena boards). Each is a glass
-   screen on a small mast with two solar panels and a blinking beacon, bobbing slowly. Flat HTML/CSS. */
-function HomeSatellites({ announcements }: { announcements: Announcement[] }) {
+/* Two glass panels on either side of the home page (wide screens only): on the left the date and the venue's map
+   coordinates, on the right the latest two announcements from the admin panel, live. */
+function HomePanels({ announcements }: { announcements: Announcement[] }) {
   const latest = announcements.slice(0, 2);
   const day = (iso: string) => new Date(iso).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' });
   const facts: [string, string][] = [
@@ -4274,57 +4229,9 @@ function HomeSatellites({ announcements }: { announcements: Announcement[] }) {
     ['Venue', 'KPRIET, Coimbatore'],
     ['Coordinates', '11.0782° N, 77.1386° E']
   ];
-  // the satellite each board hangs from: a gold-foil body, two solar arrays of blue cells on silver frames, a dish
-  // and a whip antenna with a beacon; the board below is its screen
-  const craft = (id: string) => (
-    <svg className="sat-craft" viewBox="0 0 300 74" aria-hidden="true">
-      <defs>
-        <linearGradient id={`${id}-cell`} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#2c4fa8" /><stop offset=".5" stopColor="#162a63" /><stop offset="1" stopColor="#0c1838" /></linearGradient>
-        <linearGradient id={`${id}-foil`} x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#fbe3a0" /><stop offset=".35" stopColor="#d6a645" /><stop offset=".6" stopColor="#f2cf78" /><stop offset="1" stopColor="#9c7224" /></linearGradient>
-        <linearGradient id={`${id}-steel`} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#f2f5fb" /><stop offset="1" stopColor="#8f99ad" /></linearGradient>
-      </defs>
-      {[0, 1].map((side) => (
-        <g key={side} transform={side ? 'translate(300 0) scale(-1 1)' : undefined}>
-          {/* the boom from the body out to the arrays: a small truss (solid fills: a gradient on a flat line is not drawn) */}
-          <rect x="110" y="34.6" width="19" height="4.8" rx=".8" fill="#9aa4b8" />
-          <path d="M110 35.2 H129 M110 38.8 H129" stroke="#e6ebf3" strokeWidth=".6" />
-          <path d="M112 35.4 L115.5 38.6 L119 35.4 L122.5 38.6 L126 35.4" stroke="#5b6476" strokeWidth=".7" fill="none" />
-          {/* the drive where the boom meets the body */}
-          <rect x="126" y="32.5" width="4" height="9" rx="1" fill="#c9d0dc" stroke="#6b7488" strokeWidth=".5" />
-          {[0, 1].map((k) => {
-            const x = 6 + k * 54;
-            return (
-              <g key={k}>
-                <rect x={x} y="25" width="50" height="24" rx="1.2" fill={`url(#${id}-cell)`} stroke="#c9d2e4" strokeWidth=".9" />
-                {[1, 2, 3, 4, 5, 6, 7].map((c) => <path key={c} d={`M${x + c * 6.25} 25.5 V48.5`} stroke="#5f7fd0" strokeOpacity=".45" strokeWidth=".55" />)}
-                <path d={`M${x + .5} 37 H${x + 49.5}`} stroke="#5f7fd0" strokeOpacity=".55" strokeWidth=".6" />
-                <path d={`M${x + 2} 27 L${x + 18} 27`} stroke="#ffffff" strokeOpacity=".35" strokeWidth=".8" />
-              </g>
-            );
-          })}
-          {/* the hinge between the two panels of an array */}
-          <rect x="55.2" y="33.5" width="5.6" height="7" rx="1" fill="#b4bccb" stroke="#5b6476" strokeWidth=".5" />
-          <path d="M56 37 H60" stroke="#eef2f8" strokeWidth=".8" />
-        </g>
-      ))}
-      {/* body: foil facets */}
-      <rect x="128" y="24" width="44" height="28" rx="2.5" fill={`url(#${id}-foil)`} stroke="#fff1c4" strokeOpacity=".7" strokeWidth=".8" />
-      <path d="M128 33 L142 30 L156 35 L172 31" stroke="#8a6420" strokeOpacity=".5" strokeWidth=".7" fill="none" />
-      <path d="M128 44 L146 41 L160 46 L172 42" stroke="#fff4cf" strokeOpacity=".45" strokeWidth=".7" fill="none" />
-      <rect x="140" y="52" width="20" height="5" rx="1" fill={`url(#${id}-steel)`} />
-      {/* dish and antenna */}
-      <path d="M137 24 C137 12 157 10 160 18" fill="#e9eef8" stroke="#aeb8cc" strokeWidth=".8" />
-      <path d="M148.5 19 L152 12" stroke="#cfd6e4" strokeWidth="1" />
-      <path d="M166 24 V6" stroke="#cfd6e4" strokeWidth="1" />
-      <circle cx="166" cy="5" r="2.2" className="sat-beacon" />
-      {/* the line down to the board */}
-      <path d="M150 57 V74" stroke="#8f99ad" strokeWidth="1.2" strokeDasharray="2 2" />
-    </svg>
-  );
   return (
     <>
       <aside className="sat sat-l" aria-label="COSMOS'27 at a glance" style={{ ['--c' as string]: '#a874ff' }}>
-        {craft('sat1')}
         <div className="sat-body cz-plate">
           <p className="sat-head"><Calendar aria-hidden="true" /><span className="sat-head-t">Fest at a glance</span></p>
           <dl className="sat-facts">
@@ -4337,7 +4244,6 @@ function HomeSatellites({ announcements }: { announcements: Announcement[] }) {
         </div>
       </aside>
       <aside className="sat sat-r" aria-label="Latest announcements" style={{ ['--c' as string]: '#4ea8ff' }}>
-        {craft('sat2')}
         <div className="sat-body cz-plate">
           <p className="sat-head"><Megaphone aria-hidden="true" /><span className="sat-head-t">Announcements</span></p>
           {latest.length ? (
@@ -4347,16 +4253,12 @@ function HomeSatellites({ announcements }: { announcements: Announcement[] }) {
               ))}
             </ul>
           ) : (
-            <div className="sat-quiet"><span className="sat-quiet-pic" aria-hidden="true"><CrewFace /></span><p><b>Nothing new yet</b>News from the organisers will show here.</p></div>
+            <div className="sat-quiet"><p><b>Nothing new yet</b>News from the organisers will show here.</p></div>
           )}
         </div>
       </aside>
     </>
   );
-}
-
-function CosmosBackdrop() {
-  return <div className="cz-sky fixed inset-0 z-0 pointer-events-none overflow-hidden" aria-hidden="true"><CosmosSky /></div>;
 }
 
 function CosmicArt({ kind }: { kind: string }) {
@@ -4562,8 +4464,8 @@ function MissionPatch({ tier, hue, s, big }: { tier: string; hue: string; s?: Sp
         {s && <circle className="patch-thread" cx="100" cy="100" r="94" />}
         <circle className={`patch-disc${s && !s.dark ? ' is-light' : ''}`} cx="100" cy="100" r="62" />
         <circle className="patch-stitch" cx="100" cy="100" r="57.5" />
-        <text className="patch-t" style={{ fontSize: size(tier) }}><textPath href={`#${id}t`} startOffset="50%">{tier.toUpperCase()}</textPath></text>
-        <text className="patch-t patch-n" style={{ fontSize: size(foot) }}><textPath href={`#${id}b`} startOffset="50%">{foot.toUpperCase()}</textPath></text>
+        <text className="patch-t" style={{ fontSize: size(tier) * .84 }}><textPath href={`#${id}t`} startOffset="50%">{tier.toUpperCase()}</textPath></text>
+        <text className="patch-t patch-n" style={{ fontSize: size(foot) * .84 }}><textPath href={`#${id}b`} startOffset="50%">{foot.toUpperCase()}</textPath></text>
         <path className="patch-star" d="M19 94l1.800 4.200 4.200 1.800-4.200 1.800-1.800 4.200-1.800-4.200-4.200-1.800 4.200-1.800zM181 94l1.800 4.200 4.200 1.800-4.200 1.800-1.800 4.200-1.800-4.200-4.200-1.800 4.200-1.800z" />
       </svg>
       <span className="patch-in">
@@ -4662,7 +4564,7 @@ function SiteScrollbar({ hold, pin = false }: { hold: boolean; pin?: boolean }) 
   // and this gold line fills from left to right with how far down the page you are.
   const trackRef = useRef<HTMLDivElement>(null);
   const thumbRef = useRef<HTMLDivElement>(null);
-  const rocketRef = useRef<HTMLDivElement>(null);
+  const headRef = useRef<HTMLDivElement>(null);
   const holdRef = useRef(hold);
   holdRef.current = hold;
   const pinRef = useRef(pin);
@@ -4682,19 +4584,18 @@ function SiteScrollbar({ hold, pin = false }: { hold: boolean; pin?: boolean }) 
           track.classList.remove('sb-launch'); void track.offsetWidth; track.classList.add('sb-launch');
           window.clearTimeout(launchT); launchT = window.setTimeout(() => track.classList.remove('sb-launch'), 800);
           track.classList.add('is-on');
-          if (rocketRef.current) rocketRef.current.style.transform = 'translate3d(0, 0, 0)';
+          if (headRef.current) headRef.current.style.transform = 'translate3d(0, 0, 0)';
           thumb.style.transform = 'scaleX(0.01)';
         }
         return;
       }
       if (document.documentElement.classList.contains('cz-glide')) return;
       const maxScroll = root.scrollHeight - window.innerHeight;
-      // while the switch to the techno-fest page glides, the line is already up (the rocket launches with the glide),
+      // while the switch to the techno-fest page glides, the line is already up (it lights up with the glide),
       // held at its start: the glide's own scrolling is not the visitor's place on the page
       const pinned = pinRef.current && !holdRef.current;
       const scrollable = pinned || (!holdRef.current && maxScroll > 2 && document.body.style.overflow !== 'hidden');
-      // the line comes on (the techno-fest page has opened): the rocket's engine lights and it flies in from
-      // off the left edge to its place, its trail drawing out behind it
+      // the line comes on (the techno-fest page has opened): it draws in from the left edge
       if (scrollable && !track.classList.contains('is-on')) {
         track.classList.remove('sb-launch'); void track.offsetWidth; track.classList.add('sb-launch');
         window.clearTimeout(launchT); launchT = window.setTimeout(() => track.classList.remove('sb-launch'), 800);
@@ -4702,12 +4603,9 @@ function SiteScrollbar({ hold, pin = false }: { hold: boolean; pin?: boolean }) 
       track.classList.toggle('is-on', scrollable);
       if (!scrollable) return;
       const p = pinned ? 0 : Math.min(1, Math.max(0, window.scrollY / maxScroll));
-      // a little rocket rides the line's leading edge: at the left end at the top of the page, at the right end
-      // at the bottom; the line is its trail, ending at its engine
-      const rk = rocketRef.current, vw = root.clientWidth || window.innerWidth;
-      const rw = rk ? rk.offsetWidth : 0, x = p * (vw - rw);
-      if (rk) rk.style.transform = `translate3d(${x.toFixed(1)}px, 0, 0)`;
-      thumb.style.transform = `scaleX(${(Math.min(vw, x + rw * .22) / vw).toFixed(4)})`;
+      const vw = root.clientWidth || window.innerWidth;
+      if (headRef.current) headRef.current.style.transform = `translate3d(${(p * vw).toFixed(1)}px, 0, 0)`;
+      thumb.style.transform = `scaleX(${p.toFixed(4)})`;
     };
     const queue = () => { if (!raf) raf = requestAnimationFrame(update); };
     refreshRef.current = queue;
@@ -4739,20 +4637,7 @@ function SiteScrollbar({ hold, pin = false }: { hold: boolean; pin?: boolean }) 
   return (
     <div ref={trackRef} className="site-sb" aria-hidden="true">
       <div ref={thumbRef} className="site-sb-thumb" />
-      <div ref={rocketRef} className="site-sb-rocket">
-        <svg viewBox="0 0 44 16" className="block w-full h-full overflow-visible">
-          <path className="sb-flame" d="M10 4.5 C5 5 2 7 0 8 C2 9 5 11 10 11.5 Z" fill="url(#sbFire)" />
-          <defs>
-            <linearGradient id="sbFire" x1="1" y1="0" x2="0" y2="0"><stop offset="0" stopColor="#fff3b8" /><stop offset=".45" stopColor="#ffb43a" /><stop offset="1" stopColor="#ff2d1a" stopOpacity="0" /></linearGradient>
-            <linearGradient id="sbHull" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#ffffff" /><stop offset=".6" stopColor="#dfe4ee" /><stop offset="1" stopColor="#8d96aa" /></linearGradient>
-          </defs>
-          <path d="M13 3 L9 0.5 L16 4 Z M13 13 L9 15.5 L16 12 Z" fill="#e23d3d" />
-          <path d="M10 4.5 H32 C37 4.5 41 6.5 44 8 C41 9.5 37 11.5 32 11.5 H10 Z" fill="url(#sbHull)" />
-          <path d="M34 4.9 C38.5 5.4 41.5 6.8 44 8 C41.5 9.2 38.5 10.6 34 11.1 Z" fill="#e23d3d" />
-          <rect x="17" y="4.5" width="2.2" height="7" fill="#a874ff" /><rect x="19.2" y="4.5" width="2.2" height="7" fill="#e0529c" />
-          <circle cx="27" cy="8" r="2.2" fill="#4ea8ff" stroke="#13235c" strokeWidth=".8" />
-        </svg>
-      </div>
+      <div ref={headRef} className="site-sb-head" />
     </div>
   );
 }
@@ -4863,13 +4748,6 @@ function FoodStayPage({ profile }: { profile: Profile | null }) {
           <div className="fs-cover" aria-hidden="true"><img src={COSMOS_LOGO} alt="" /><b>Food &amp; Stay</b><span>Feb 11 – 12</span></div>
           <div className="fs-card fs-stay">
             <div className="fs-card-in">
-              {/* a crescent moon over a quiet night sky: the one night of the stay */}
-              <svg className="fs-art fs-art-moon" viewBox="0 0 120 120" aria-hidden="true">
-                <defs><radialGradient id="fsMoonG" cx=".38" cy=".36"><stop offset="0" stopColor="#eaf4ff" /><stop offset=".6" stopColor="#a9d4ff" /><stop offset="1" stopColor="#4e6fb8" /></radialGradient></defs>
-                <circle cx="60" cy="60" r="54" fill="#4ea8ff" opacity=".1" />
-                <path d="M78 22a40 40 0 1 0 22 58A34 34 0 0 1 78 22z" fill="url(#fsMoonG)" />
-                {[[18, 26, 1.6], [30, 92, 1.2], [104, 102, 1.4], [96, 14, 1], [12, 70, .9]].map(([x, y, r], k) => <circle key={k} cx={x} cy={y} r={r} fill="#fff" className="fs-twinkle" style={{ animationDelay: `${k * .7}s` }} />)}
-              </svg>
               <div className="flex items-center gap-3">
                 <span className="fs-step">01</span>
                 <span className="fs-kicker"><BedDouble className="w-4 h-4" aria-hidden="true" /> Stay</span>
@@ -4970,6 +4848,8 @@ function FoodStayPage({ profile }: { profile: Profile | null }) {
                   <span className="fs-gauge-v">3<small>Meals</small></span>
                 </div>
               </div>
+              <Stage3D scene="meal" accent="#f5b942" label="A steel thali with rice, curries and flatbread, filter coffee and a food token" className="fs-stage" hint
+                fallback={<UtensilsCrossed className="w-10 h-10 text-amber-300/60" aria-hidden="true" />} />
               {/* the three meals along one line, in the order they come: a lit stop for each */}
               <ol className="fs-tl mt-5">
                 {HACK_MEALS.map((m) => (
@@ -5026,11 +4906,11 @@ function FoodStayPage({ profile }: { profile: Profile | null }) {
 // the event days and the 24-hour hackathon on two tabs. Each has a big sticky title on the left and a rail on the
 // right that fills in, node by node, as the visitor scrolls past it.
 type TlGroup = { label: string; items: string[] };
-type TlItem = { when: string; title: string; text?: string; times?: [string, string][]; groups?: TlGroup[]; slots?: number };
+type TlItem = { when: string; title: string; text?: string; times?: [string, string][]; groups?: TlGroup[]; seats?: boolean };
 
 const KEY_DATES: TlItem[] = [
   { when: '25 Dec', title: 'Website launch', text: 'The site goes live and passes open for booking. Book early: workshop seats are limited.' },
-  { when: 'Fixed slots', title: 'Book your pass early', text: 'Every event has a fixed number of slots.', slots: 500 },
+  { when: 'Book early', title: 'Limited seats available', text: 'Every event has a fixed number of seats.', seats: true },
   {
     when: '11 Feb', title: 'Day 1',
     times: [['09:30 AM', 'Inauguration'], ['10:30 AM', 'Hackathon']],
@@ -5080,15 +4960,17 @@ function SectionLabel({ n, children }: { n?: string; children: React.ReactNode }
 }
 
 // One rail. The fill and the lit nodes follow the scroll position directly (no React state per frame).
-// The notice under "Fixed slots": how many the hackathon has, and the way to act on it.
-function SlotsNotice({ slots, onRegister }: { slots: number; onRegister?: () => void }) {
+// The notice under "Limited seats available": the hackathon's number of slots, and the way to act on it.
+const HACKATHON_SLOTS = 500;
+function SeatsNotice({ onRegister }: { onRegister?: () => void }) {
+  const closed = registrationsClosed();
   return (
     <div className="dl">
-      <span className="dl-n"><b>{slots}</b>slots</span>
+      <span className="dl-n"><b>{HACKATHON_SLOTS}</b>slots</span>
       <div className="dl-b">
-        <p className="dl-t"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 22.5 21H1.5Z" /><path d="M12 10v5M12 17.8v.2" /></svg>Only {slots} hackathon slots</p>
-        <p className="dl-s">Book your pass before the slots fill up.</p>
-        {onRegister && <button type="button" onClick={onRegister} className="dl-go">Register now<ChevronRight aria-hidden="true" /></button>}
+        <p className="dl-t"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 22.5 21H1.5Z" /><path d="M12 10v5M12 17.8v.2" /></svg>{closed ? 'Registrations closed' : 'Limited seats available'}</p>
+        <p className="dl-s">{closed ? 'New passes can no longer be booked.' : `The hackathon has ${HACKATHON_SLOTS} slots. Book your pass before they fill up.`}</p>
+        {onRegister && !closed && <button type="button" onClick={onRegister} className="dl-go">Register now<ChevronRight aria-hidden="true" /></button>}
       </div>
     </div>
   );
@@ -5146,7 +5028,7 @@ function TimelineRail({ items, compact, onRegister }: { items: TlItem[]; compact
           <div className="tl-body">
             <h3 className="tl-title">{it.title}</h3>
             {it.text && <p className="tl-text">{it.text}</p>}
-            {it.slots && <SlotsNotice slots={it.slots} onRegister={onRegister} />}
+            {it.seats && <SeatsNotice onRegister={onRegister} />}
             {it.times && (
               <ul className="tl-times">
                 {it.times.map(([t, what]) => (
@@ -5250,95 +5132,50 @@ function FactTape({ latest }: { latest?: string }) {
     'KPRIET',
     'Get your Cosmos ID on My Pass'
   ];
-  // A rocket crosses from right to left, climbing gently, and writes its smoke trail behind it as it goes; the
-  // facts run inside the smoke. The trail is uncovered exactly behind the rocket's nozzle (both follow one timeline),
-  // then it thins away and the rocket comes round again. Two copies of the facts: the run loops without a seam.
-  const loop = [...facts, ...facts];
-  // The rocket waits off screen until this strip scrolls into view, then sets off from the right edge, so people see
-  // it launch. It resets once the strip leaves the screen, and launches again the next time it comes back.
+  // Two rows run past each other at different speeds, and lean into the scroll: the faster the page moves, the faster
+  // they go. Each row holds its facts twice, so the run loops without a seam.
   const wrapRef = useRef<HTMLDivElement>(null);
-  const [go, setGo] = useState(false);
   useEffect(() => {
     const el = wrapRef.current;
-    if (!el || typeof IntersectionObserver === 'undefined') { setGo(true); return; }
-    const io = new IntersectionObserver(([e]) => {
-      if (e.intersectionRatio >= 0.6) setGo(true);
-      else if (!e.isIntersecting) setGo(false);
-    }, { threshold: [0, 0.6] });
+    if (!el || typeof IntersectionObserver === 'undefined' || reducedMotion()) return;
+    const rows = [...el.querySelectorAll<HTMLElement>('.tape-run')];
+    let raf = 0, last = 0, lastY = window.scrollY, push = 0, shown = false;
+    const at = rows.map(() => 0);
+    let widths = rows.map((r) => r.scrollWidth / 2);
+    const step = (now: number) => {
+      raf = requestAnimationFrame(step);
+      const dt = Math.min(0.05, (now - (last || now)) / 1000);
+      last = now;
+      const y = window.scrollY;
+      push += (Math.min(900, Math.abs(y - lastY) / Math.max(dt, 0.008)) - push) * 0.08;
+      lastY = y;
+      rows.forEach((r, i) => {
+        if (!widths[i]) return;
+        at[i] = (at[i] + dt * ((i ? 34 : 52) + push * 0.35)) % widths[i];
+        r.style.transform = `translate3d(${(i ? at[i] - widths[i] : -at[i]).toFixed(1)}px, 0, 0)`;
+      });
+    };
+    const set = () => {
+      const on = shown && !document.hidden;
+      if (on && !raf) { last = 0; lastY = window.scrollY; raf = requestAnimationFrame(step); }
+      if (!on && raf) { cancelAnimationFrame(raf); raf = 0; }
+    };
+    const io = new IntersectionObserver(([e]) => { shown = e.isIntersecting; set(); });
     io.observe(el);
-    return () => io.disconnect();
-  }, []);
+    const ro = new ResizeObserver(() => { widths = rows.map((r) => r.scrollWidth / 2); });
+    rows.forEach((r) => ro.observe(r));
+    document.addEventListener('visibilitychange', set);
+    return () => { io.disconnect(); ro.disconnect(); cancelAnimationFrame(raf); document.removeEventListener('visibilitychange', set); };
+  }, [latest]);
+  const half = Math.ceil(facts.length / 2);
+  const rows = [facts, [...facts.slice(half), ...facts.slice(0, half)]];
   return (
-    <div ref={wrapRef} className={`tape-wrap rk${go ? ' rk-go' : ''}`}>
-      <div className="rk-lane">
-        {/* the trail is uncovered by a window that slides with the rocket while its contents slide the other way,
-            so the smoke and the facts stay put on screen: two opposite transforms, nothing is repainted per frame */}
-        <div className="rk-win">
-          <div className="rk-win-in">
-            <div className="rk-trail">
-              <div className="rk-smoke" aria-hidden="true">{[0, 1, 2].map((k) => <i key={k} style={{ backgroundImage: `url(${BASE}assets/smoke.webp)` }} />)}</div>
-              <div className="tape" role="marquee" aria-label={facts.join('. ')}>
-                <div className="tape-run" aria-hidden="true">
-                  {loop.map((f, i) => <span key={i}>{f}</span>)}
-                </div>
-              </div>
-            </div>
-          </div>
+    <div ref={wrapRef} className="tape-wrap fact-band" role="marquee" aria-label={facts.join('. ')}>
+      {rows.map((row, k) => (
+        <div key={k} className="tape" aria-hidden="true">
+          <div className="tape-run">{[...row, ...row, ...row, ...row].map((f, i) => <span key={i}>{f}</span>)}</div>
         </div>
-        <div className="rk-track">
-        <div className="rk-rocket" aria-hidden="true">
-          {/* exhaust: puffs of smoke billow out of the nozzle and spread */}
-          <span className="rk-puffs">{[0, 1, 2, 3, 4, 5, 6, 7, 8].map((i) => <i key={i} />)}</span>
-          <svg viewBox="0 0 220 80" className="rk-ship block w-full h-auto overflow-visible">
-            <defs>
-              <linearGradient id="rkHull" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0" stopColor="#ffffff" /><stop offset=".35" stopColor="#eef1f7" /><stop offset=".7" stopColor="#b9c1d1" /><stop offset="1" stopColor="#6d778c" />
-              </linearGradient>
-              <linearGradient id="rkNose" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0" stopColor="#ff8a7a" /><stop offset=".5" stopColor="#e23d3d" /><stop offset="1" stopColor="#8e1d24" />
-              </linearGradient>
-              <linearGradient id="rkFin" x1="0" y1="0" x2="1" y2="1">
-                <stop offset="0" stopColor="#ff6b5e" /><stop offset="1" stopColor="#9b1f27" />
-              </linearGradient>
-              <linearGradient id="rkBell" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0" stopColor="#9aa3b5" /><stop offset=".5" stopColor="#4a5266" /><stop offset="1" stopColor="#262b38" />
-              </linearGradient>
-              <radialGradient id="rkPort" cx=".35" cy=".35">
-                <stop offset="0" stopColor="#e9f3ff" /><stop offset=".45" stopColor="#5fb0ff" /><stop offset="1" stopColor="#13235c" />
-              </radialGradient>
-              <linearGradient id="rkFire" x1="0" y1="0" x2="1" y2="0">
-                <stop offset="0" stopColor="#ffffff" /><stop offset=".15" stopColor="#fff3b8" /><stop offset=".45" stopColor="#ffb43a" />
-                <stop offset=".75" stopColor="#ff5a24" stopOpacity=".7" /><stop offset="1" stopColor="#ff2d1a" stopOpacity="0" />
-              </linearGradient>
-              <radialGradient id="rkGlow"><stop offset="0" stopColor="#ffcf6a" stopOpacity=".7" /><stop offset="1" stopColor="#ff7a2f" stopOpacity="0" /></radialGradient>
-            </defs>
-            {/* engine glow and fire, burning out behind (to the right) */}
-            <ellipse cx="168" cy="40" rx="46" ry="22" fill="url(#rkGlow)" className="rk-glow" />
-            <g className="rk-fire">
-              <path d="M150 28 C176 26 200 33 220 40 C200 47 176 54 150 52 Z" fill="url(#rkFire)" />
-              <path className="rk-fire-core" d="M150 32 C166 32 180 36 190 40 C180 44 166 48 150 48 Z" fill="#fffbe6" opacity=".9" />
-            </g>
-            {/* fins (the far one darker, behind the hull) */}
-            <path d="M112 30 L140 6 C146 4 150 8 148 14 L138 34 Z" fill="#7a1820" />
-            {/* hull: a long body with a rounded nose, shaded like polished metal */}
-            <path d="M14 40 C24 24 52 19 96 19 L138 21 C142 21 144 24 144 28 L144 52 C144 56 142 59 138 59 L96 61 C52 61 24 56 14 40 Z" fill="url(#rkHull)" />
-            <path d="M14 40 C22 27 38 21 58 20 L58 60 C38 59 22 53 14 40 Z" fill="url(#rkNose)" />
-            <path d="M58 20 L64 20 L64 60 L58 60 Z" fill="#ffffff" opacity=".5" />
-            {/* an arena-colour band and the porthole */}
-            <rect x="104" y="19.6" width="5" height="41" fill="#f5b942" /><rect x="109" y="19.8" width="5" height="40.6" fill="#e0529c" />
-            <rect x="114" y="20" width="5" height="40.2" fill="#a874ff" /><rect x="119" y="20.2" width="5" height="39.8" fill="#4ea8ff" />
-            <circle cx="82" cy="38" r="9.5" fill="#3a4258" />
-            <circle cx="82" cy="38" r="7.5" fill="url(#rkPort)" />
-            <path d="M77 34 A6 6 0 0 1 84 32" fill="none" stroke="#fff" strokeWidth="1.6" strokeLinecap="round" opacity=".9" />
-            {/* the highlight along the top of the hull */}
-            <path d="M30 30 C46 24 70 23 100 23 L136 25" fill="none" stroke="#ffffff" strokeWidth="2.4" strokeLinecap="round" opacity=".85" />
-            {/* near fin, nozzle bell */}
-            <path d="M112 50 L140 74 C146 76 150 72 148 66 L138 46 Z" fill="url(#rkFin)" />
-            <path d="M144 30 L154 26 L154 54 L144 50 Z" fill="url(#rkBell)" />
-          </svg>
-        </div>
-        </div>
-      </div>
+      ))}
     </div>
   );
 }
@@ -5483,28 +5320,13 @@ function GalleryViewer({ items, start, onClose }: { items: GalleryItem[]; start:
   );
 }
 
-// Contact: the organisers as mission-control crew cards (an astronaut on a headset, in the same printed-card style as the
-// passes), then the venue. Fills the whole screen, so CONTACT in the header shows this and nothing else.
-function CrewFace() {   // an astronaut on a headset; coloured by --c
-  return (
-    <svg viewBox="0 0 200 130" preserveAspectRatio="xMidYMax slice">
-      {/* the call going out */}
-      <g className="crew-wave" fill="none" stroke="#fff" strokeWidth="5" strokeLinecap="round"><path d="M157 73a18 18 0 0 0 0-24" /><path d="M165 81a30 30 0 0 0 0-40" /></g>
-      <path d="M36 140c2-34 22-46 64-46s62 12 64 46z" fill="#f4f1ff" />
-      <circle cx="100" cy="62" r="42" fill="#fff" /><path d="M100 20a42 42 0 0 1 0 84 46 46 0 0 0 0-84z" fill="#ddd7ee" />
-      <rect x="67" y="40" width="66" height="46" rx="22" fill="#17122e" /><path d="M74 62c0-11 7-17 18-17h13c-16 4-22 12-23 28-5-1-8-5-8-11z" fill="var(--c)" />
-      <circle cx="119" cy="54" r="3.4" fill="#fff" />
-      {/* headset: ear cup and microphone */}
-      <rect x="50" y="48" width="14" height="30" rx="7" fill="#17122e" /><rect x="136" y="48" width="14" height="30" rx="7" fill="#17122e" />
-      <path d="M57 78c0 16 10 22 26 22" fill="none" stroke="#17122e" strokeWidth="5" strokeLinecap="round" /><rect x="80" y="94" width="18" height="11" rx="5.5" fill="#17122e" />
-    </svg>
-  );
-}
+// Contact: the organisers, then the venue. Fills the whole screen, so CONTACT in the header shows this and nothing else.
+// Someone with no photo (or not announced yet) has a plain portrait mark.
 function CrewCard({ c, role, color }: { c: Contact | null; role: string; color: string }) {
   return (
     <li className="crew" style={{ ['--c' as string]: color } as React.CSSProperties}>
       <span className="crew-pic" aria-hidden="true">
-        <CrewFace />
+        {c?.photo ? <img src={c.photo} alt="" loading="lazy" decoding="async" /> : <UserRound strokeWidth={1.1} />}
       </span>
       <span className="crew-txt">
         <b>{c ? c.name : 'To be announced'}</b>
@@ -5543,34 +5365,6 @@ function ContactSection() {
         </div>
       </div>
     </section>
-  );
-}
-
-// A hand-drawn question-mark coin spinning on its upright axis above the FAQ title: a "?" face, a thin rim made of
-// stacked outlines, and a plain back. It pauses face-on between turns.
-function FaqCoin() {
-  const gid = useId().replace(/:/g, '');
-  // the "?" in the same colours as the Questions title under it (gold, white, pink, blue)
-  const face = (q: boolean, k: number) => (
-    <svg viewBox="0 0 100 100" className="faq-coin-face" aria-hidden="true">
-      <defs>
-        <linearGradient id={`${gid}-q${k}`} x1="0" y1="0" x2="1" y2=".2">
-          <stop offset="0" stopColor="#ffe2a6" /><stop offset=".3" stopColor="#ffffff" /><stop offset=".62" stopColor="#f2c9ff" /><stop offset="1" stopColor="#b4d6ff" />
-        </linearGradient>
-      </defs>
-      <circle cx="50" cy="50" r="46" fill="#121316" stroke="#f4f4f5" strokeWidth="3.2" />
-      {q && <text x="50" y="70" textAnchor="middle" fontSize="58" fontWeight="900" fontFamily="'Manrope', sans-serif"
-        fill={`url(#${gid}-q${k})`}>?</text>}
-    </svg>
-  );
-  return (
-    <div className="faq-coin" aria-hidden="true">
-      <div className="faq-coin-spin">
-        {Array.from({ length: 9 }, (_, k) => <i key={k} className="faq-coin-rim" style={{ transform: `translateZ(${(k - 4) * 1.1}px)` }} />)}
-        <div className="faq-coin-side" style={{ transform: 'translateZ(5px)' }}>{face(true, 0)}</div>
-        <div className="faq-coin-side" style={{ transform: 'rotateY(180deg) translateZ(5px)' }}>{face(true, 1)}</div>
-      </div>
-    </div>
   );
 }
 
@@ -5634,7 +5428,6 @@ function FaqSection() {
       <div className="faq-bg absolute inset-0 pointer-events-none" aria-hidden="true" />
       <div className="relative sec-wrap sec-narrow">
         <div className="text-center max-w-3xl mx-auto sec-hd space-y-3">
-          <FaqCoin />
           <SectionLabel n="08">FAQ</SectionLabel>
           <h2 className="sec-title">Questions</h2>
           <p className="text-slate-300 text-sm sm:text-base">Doubts about registering, the website or the fest, answered.</p>
@@ -5748,37 +5541,10 @@ function PrizePoolSection() {
           <SectionLabel>Rewards</SectionLabel>
           <h2 className="sec-title">Prize pool</h2>
         </div>
-        {/* A golden star held in two orbits: on reveal the star spins in on a spring and the rings draw themselves,
-            then the rings keep circling and the star breathes. Transform / opacity only. */}
-        <div className="prize-trophy cz-medal" aria-hidden="true">
-          <svg viewBox="0 38 220 140" className="block w-[clamp(140px,22vw,210px)] h-auto overflow-visible">
-            <defs>
-              <radialGradient id="czMedalGlow"><stop offset="0" stopColor="#ffd35a" stopOpacity=".45" /><stop offset=".6" stopColor="#ffb21e" stopOpacity=".08" /><stop offset="1" stopColor="#ffb21e" stopOpacity="0" /></radialGradient>
-              <linearGradient id="czMedalStar" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#fff6cf" /><stop offset=".45" stopColor="#ffd35a" /><stop offset=".8" stopColor="#e0a21f" /><stop offset="1" stopColor="#b97910" /></linearGradient>
-              <linearGradient id="czMedalShine" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stopColor="#fff" stopOpacity="0" /><stop offset=".5" stopColor="#fff" stopOpacity=".75" /><stop offset="1" stopColor="#fff" stopOpacity="0" /></linearGradient>
-              <clipPath id="czMedalClip"><path d="M110 52 L124.1 90.6 L165.2 92.1 L132.8 117.4 L144.1 156.9 L110 133.8 L75.9 156.9 L87.2 117.4 L54.8 92.1 L95.9 90.6 Z" /></clipPath>
-            </defs>
-            <circle className="cz-medal-glow" cx="110" cy="105" r="105" fill="url(#czMedalGlow)" />
-            <g className="cz-medal-ring cz-medal-ring-a">
-              <ellipse cx="110" cy="105" rx="98" ry="30" fill="none" stroke="#ffd35a" strokeOpacity=".55" strokeWidth="1.6" pathLength="100" />
-              <circle cx="208" cy="105" r="4.5" fill="#fff6cf" />
-            </g>
-            <g className="cz-medal-ring cz-medal-ring-b">
-              <ellipse cx="110" cy="105" rx="84" ry="24" fill="none" stroke="#cfe0ff" strokeOpacity=".45" strokeWidth="1.2" pathLength="100" />
-              <circle cx="26" cy="105" r="3.5" fill="#cfe0ff" />
-            </g>
-            <g className="cz-medal-star">
-              <path d="M110 52 L124.1 90.6 L165.2 92.1 L132.8 117.4 L144.1 156.9 L110 133.8 L75.9 156.9 L87.2 117.4 L54.8 92.1 L95.9 90.6 Z" fill="url(#czMedalStar)" stroke="#fff3b0" strokeWidth="2" strokeLinejoin="round" />
-              <path d="M110 70 L118 95 L110 120 L102 95 Z" fill="#fff8de" opacity=".55" />
-              <g clipPath="url(#czMedalClip)"><rect className="cz-medal-shine" x="20" y="40" width="40" height="140" fill="url(#czMedalShine)" /></g>
-            </g>
-            {[[40, 40], [184, 52], [170, 170], [36, 160], [110, 20]].map(([x, y], i) => (
-              <path key={i} className="cz-medal-twinkle" style={{ animationDelay: `${i * 0.6}s` }}
-                d={`M${x} ${y - 6} L${x + 1.6} ${y - 1.6} L${x + 6} ${y} L${x + 1.6} ${y + 1.6} L${x} ${y + 6} L${x - 1.6} ${y + 1.6} L${x - 6} ${y} L${x - 1.6} ${y - 1.6} Z`}
-                fill="#fff6cf" />
-            ))}
-          </svg>
-        </div>
+        {/* The trophy, in 3D (a picture of it where WebGL is missing) */}
+        <Stage3D scene="trophy" accent="#ffd35a" label="A gold trophy with a star turning above it" className="ev3d-bare pz-stage" fallback={
+          <img src={BASE + 'assets/trophy.webp'} alt="" className="h-full w-auto" />
+        } />
 
         <p className="prize-rise prize-eyebrow mt-3 text-xs sm:text-sm font-mono font-bold tracking-[0.5em] text-amber-300/90 uppercase" style={{ animationDelay: '.1s' }}>
           Reach for the stars
@@ -5787,7 +5553,6 @@ function PrizePoolSection() {
           <div className="prize-amount gold-text font-black leading-none tracking-tight" style={{ fontSize: 'clamp(3rem, 13vw, 8rem)' }}>
             <span ref={numRef}>{'₹' + startAt.toLocaleString('en-IN')}</span><span className={`prize-plus ${done ? 'prize-plus-on' : ''}`}>+</span>
           </div>
-          <span className="prize-heading-sweep" aria-hidden="true" />
         </div>
         <h2 className="prize-rise metal-text font-black uppercase tracking-[0.18em] mt-2" style={{ fontSize: 'clamp(1.1rem, 3.4vw, 2rem)', animationDelay: '.34s' }}>
           Overall Prize Pool
@@ -5836,8 +5601,8 @@ function PrizePoolSection() {
         {/* Technical / non-technical events: each a small orbit of three medal planets, gold, silver and bronze */}
         <div className="prize-rise mt-14 sm:mt-16 grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6 w-full max-w-3xl" style={{ animationDelay: '.62s' }}>
           {[
-            { title: 'Technical events', art: 'tech', note: 'Presentations', c: '#4ea8ff', l: '#a9d4ff', prizes: [5000, 3000, 2000] },
-            { title: 'Non-technical events', art: 'fun', note: 'IPL Auction · Photography · Gaming', c: '#e0529c', l: '#ffa8d3', prizes: [1500, 1000, 500] }
+            { title: 'Technical events', note: 'Presentations', c: '#4ea8ff', l: '#a9d4ff', prizes: [5000, 3000, 2000] },
+            { title: 'Non-technical events', note: 'IPL Auction · Photography · Gaming', c: '#e0529c', l: '#ffa8d3', prizes: [1500, 1000, 500] }
           ].map((ev) => (
             <div key={ev.title} className="pz-orbit" style={{ ['--c' as string]: ev.c, ['--l' as string]: ev.l } as React.CSSProperties}>
               <div className="flex items-center justify-center gap-2.5">
@@ -5848,8 +5613,8 @@ function PrizePoolSection() {
                 {/* 2nd · 1st · 3rd, the winner raised in the middle */}
                 {[1, 0, 2].map((i) => (
                   <li key={i} className={`pz-medal pz-medal-${i + 1}`}>
-                    {/* a planet wearing its medal, ribbon in the section's colour (a ready-made picture: cheap to draw) */}
-                    <img src={`${BASE}assets/prize-${ev.art}-${i + 1}.webp`} alt="" width={325} height={338} className="pz-planet" decoding="async" draggable={false} />
+                    {/* a struck medal in gold, silver or bronze (a ready-made picture: cheap to draw) */}
+                    <img src={`${BASE}assets/medal-${i + 1}.webp`} alt="" width={320} height={320} className="pz-planet" decoding="async" draggable={false} />
                     <span className="pz-rank">{['1st', '2nd', '3rd'][i]} prize</span>
                     <span className={`pz-amt ${['pz-gold', 'pz-silver', 'pz-bronze'][i]}`}>
                       <CountUp id={`pz:${ev.title}:${i}`} value={ev.prizes[i]} delay={i * 70} />
@@ -6062,6 +5827,8 @@ export default function App() {
   // Becomes true as the entry screen starts to open: resumes the 3D scene and eases the site in.
   const [entered, setEntered] = useState(skipGate);
   useEffect(() => installSmoothWheel(), []);
+  // while the entry screen is up: fetch every world's picture and 3D code, so none has to load when it is opened
+  useEffect(() => { const id = window.setTimeout(() => { warmPlanets(); import('./three/eventStage').catch(() => {}); }, 1500); return () => clearTimeout(id); }, []);
   // ?fps in the address: a small frame-rate readout (bottom left) to check smoothness on a real device.
   // FPS over the last half second, and the slowest frame of the last switch between home and the techno-fest page.
   useEffect(() => {
@@ -6254,7 +6021,7 @@ export default function App() {
   if (subPage) homeSeen.current = false;
   else if (!active) homeSeen.current = true;
   // closed from the admin panel (site switches); an admin in this tab can still register people
-  const regClosed = !siteStatus.registrationsOpen && !siteStatus.staff;
+  const regClosed = registrationsClosed();
   // Theme of the register popup's frame: the leader page's colours on the "get your ID first" screen.
   const introDelay = (extra: number) => `${0.05 + extra}s`;
   const t = THEME[active ? active.theme : 'amber'];
@@ -6642,7 +6409,7 @@ export default function App() {
     // Weak devices skip the title's flight: the home renders while the entry screen simply fades, so the
     // render work never lands in the middle of a moving animation (which is what read as lag).
     const weak = document.documentElement.classList.contains('tier-low');
-    if (!hero || !burst || weak) { setEntered(true); setTimeout(() => setGate('gone'), 400); return; }
+    if (!hero || !burst || weak) { setEntered(true); window.dispatchEvent(new Event('cosmos-warp')); setTimeout(() => setGate('gone'), 400); return; }
     // Measure the landing target now (the home hero title is already in the DOM behind the gate).
     burst.style.transition = 'none';
     burst.style.transform = 'none';
@@ -6663,6 +6430,7 @@ export default function App() {
     // after the hold, reveal the home and fly the title to the hero slot
     setTimeout(() => {
       setEntered(true);
+      window.dispatchEvent(new Event('cosmos-warp'));   // the stars behind rush past as the site opens
       setTimeout(() => {
         burst.style.transition = `transform ${FLY}ms cubic-bezier(.3,.72,.2,1), opacity ${FLY * 0.4}ms ease ${FLY * 0.6}ms`;
         burst.style.transform = `translate(${dx}px, ${dy}px) scale(${scale})`;
@@ -6671,39 +6439,27 @@ export default function App() {
     }, APPEAR + HOLD);
     setTimeout(() => setGate('gone'), APPEAR + HOLD + FLY + 60);
   }, []);
-  // LAUNCH: the rocket on the button tips over onto its side, backs up to the left end, then flies across to the right
-  // and out, painting the button gold behind it. The site opens as it leaves.
+  // LAUNCH: light fills the button from left to right, the letters give way as its edge reaches them, and the galaxy
+  // behind rushes past. The site opens as the light leaves.
   const [launching, setLaunching] = useState(false);
   const launchBtnRef = useRef<HTMLButtonElement>(null);
-  const rocketRef = useRef<HTMLSpanElement>(null);
   const startLaunch = useCallback(() => {
     if (launchingRef.current || enteringRef.current) return;
     launchingRef.current = true;
-    const galaxy = (window as GalaxyWindow).__galaxy, btn = launchBtnRef.current, rk = rocketRef.current;
-    if (!btn || !rk || window.matchMedia('(prefers-reduced-motion: reduce)').matches) { galaxy?.launch(); enterSite(); return; }
+    const galaxy = (window as GalaxyWindow).__galaxy, btn = launchBtnRef.current;
+    if (!btn || window.matchMedia('(prefers-reduced-motion: reduce)').matches) { galaxy?.launch(); enterSite(); return; }
     setLaunching(true);
-    const TURN = 460, FLY = 950, t0 = performance.now();
-    const home = rk.offsetLeft, size = rk.offsetWidth, wide = btn.offsetWidth, back = 16 - home, out = wide - home + size;
-    const box = btn.getBoundingClientRect();
-    // the word's letters, and where each stands on the button: the rocket's flame burns each one away as it passes
-    const letters = [...btn.querySelectorAll<HTMLElement>('.gl-word i')].map((el) => { const b = el.getBoundingClientRect(); return { el, at: b.left - box.left + b.width / 2 }; });
-    let gone = false;
+    const RUN = 1050, t0 = performance.now(), box = btn.getBoundingClientRect();
+    const letters = [...btn.querySelectorAll<HTMLElement>('.gl-word i')].map((el) => { const b = el.getBoundingClientRect(); return { el, at: (b.left - box.left + b.width / 2) / box.width }; });
+    galaxy?.launch();
     const step = (now: number) => {
-      const t = now - t0, turn = Math.min(1, t / TURN), fly = Math.min(1, Math.max(0, t - TURN) / FLY);
-      const s = turn - 1, tip = 1 + 2.2 * s * s * s + 1.2 * s * s;          // tips past level and settles
-      const x = back * (turn * turn * (3 - 2 * turn)) + (out - back) * Math.pow(fly, 2.1);
-      rk.style.transform = `translateX(${x.toFixed(1)}px) rotate(${(90 * tip).toFixed(1)}deg) scale(${(1 + .6 * turn).toFixed(3)})`;
-      rk.style.setProperty('--burn', (turn * .45 + fly * .9).toFixed(3));
-      btn.style.setProperty('--lp', fly ? Math.min(1, Math.max(0, (home + x + size / 2) / wide)).toFixed(4) : '0');
-      if (fly > 0) for (const l of letters) if (home + x + size * .6 >= l.at) l.el.classList.add('is-gone');
-      if (fly > 0 && !gone) { gone = true; galaxy?.launch(); }              // the galaxy rushes past with it
-      if (fly > 0 && fly < 1) galaxy?.puff(box.left + home + x, box.top + box.height / 2, 5, 120);
-      if (fly < 1) { requestAnimationFrame(step); return; }
-      galaxy?.puff(box.right, box.top + box.height / 2, 90, -160);
-      window.setTimeout(enterSite, 120);
+      const k = Math.min(1, Math.max(0, now - t0) / RUN), at = k * k * (3 - 2 * k);
+      btn.style.setProperty('--lp', at.toFixed(4));
+      for (const l of letters) if (at >= l.at) l.el.classList.add('is-gone');
+      if (k < 1) requestAnimationFrame(step); else window.setTimeout(enterSite, 120);
     };
     requestAnimationFrame(step);
-    window.setTimeout(enterSite, TURN + FLY + 900);   // a background tab pauses frames: never get stuck (enterSite runs once)
+    window.setTimeout(enterSite, RUN + 900);   // a background tab pauses frames: never get stuck (enterSite runs once)
   }, [enterSite]);
   // Enter / Space anywhere on the entry screen also enters (the button handles its own keys).
   useEffect(() => {
@@ -6809,12 +6565,13 @@ export default function App() {
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 font-sans selection:bg-amber-400 selection:text-black relative overflow-x-clip">
 
-      {/* Themed targeting-reticle cursor (recolors with the active faction) */}
+      {/* the light that travels with the pointer, in the colour of the page's world */}
+      <Pointer />
       <style dangerouslySetInnerHTML={{ __html: cosmosCursorCss(active ? CURSOR_HEX[active.theme] : '#cfe0ff') }} />
 
-      {/* Flat space backdrop (no WebGL): black sky, a few stars and a soft glow */}
       <style dangerouslySetInnerHTML={{ __html: MOTION_CSS }} />
-      <CosmosBackdrop />
+      {/* live 3D space behind every page */}
+      <Space scene={active ? (active.key as 'supernova') : !subPage && (homePhase === 'hero' || homePhase === 'closing') ? 'logo' : (subPage as 'food' | 'mypass' | 'certificate') || 'full'} />
       {/* Dims the 3D arena while the techno-fest section takes over (home page only; see .scene-dim) */}
       {!active && !subPage && <div className="scene-dim fixed inset-0 z-0 pointer-events-none" aria-hidden="true" />}
 
@@ -6876,7 +6633,6 @@ export default function App() {
               <button ref={launchBtnRef} type="button" onClick={startLaunch} aria-label="Launch into COSMOS'27"
                 className={`gate-launch${launching ? ' gl-go' : ''}`} aria-busy={launching || undefined}>
                 <span className="gl-fill" aria-hidden="true" />
-                <span ref={rocketRef} className="gl-rk" aria-hidden="true"><Rocket className="gl-rocket w-5 h-5 -rotate-45" /></span>
                 <span className="gl-word">{[...'Launch'].map((ch, i) => <i key={i}>{ch}</i>)}</span>
               </button>
 
@@ -7001,7 +6757,7 @@ export default function App() {
             {/* Hero: COSMOS'27 at the centre of its solar system, the four arenas circling it (tap one to open it),
                 then the dates, the buttons and the countdown. Flat SVG, no WebGL. */}
             <section className="hero-band cz-hero relative px-4">
-              <HomeSatellites announcements={announcements} />
+              <HomePanels announcements={announcements} />
               <div className={`hero-col h-full w-full max-w-[1240px] mx-auto flex flex-col items-center text-center ${entered ? 'scene-in' : ''}`}>
                 <img src={BASE + 'assets/kpr-hd.png'} alt="KPR Institute of Engineering and Technology" decoding="async"
                   className="kpr-bold shrink-0 w-auto object-contain" style={{ height: 'clamp(3.1rem, 9vh, 6rem)' }} />
@@ -7156,7 +6912,7 @@ export default function App() {
                           {/* which world this is: the four planets strung on one orbit, the current one grown and ringed */}
                           <div className="wk4" role="img" aria-label={`World ${rosterIdx + 1} of ${STAGE_ORDER.length}`}>
                             {STAGE_ORDER.map(({ key }, i) => (
-                              <i key={key} className={i === rosterIdx ? 'is-on' : ''} style={{ ['--c' as string]: CURSOR_HEX[heroByKey(key)!.theme] } as React.CSSProperties} />
+                              <i key={key} className={i === rosterIdx ? 'is-on' : ''}><Planet arena={key as ArenaKey} size={34} /></i>
                             ))}
                           </div>
                           <ol className="rs-rail" aria-label="Worlds">
@@ -7202,6 +6958,7 @@ export default function App() {
                   <p className="text-slate-300 text-sm sm:text-base">
                     One pass, many worlds. Pick the access that fits your mission for Feb 11 – 12, 2027.
                   </p>
+                  <SeatsBadge />
                 </div>
 
                 <div className={`pass-deck ${deckPass === null ? 'is-rest' : ''}`} onMouseLeave={() => setDeckPass(null)}>
@@ -7247,14 +7004,7 @@ export default function App() {
                           </div>
                           <div className="pid-row" aria-hidden="true">
                             <span className="pid-face">
-                              <svg viewBox="0 0 202 202">
-                                <circle cx="101" cy="100" r="92" fill="#fff" opacity=".22" />
-                                <path d="M14 236c2-54 30-78 87-78s85 24 87 78z" fill="#f4f1ff" /><path d="M62 166h78v24q-39 18-78 0z" fill="#cfc8e6" />
-                                <rect x="24" y="80" width="18" height="44" rx="8" fill="#b9b0d6" /><rect x="160" y="80" width="18" height="44" rx="8" fill="#b9b0d6" />
-                                <circle cx="101" cy="100" r="68" fill="#fff" /><path d="M101 32a68 68 0 0 1 0 136 74 74 0 0 0 0-136z" fill="#ddd7ee" />
-                                <rect x="47" y="64" width="108" height="76" rx="37" fill="#17122e" /><path d="M58 100c0-18 12-28 30-28h22c-26 6-36 20-38 46-9-2-14-8-14-18z" fill={hex} />
-                                <circle cx="132" cy="88" r="5" fill="#fff" /><circle cx="121" cy="80" r="2.5" fill="#fff" />
-                              </svg>
+                              <img src={BASE + 'assets/cosmos-mark.webp'} alt="" draggable={false} />
                             </span>
                             <span className="pid-code">{String(i + 1).padStart(2, '0')}<i /></span>
                           </div>
@@ -7308,8 +7058,8 @@ export default function App() {
              left clear for the robot) and, scrolling down, the full briefing of its events (tabs when it has more
              than one). */
           <section key={active.key} className="leader-page">
-            {/* the world's own sky, faint, over the top of the page */}
-            <div className="wp-ambient" aria-hidden="true" style={{ backgroundImage: `url(${BASE}worlds/${active.key}-last.webp)` }} />
+            {/* the world's own sky, faint, over the top of the page (not Orbit: its picture is full of planets, and the page has its own) */}
+            {active.key !== 'orbit' && <div className="wp-ambient" aria-hidden="true" style={{ backgroundImage: `url(${BASE}worlds/${active.key}-last.webp)` }} />}
             <div className="relative min-h-[calc(100svh-5rem)] px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto pt-8 pb-4 lg:pb-24 flex flex-col">
               <div className="flex-1 grid lg:grid-cols-[minmax(0,26rem)_1fr_19rem] gap-8 items-center">
                 {/* Left: who this leader is */}
@@ -7335,7 +7085,7 @@ export default function App() {
                   <div className="flex flex-wrap gap-3">
                     {HEROES.filter((h) => h.key !== active.key).map((h) => (
                       <button key={h.key} onClick={() => goHero(h.key)} className={`wk ${THEME[h.theme].btn}`}>
-                        <span className={`wk-port wk-${h.key}`} aria-hidden="true"><i /></span>
+                        <Planet arena={h.key as ArenaKey} size={26} className="wk-pic" />
                         {ARENA_COLORS[h.key as 'supernova'].name}
                       </button>
                     ))}
@@ -7401,7 +7151,7 @@ export default function App() {
                               <span className="hud-rank">{String(i + 1).padStart(2, '0')} · {DAY_LABEL(ev.id)?.value ?? KIND_LABEL[EVENT_SCHEDULE[ev.id]?.kind ?? 'nontech']}</span>
                               <span className="brief-tab-title block mt-1">{ev.title}</span>
                               <span className="hidden lg:block mt-2 text-xs font-semibold text-amber-300/90 leading-snug">{ev.tag}</span>
-                              <span className="hidden lg:block mt-2 hud-sub text-slate-400">{ev.prize.startsWith('₹') ? `${ev.prize} prize` : 'Certificate'}</span>
+                              <span className="hidden lg:block mt-2 hud-sub ev-tab-prize">{ev.prize.startsWith('₹') ? `${ev.prize} prize` : 'Certificate'}</span>
                             </span>
                           </button>
                         );
@@ -7487,6 +7237,7 @@ export default function App() {
                   <p>Fest pass registration</p>
                   <h3>Get your fest pass</h3>
                   <span>Feb 11 – 12, 2027 · KPR Institute of Engineering and Technology</span>
+                  <SeatsBadge className="mt-2" />
                 </div>
 
                 <div className="reg-cols">
@@ -7643,6 +7394,7 @@ export default function App() {
                           <div><dt>Price</dt><dd>{inr(pass.price)} × {passQty} {pass.team ? 'members' : 'person'}</dd></div>
                         </dl>
                         <p className="reg-tk-sum"><span>Total<small>Excludes GST</small></span><b>{inr(passTotal)}</b></p>
+                        <p className="reg-tk-pay">No online payment yet: the fee is collected separately.</p>
                       </div>
                     </div>
                     <div className="reg-acts">
@@ -7685,9 +7437,10 @@ export default function App() {
                     <Trophy className={`w-8 h-8 ${pt.text}`} />
                   </div>
                 </div>
+                <PaymentPanel amount={inr(passTotal)} />
                 <p className="text-[11px] text-slate-500 font-mono">
                   {BACKEND_ENABLED
-                    ? 'Registered. Open MY PASS on the day: its QR is scanned at the gate and at each of your events. Payment is collected separately.'
+                    ? 'Registered. Open MY PASS on the day: its QR is scanned at the gate and at each of your events.'
                     : 'Demo confirmation only — connect the backend to store real registrations.'}
                 </p>
                 <button
