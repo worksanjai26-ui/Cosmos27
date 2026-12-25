@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { PHONE } from './phone';
 
 /**
  * The music as a spectrum: rainbow bars with a small cap floating on each, standing on a line that mirrors them.
@@ -16,7 +17,7 @@ export function Equalizer({ levels, on, width, height, bars, mirror = true }: {
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     cv.width = width * dpr; cv.height = height * dpr;
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const still = PHONE || matchMedia('(prefers-reduced-motion: reduce)').matches;
     const base = mirror ? Math.round(height * 0.68) : height, step = width / bars, bw = Math.max(1.5, step * 0.68);
     const fills = HUES.map(([top, foot]) => { const f = g.createLinearGradient(0, 0, 0, base); f.addColorStop(0.1, top); f.addColorStop(1, foot); return f; });
     const h = new Float32Array(bars), cap = new Float32Array(bars), data = new Uint8Array(512);

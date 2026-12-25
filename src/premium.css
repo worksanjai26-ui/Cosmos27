@@ -498,3 +498,12 @@ html body .leader-page .hud-box-in { background: linear-gradient(180deg, #1b1f3d
 html body .leader-page .brief-card > .hud-box-in { background: linear-gradient(180deg, rgba(14,16,34,.93), rgba(8,9,21,.95)); }
 html body .cid-badge { background: radial-gradient(120% 70% at 80% 0%, rgba(111,155,255,.36), transparent 70%), linear-gradient(180deg, #232a50, #0d1024); }
 html body .guest-frame { box-shadow: inset 0 0 0 1px var(--pm-line); }
+
+/* ---- phones (src/phone.ts): decorations play once and rest, so nothing works in the background while a finger scrolls ---- */
+html.phone .ca-twinkle { animation: none !important; }
+.ev3d-still { display: block; width: 100%; height: 100%; object-fit: contain; }
+/* Parts of a page that are off the screen are not worked out until they come near it; the sizes stand in until then. */
+html.phone :is(#prize-pool, .cyb-world > section, .cyb-footer, .leader-page .brief-sec) { content-visibility: auto; contain-intrinsic-size: auto none auto var(--tall, 900px); }
+html.phone #prize-pool { --tall: 1490px; } html.phone #roster { --tall: 1850px; } html.phone #passes { --tall: 100svh; } html.phone #timeline { --tall: 2300px; }
+html.phone #guests { --tall: 435px; } html.phone #sponsors { --tall: 940px; } html.phone #contact { --tall: 100svh; } html.phone #faq { --tall: 1530px; }
+html.phone .cyb-footer { --tall: 765px; } html.phone .brief-sec { --tall: 2120px; }

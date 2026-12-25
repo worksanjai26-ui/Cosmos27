@@ -12,11 +12,11 @@ const canThread = () => {
 
 export function mountSpace(host: HTMLElement, base: string, first: SpaceScene, tell: (a: Answer) => void): SpaceHandle {
   const root = document.documentElement;
-  const low = root.classList.contains('tier-low'), weak = low && !root.classList.contains('live');
+  const low = root.classList.contains('tier-low'), phone = root.classList.contains('phone'), weak = phone || (low && !root.classList.contains('live'));
   const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   let kind = first, alive = true, worker: Worker | null = null, core: SpaceCore | null = null, canvas: HTMLCanvasElement, waiting: Word[] | null = null;
   const say = (w: Word) => { if (worker) worker.postMessage(w); else if (core) core.hear(w); else waiting?.push(w); };
-  const setup = (): SpaceSetup => ({ low, weak, still, base, first: kind, w: host.clientWidth, h: host.clientHeight, dpr: window.devicePixelRatio || 1, y: window.scrollY, vh: window.innerHeight });
+  const setup = (): SpaceSetup => ({ low: low || phone, weak, phone, still, base, first: kind, w: host.clientWidth, h: host.clientHeight, dpr: window.devicePixelRatio || 1, y: window.scrollY, vh: window.innerHeight });
   const answer = (a: Answer) => { if (alive) tell(a); };
   const newCanvas = () => { canvas?.remove(); canvas = document.createElement('canvas'); canvas.className = 'cz-space3d-canvas'; host.appendChild(canvas); };
 

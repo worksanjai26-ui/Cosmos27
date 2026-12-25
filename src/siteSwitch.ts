@@ -32,9 +32,11 @@ export const openSite = () => {
   window.dispatchEvent(new Event(SITE_EVENT));
 };
 
-/** Read by the site as it starts: true when it was opened from "← SITE". Reading does not clear it (React may run
+/** Read by the site as it starts: true when it was opened from "← SITE", or the visitor is back from Google sign-in, is
+ *  signed in, or already came through ENTER in this tab (index.html, __straightIn). Reading does not clear it (React may run
  *  the start-up twice); the site calls clearSkipGate once it is up. */
 export const peekSkipGate = () => {
+  if ((window as Window & { __straightIn?: boolean }).__straightIn) return true;
   try { if (sessionStorage.getItem(SKIP_GATE_KEY) === '1') return true; } catch { /* storage blocked */ }
   // Back / Forward into the site as a new page load (the scanner or admin panel had been opened as a page of its own,
   // e.g. from a bookmark or after Google sign-in): the visitor already came through ENTER, so it is skipped.

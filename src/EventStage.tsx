@@ -5,6 +5,7 @@ import { ReactNode, useEffect, useRef, useState } from 'react';
 import { Planet, ArenaKey } from './cosmos';
 import type { StageHandle } from './three/eventStage';
 import { whenCalm } from './pageSwitch';
+import { PHONE } from './phone';
 
 const ABOUT: Record<string, string> = {
   hackathon: 'A laptop running code beside a development board and a 24-hour countdown',
@@ -21,7 +22,17 @@ const ABOUT: Record<string, string> = {
 
 type StageProps = { scene: string; accent: string; label: string; className?: string; fallback: ReactNode; hint?: boolean };
 
-export function Stage3D({ scene, accent, label, className = '', fallback, hint = false }: StageProps) {
+/** Phones show a finished picture of the scene (public/stages) instead: drawing it live would hold up their scrolling. */
+export function Stage3D(props: StageProps) {
+  if (!PHONE) return <LiveStage {...props} />;
+  return (
+    <div className={`ev3d ${props.className ?? ''}`} role="img" aria-label={props.label}>
+      <div className="ev3d-host"><img className="ev3d-still" src={`${import.meta.env.BASE_URL}stages/${props.scene}.webp`} alt="" decoding="async" loading="lazy" draggable={false} /></div>
+    </div>
+  );
+}
+
+function LiveStage({ scene, accent, label, className = '', fallback, hint = false }: StageProps) {
   const host = useRef<HTMLDivElement>(null);
   const [state, setState] = useState<'waiting' | 'ready' | 'off'>('waiting');
 

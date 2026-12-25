@@ -3,12 +3,16 @@
    - with a mouse, the card under the pointer turns towards it.
    One loop does all of it and stops as soon as everything has settled. It writes only the separate `translate` and
    `rotate` properties, so whatever an element's own transform or animation does is left alone. Off for reduced motion. */
+import { PHONE } from './phone';
+
 const LEAN = '.sec-title, .crew, .ct-venue, .faq-item, .guest-frame, .pz-medal, .pz-orbit-title, .tk, .dl, .tl-gbox, .sp-card, .rs-board, .brief-tab';
+
 type Item = { el: HTMLElement; rx: number; ry: number; ty: number; seen: boolean };
 
 export function startLive() {
   const root = document.documentElement;
-  // phones are all put in the site's low tier; the ones with enough cores still get its light animations (index.css)
+  if (PHONE) return;   // tilting the cards at every step of a scroll is work a phone does not have time for
+  // weak laptops with enough cores still get the light animations (index.css)
   if ((navigator.hardwareConcurrency || 4) >= 6) root.classList.add('live');
   if (typeof IntersectionObserver === 'undefined' || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
 

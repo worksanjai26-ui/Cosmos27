@@ -68,7 +68,7 @@ export const restoreReturnHash = () => {
     const back = sessionStorage.getItem(RETURN_KEY);
     if (!back) return;
     sessionStorage.removeItem(RETURN_KEY);
-    if (window.location.search.includes('code=') && !window.location.hash) {
+    if (/[?&](code|error)=/.test(window.location.search) && !window.location.hash) {
       history.replaceState(null, '', window.location.pathname + window.location.search + back);
     }
   } catch { /* storage blocked */ }

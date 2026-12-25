@@ -5,6 +5,7 @@ import { DeepSky, SkyMeteors } from './sky';
 import { mountSpace, type SpaceHandle } from './three/spaceHost';
 import type { SpaceScene } from './three/space';
 import { spaceMade } from './pageSwitch';
+import { PHONE } from './phone';
 
 export default function Space({ scene }: { scene: SpaceScene }) {
   const host = useRef<HTMLDivElement>(null);
@@ -25,7 +26,7 @@ export default function Space({ scene }: { scene: SpaceScene }) {
     <div className="cz-sky fixed inset-0 z-0 pointer-events-none overflow-hidden" aria-hidden="true">
       {state === 'off' && <><div className="cz-nebula absolute inset-0" /><div className="cz-milkyway" /><DeepSky /></>}
       <div ref={host} className={`cz-space3d ${state === 'ready' ? 'is-on' : ''}`} />
-      {scene !== 'logo' && <SkyMeteors />}
+      {scene !== 'logo' && !PHONE && <SkyMeteors />}
     </div>
   );
 }

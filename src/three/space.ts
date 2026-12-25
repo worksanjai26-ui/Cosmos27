@@ -20,7 +20,7 @@ import type { Step } from './placeKit';
 import { skyAt } from './lives';
 
 export type SpaceScene = 'logo' | 'full' | PlaceKey;
-export type SpaceSetup = { low: boolean; weak: boolean; still: boolean; base: string; first: SpaceScene; w: number; h: number; dpr: number; y: number; vh: number };
+export type SpaceSetup = { low: boolean; weak: boolean; phone: boolean; still: boolean; base: string; first: SpaceScene; w: number; h: number; dpr: number; y: number; vh: number };
 /** What the page tells space. middle: where a world's story is told (shares of the window). busy: a page is changing, for `ms`. */
 export type Word =
   | { k: 'scene'; scene: SpaceScene } | { k: 'middle'; x: number; y: number; r: number } | { k: 'size'; w: number; h: number; dpr: number }
@@ -162,7 +162,7 @@ async function texture(url: string, width: number, soft: boolean) {
 
 /** Null where WebGL is missing. `idle` waits for a moment with nothing else to do (needed only on the page's own thread). */
 export function createSpace(canvas: HTMLCanvasElement | OffscreenCanvas, setup: SpaceSetup, tell: (a: Answer) => void, idle?: () => Promise<void>): SpaceCore | null {
-  const { low, weak, still, base, first } = setup, view = { y: setup.y, h: Math.max(1, setup.vh) };
+  const { low, weak, phone: handheld, still, base, first } = setup, view = { y: setup.y, h: Math.max(1, setup.vh) };
   let gl: THREE.WebGLRenderer;
   try { gl = new THREE.WebGLRenderer({ canvas: canvas as HTMLCanvasElement, antialias: false, alpha: false, powerPreference: 'high-performance', preserveDrawingBuffer: still }); } catch { return null; }
   gl.outputColorSpace = THREE.LinearSRGBColorSpace;   // the shaders here write finished colours, to the screen and to `small` alike
@@ -300,7 +300,7 @@ export function createSpace(canvas: HTMLCanvasElement | OffscreenCanvas, setup: 
   let turned = HEADING[first][0], bright = HEADING[first][1], gone = kind === 'logo' || kind === 'full' ? 0 : 1, kick = 0;
   const at = u.at.value;
 
-  let alive = true, ready = false, raf = 0, last = 0, W = 0, H = 0, wide = true, base0 = 1, sharp = 1, slow = 0, seen = 0, drops = 0, moving = false, drawn = 1;
+  let alive = true, ready = false, raf = 0, last = 0, W = 0, H = 0, wide = true, base0 = 1, sharp = 1, slow = 0, seen = 0, drops = 0, moving = false, drawn = 1, easeTill = 0;
   const spot = new THREE.Vector3();
 
   // The four worlds whose story is told around the middle of the page.
@@ -379,7 +379,8 @@ export function createSpace(canvas: HTMLCanvasElement | OffscreenCanvas, setup: 
   const frame = (now: number) => {
     raf = requestAnimationFrame(frame);
     const gap = now - last;
-    if (weak && gap < 30) return;
+    // thirty a second is enough for a slow sky; fewer still while a finger scrolls the page over it, which comes first
+    if (weak && gap < (now < easeTill ? 62 : isCalm() ? 30 : 14)) return;
     // behind the logo nothing moves: once everything has come to rest, stop drawing
     if (quietSky() && move < 0.004 && u.on.value < 0.004) { move = 0; u.on.value = 0; cancelAnimationFrame(raf); raf = 0; return; }
     last = now;
@@ -417,7 +418,7 @@ export function createSpace(canvas: HTMLCanvasElement | OffscreenCanvas, setup: 
     if (!isCalm()) { seen = 0; slow = 0; } else seen++;
     // in flight everything is a blur anyway: fewer pixels then, so the page itself moves in smoothly
     if (low && moving === isCalm()) { moving = !moving; applySize(); }
-    if (seen > 16 && gap < 250) {
+    if (seen > 16 && gap < 250 && now > easeTill) {
       slow = slow ? slow * 0.93 + gap * 0.07 : gap;
       if (slow > (weak ? 44 : 25) && sharp > 0.55) { sharp = Math.max(0.5, sharp - 0.17); seen = 0; slow = 0; drops++; applySize(); }
       // a busy moment (the page opening) has passed: back to full sharpness, unless it keeps proving too much
@@ -442,7 +443,7 @@ export function createSpace(canvas: HTMLCanvasElement | OffscreenCanvas, setup: 
     // a phone's address bar coming and going is no reason to rebuild the picture
     if (!w || !h || (w === W && Math.abs(h - H) < 140)) return;
     W = w; H = h; wide = w >= 1024;
-    base0 = Math.min(dpr || 1, weak ? 1.25 : low ? 2 : 1.5);
+    base0 = Math.min(dpr || 1, handheld ? 1.1 : weak ? 1.25 : low ? 2 : 1.5);
     applySize();
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
@@ -520,7 +521,7 @@ export function createSpace(canvas: HTMLCanvasElement | OffscreenCanvas, setup: 
       case 'scene': setScene(w.scene); break;
       case 'middle': middle = w; if (still && ready) one(); break;
       case 'size': if (ready) size(w.w, w.h, w.dpr); setup.w = w.w; setup.h = w.h; setup.dpr = w.dpr; break;
-      case 'scroll': view.y = w.y; view.h = Math.max(1, w.h); break;
+      case 'scroll': view.y = w.y; view.h = Math.max(1, w.h); if (handheld) easeTill = performance.now() + 200; break;
       case 'busy': quietAt = performance.now() + w.ms; break;
       case 'hidden': hidden = w.hidden; run(); break;
       case 'warp': if (!quietSky()) rush = 1; break;

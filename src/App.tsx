@@ -4,6 +4,7 @@ import Space from './Space';
 import Pointer from './Pointer';
 import { createPortal } from 'react-dom';
 import WorldStage from './WorldStage';
+import { PHONE } from './phone';
 import {
   Globe,
   Zap,
@@ -1282,7 +1283,7 @@ const probeQualityTier = (width: number): QualityTier => {
 };
 
 // Lets the stylesheet drop paint-heavy decoration (filters, blurs, particles) on weaker devices.
-if (typeof document !== 'undefined') document.documentElement.classList.add(`tier-${detectQualityTier()}`);
+if (typeof document !== 'undefined') document.documentElement.classList.add(`tier-${PHONE ? 'low' : detectQualityTier()}`);
 
 // Scroll-driven "events stage": the events section writes which leader is on stage and where
 // (u: −1 = left screen edge, +1 = right edge, beyond ±1 = off screen). Mutated in place on scroll,
@@ -3959,7 +3960,7 @@ function EnergonShards({ className, density = 1 }: { className?: string; density
     if (!cv) return;
     const g = cv.getContext('2d');
     if (!g) return;
-    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const reduce = PHONE || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const lowTier = document.documentElement.classList.contains('tier-low');
     const COUNT = Math.max(6, Math.round((lowTier ? 26 : 60) * density));
     const COLORS = ['200,215,255', '200,215,255', '138,169,255', '148,197,255'];
@@ -5683,7 +5684,7 @@ export default function App() {
   // arena colours fly out, twinkle as they go and drift down as they fade, like a sparkler. Transforms and opacity
   // only, one small element per sparkle, gone in under a second (skipped for reduce-motion; fewer on the low tier).
   useEffect(() => {
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (PHONE || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     const COLORS = ['#ffffff', '#fff2b0', '#ffd35a', '#f5b942', '#e0529c', '#a874ff', '#4ea8ff', '#cfe0ff'];
     const onDown = (e: PointerEvent) => {
       if (e.button !== 0) return;
@@ -5831,12 +5832,13 @@ export default function App() {
     const splash = document.getElementById('splash');
     const warm = Promise.all([spaceWarm, (async () => {
       warmPlanets();
+      if (PHONE) return;   // they show pictures of the scenes
       const first = HEROES.map((h) => [[...h.events].sort((x, y) => (EVENT_SCHEDULE[x.id]?.day ?? 0) - (EVENT_SCHEDULE[y.id]?.day ?? 0))[0]?.id ?? '', CURSOR_HEX[h.theme]] as [string, string]);
       await import('./three/eventStage').then((m) => m.warmStages([...first, ['trophy', '#ffd35a'], ['meal', '#f5b942'], ['seal', '#b4233f']])).catch(() => {});
     })()]);
     if (splash) { try { audioFX.prepare(); } catch { /* no audio device */ } }
     warm.then(() => setSceneReady(true));
-    const sceneFallback = window.setTimeout(() => setSceneReady(true), !splash ? 0 : splash.classList.contains('is-quick') ? 2000 : 4200);
+    const sceneFallback = window.setTimeout(() => setSceneReady(true), !splash ? 0 : splash.classList.contains('is-quick') ? 500 : PHONE ? 1600 : 4200);
     return () => { clearTimeout(id); clearTimeout(sceneFallback); clearTimeout(assetsCap); };
   }, []);
   // The HTML intro (index.html) shows for at least INTRO_MIN, and keeps spinning until the logo and
@@ -5847,7 +5849,8 @@ export default function App() {
     if (!gateReady) return;
     const s = document.getElementById('splash');
     if (!s) { setIntroDone(true); return; }
-    const INTRO_MIN = 2300;   // long enough to watch the black hole form
+    // long enough to watch the black hole form; going straight in there is none
+    const INTRO_MIN = s.classList.contains('is-quick') ? 0 : PHONE ? 1600 : 2300;
     const started = (window as Window & { __introStart?: number }).__introStart ?? 0;
     const wait = Math.max(0, INTRO_MIN - (performance.now() - started));
     let removeId = 0, revealId = 0;

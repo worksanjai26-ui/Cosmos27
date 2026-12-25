@@ -3,6 +3,18 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <script>
+      // Phones and tablets get the light version of every effect (class `phone`; src/phone.ts): set before anything is drawn
+      if (window.matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 900) document.documentElement.classList.add('phone');
+      // Straight onto the site, without the launch page: back from Google sign-in, already in (this tab), or signed in on this
+      // device (src/siteSwitch.ts, peekSkipGate, reads it)
+      window.__straightIn = (function () {
+        try {
+          if (/[?&](code|error)=/.test(location.search) || sessionStorage.getItem('optimus27.entered') === '1') return true;
+          return [localStorage, sessionStorage].some(function (s) { return Object.keys(s).some(function (k) { return /^sb-.+-auth-token$/.test(k) && /access_token/.test(s.getItem(k) || ''); }); });
+        } catch (e) { return false; }
+      })();
+    </script>
     <title>COSMOS'27 · KPR Institute of Engineering and Technology</title>
     <!-- Typography: Michroma (the logo's lettering) for titles, figures and small spaced labels, Geist for text, Geist Mono for codes,
          Bai Jamjuree for the certificate only. Bold is never faked. -->
@@ -99,8 +111,8 @@
       </div>
     </div>
     <script>
-      // Already entered the site in this tab: the short cover, not the black hole
-      try { if (sessionStorage.getItem('optimus27.entered') === '1') document.getElementById('splash').classList.add('is-quick'); } catch (e) {}
+      // Going straight in: the short cover, not the black hole
+      if (window.__straightIn) document.getElementById('splash').classList.add('is-quick');
       window.__introStart = performance.now();
       (function () {
         var sp = document.getElementById('splash'), pct = document.getElementById('sp-pct'), cv = document.getElementById('sp-sky');
