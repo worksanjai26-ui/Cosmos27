@@ -3,7 +3,7 @@ import { DeepSky } from './sky';
 import Space from './Space';
 import Pointer from './Pointer';
 import { createPortal } from 'react-dom';
-import { OrbMorph } from './orbMorph';
+import WorldStage from './WorldStage';
 import {
   Globe,
   Zap,
@@ -5774,7 +5774,7 @@ export default function App() {
   // requestAnimationFrame) is used so it also fires on a hidden/background tab.
   const [mount3D, setMount3D] = useState(false);
   const heroTitleRef = useRef<HTMLHeadingElement>(null);   // home hero "COSMOS'27"
-  const rosterRef = useRef<HTMLElement>(null);   // the worlds section, where the particle swarm runs
+  const rosterRef = useRef<HTMLElement>(null);   // the worlds section
   const burstRef = useRef<HTMLDivElement>(null);           // the title that flies in on ENTER
   useEffect(() => {
     // The entry insignia's onLoad mounts the 3D scene once the logo has painted, so the
@@ -6897,8 +6897,6 @@ export default function App() {
             {/* Events / roster: one row per leader. Boards alternate right / left; on laptops and desktops each
                 leader's picture stands in the open half beside its board (plain images: they scroll with the page). */}
             <section id="roster" ref={rosterRef} className="roster-sec relative scroll-mt-24">
-              {/* the dots that turn into each world as it scrolls into the middle of the screen (laptops and up) */}
-              <OrbMorph sectionRef={rosterRef} />
               {/* Backdrop: the shared Cybertron night scene (CybertronWorld) — the leaders stand in front of the city.
                   Only a soft glow of the section's own sits on it, faded out at the edges so nothing draws a line. */}
               <div className="roster-glow absolute inset-0 pointer-events-none" aria-hidden="true" />
@@ -6911,8 +6909,6 @@ export default function App() {
                   <p className="text-slate-300 text-sm sm:text-base">
                     Every event of COSMOS'27 lives in one of four worlds. Scroll to explore them, or step into a world to see its events.
                   </p>
-                  {/* where the swarm rests as a dotted line before the first world forms */}
-                  <div data-orb-line className="hidden lg:block h-10 mt-4" aria-hidden="true" />
                 </div>
 
                 {(() => {
@@ -6942,13 +6938,13 @@ export default function App() {
                   const curHex = CURSOR_HEX[heroByKey(cur.key)!.theme];
                   return (<>
                     {/* Laptops and up: a scroll stage, pinned while the visitor scrolls through it. On the left the
-                        dots take the shape of the world being read; on the right one board stays put and only its
-                        contents change. Each world has an equal share of the scroll; the names under the dots jump to one. */}
+                        world being read is drawn live; on the right one board stays put and only its
+                        contents change. Each world has an equal share of the scroll; the names under it jump to one. */}
                     <div ref={rosterStageRef} className="rs-stage hidden lg:block relative" style={{ height: `calc(100svh - 5rem + ${(STAGE_ORDER.length - 1) * 80}svh)` }}>
                       <div className="sticky top-20 h-[calc(100svh-5rem)] grid grid-cols-[minmax(0,1fr)_minmax(0,min(52%,760px))] gap-8 items-center py-6" style={{ ['--c' as string]: curHex } as React.CSSProperties}>
                         <div data-stage-row={cur.key} className="relative h-full min-h-0">
-                          {/* the swarm (OrbMorph) forms this world here */}
-                          <div className="roster-bot absolute inset-x-0 top-10 bottom-20" aria-hidden="true" />
+                          {/* this world, drawn live (WorldStage) */}
+                          <WorldStage world={cur.key as ArenaKey} />
                           {/* which world this is: the four planets strung on one orbit, the current one grown and ringed */}
                           <div className="wk4" role="img" aria-label={`World ${rosterIdx + 1} of ${STAGE_ORDER.length}`}>
                             {STAGE_ORDER.map(({ key }, i) => (

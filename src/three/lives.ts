@@ -140,7 +140,7 @@ export const supernova: PlaceMaker = ({ u, on, sky, many }) => {
     side.crossVectors(th.at, th.way);
     p.copy(th.at).addScaledVector(th.way, k * th.len).addScaledVector(side, Math.sin(k * 9 + th.bend) * 0.07 + Math.sin(k * 23 + th.bend * 2) * 0.022 + (R() - 0.5) * w).normalize()
       .multiplyScalar(th.depth + Math.sin(k * 14 + th.bend) * 0.035 + (R() - 0.5) * w);
-    return [0.2 + R() * R() * 2.2, th.hex, 0.95 * (1 - Math.abs(k) * 1.2)];
+    return [0.2 + R() * R() * 2.2, th.hex, 0.34 * (1 - Math.abs(k) * 1.2)];
   }, `
     float e = out_(0.75 + r * 0.5) * 1.12, back = pull * pull * (0.6 + 0.4 * r);
     p = turn(p, time * 0.018 + back * 3.0) * e * mix(1.0, 0.25, back);
@@ -160,7 +160,13 @@ export const supernova: PlaceMaker = ({ u, on, sky, many }) => {
       float edge = r + (n - 0.35) * 0.55, s = smoothstep(0.42, 0.9, edge) * smoothstep(1.22, 0.92, edge), young = exp(-boom * 0.9);
       vec3 c = mix(vec3(1.0, 0.42, 0.20), vec3(0.24, 0.46, 0.55), smoothstep(0.6, 1.15, n2 + 0.25 * sin(th * 3.0)) * (1.0 - young));
       float inside = exp(-r * r * 3.2) * (0.3 + n);
-      vec3 col = c * s * (0.06 + n * n2 * 1.25) * (1.0 + 2.0 * young) + vec3(0.95, 0.42, 0.16) * inside * (0.3 + 1.6 * young);
+      // torn threads: where two fields of the painted clouds cross their middle value, drawn out along the blast
+      vec2 dir = q / max(r, 0.001); float bend = (n - 0.35) * 0.5;
+      float a1 = dot(texture2D(map, q * 0.62 + bend * 0.35 + 0.15).rgb, vec3(0.75)), a2 = dot(texture2D(map, dir * (0.55 + r * 0.16) + bend * 0.25).rgb, vec3(0.75)), a3 = dot(texture2D(map, q.yx * 1.25 - bend * 0.4).rgb, vec3(0.75));
+      float th1 = pow(max(1.0 - abs(a1 - 0.36) * 9.0, 0.0), 2.0), th2 = pow(max(1.0 - abs(a2 - 0.36) * 8.0, 0.0), 2.0), th3 = pow(max(1.0 - abs(a3 - 0.36) * 9.0, 0.0), 2.0);
+      float torn = (th1 * 0.8 + th2 * 0.7 + th3 * 0.6) * smoothstep(0.22, 0.62, edge) * smoothstep(1.24, 0.95, edge);
+      vec3 col = c * s * (0.05 + n * n2 * 0.85) * (1.0 + 2.6 * young) + mix(c, vec3(1.0, 0.60, 0.26), 0.45) * torn * (0.30 + 1.3 * young) + vec3(0.95, 0.42, 0.16) * inside * (0.3 + 1.6 * young);
+      col *= mix(0.42, 1.0, max(smoothstep(1.15, 0.6, abs(vP.x)), young));   // dimmer at the sides, where the words are
       gl_FragColor = vec4(col * smoothstep(1.4, 1.1, r) * smoothstep(1.7, 1.45, length(vP)) * on * (1.0 - smoothstep(0.5, 1.0, pull)), 1.0);
     }`, uniforms, -4);
   // the flash, with its cross of light, and the shock wave running out through space
@@ -237,7 +243,7 @@ export const nebula: PlaceMaker = ({ u, on, sky, many, photo }) => {
     p.xy = mat2(cs, sn, -sn, cs) * p.xy * f; p.z += sin(f * 3.1416) * (fract(r * 57.3) - 0.35) * 0.9;
     // settled, it still streams a little way out from the pupil
     p.xy += normalize(q.xy + 0.0001) * 0.012 * sin(time * 0.5 + r * 40.0) * f;
-    float done = smoothstep(5.0, 8.5, t); a = smoothstep(0.0, 0.05, f) * mix(1.5, 0.09 + 0.1 * sin(time * (0.7 + r) + r * 70.0), done);
+    float done = smoothstep(3.6, 6.2, t); a = smoothstep(0.0, 0.05, f) * mix(0.75, 0.05 + 0.06 * sin(time * (0.7 + r) + r * 70.0), done);
     tint = mix(vec3(1.5, 1.25, 1.35), vec3(1.0), f);`, uniforms, R);
   const m1 = dust.material as THREE.ShaderMaterial;
   m1.vertexShader = m1.vertexShader.replace('void main()', 'uniform float t;\n  void main()');
@@ -254,7 +260,7 @@ export const nebula: PlaceMaker = ({ u, on, sky, many, photo }) => {
     void main() {
       float r = length(vP); if (r > 1.0) discard;
       float an = atan(vP.y, vP.x), soft = dot(texture2D(map, vP * 0.22 + 0.4).rgb, vec3(0.75));
-      float front = (t - 2.4) * 0.31, seen = smoothstep(0.0, 0.34, front - r * 0.85 - soft * 0.25);
+      float front = (t - 1.5) * 0.36, seen = smoothstep(0.0, 0.34, front - r * 0.85 - soft * 0.25);
       if (seen <= 0.0) discard;
       // the gas breathes: it is pushed about by less than its own detail, and light runs out through it
       vec2 q = vP + vec2(sin(vP.y * 9.0 + time * 0.35), cos(vP.x * 8.0 - time * 0.3)) * 0.0035 * smoothstep(0.05, 0.3, r);

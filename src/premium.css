@@ -3,8 +3,8 @@
  *  No flat bright cards, no chunky keys, no drawn characters.
  * ------------------------------------------------------------------ */
 :root {
-  --pm-glass: linear-gradient(180deg, rgba(24,27,41,.74), rgba(9,11,19,.84));
-  --pm-line: rgba(255,255,255,.11);
+  --pm-glass: linear-gradient(180deg, rgba(27,31,58,.96), rgba(11,13,28,.97));
+  --pm-line: rgba(150,172,255,.26);
   --pm-shade: 0 30px 60px -36px rgba(0,0,0,.95);
   --pm-steel: linear-gradient(180deg, #ffffff 8%, #dfe4ee 46%, #9aa3b6 100%);
 }
@@ -138,7 +138,7 @@ html body .rs-board-go { padding: .8rem 1.1rem .8rem 1.3rem; border-radius: 10px
   background: linear-gradient(180deg, #fff, color-mix(in srgb, var(--c) 34%, #d3d9e4)); box-shadow: inset 0 1px 0 #fff, 0 14px 28px -18px #000; }
 html body .rs-board-go svg { color: #0c0f18; }
 html body .faq-item, html body .faq-item:not(.is-open):hover { border-radius: 14px; border-color: transparent; background: var(--pm-glass); box-shadow: inset 0 0 0 1px var(--pm-line); }
-html body .faq-item.is-open, html body .faq-item.is-open:hover { background: linear-gradient(180deg, rgba(30,34,51,.82), rgba(10,12,21,.88)); box-shadow: inset 0 0 0 1px rgba(255,255,255,.2); }
+html body .faq-item.is-open, html body .faq-item.is-open:hover { background: linear-gradient(180deg, #262c56, #10132a); box-shadow: inset 0 0 0 1px rgba(168,186,255,.46); }
 html body .faq-item .faq-num, html body .faq-item:not(.is-open):hover .faq-num, html body .faq-item.is-open .faq-num { font-family: var(--cz-title); font-size: 1.2rem; font-weight: 500; letter-spacing: 0; background-image: linear-gradient(180deg, #e9edf6, #8f98ab); }
 html body .faq-item .faq-key, html body .faq-item.is-open .faq-key { color: #dfe4ee; }
 html body .pz-orbit { border-radius: 18px; background: var(--pm-glass); box-shadow: inset 0 0 0 1px var(--pm-line), var(--pm-shade); }
@@ -479,3 +479,22 @@ html body .adm header { background-color: #03060f; }
 }
 /* the nebula's and the galaxy's pictures fill their own frame: shown whole, so they stay clear of the name beside them */
 .wk-pic:is(.wk-pic-nebula, .wk-pic-bigbang) .wp-pic { left: -20%; top: -20%; width: 140% !important; height: 140% !important; }
+
+/* ---- the world drawn live beside its board on the home page (WorldStage.tsx) ---- */
+.wstage { position: absolute; left: -7%; right: -5%; top: 1.6rem; bottom: 3rem; pointer-events: none; }
+.wstage-canvas, .wstage img { position: absolute; inset: 0; width: 100%; height: 100%; }
+.wstage-canvas { opacity: 0; transition: opacity .6s ease; }
+.wstage img { object-fit: contain; transition: opacity .6s ease; }
+.wstage.is-live .wstage-canvas { opacity: 1; }
+.wstage.is-live img { opacity: 0; }
+
+/* ---- boxes: solid and deep, with the colour of their world, never see-through grey ---- */
+html body .rs-board { border-radius: 18px; background: radial-gradient(120% 95% at 0% 0%, color-mix(in srgb, var(--c) 24%, transparent), transparent 66%), linear-gradient(180deg, rgba(23,26,50,.95), rgba(9,11,24,.96)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c) 42%, transparent), 0 34px 70px -40px color-mix(in srgb, var(--c) 60%, #000); }
+html body .rs-board::before { width: 3px; }
+html body .rs-board > div > p:not(.rs-board-k) { color: #dde3f2; }
+html body .rs-rail button { color: #b4bdd4; }
+html body .leader-page .hud-box { background: linear-gradient(180deg, color-mix(in srgb, var(--c, #8fb0ff) 58%, transparent), color-mix(in srgb, var(--c, #8fb0ff) 22%, transparent)); }
+html body .leader-page .hud-box-in { background: linear-gradient(180deg, #1b1f3d, #0c0e1f); }
+html body .leader-page .brief-card > .hud-box-in { background: linear-gradient(180deg, rgba(14,16,34,.93), rgba(8,9,21,.95)); }
+html body .cid-badge { background: radial-gradient(120% 70% at 80% 0%, rgba(111,155,255,.36), transparent 70%), linear-gradient(180deg, #232a50, #0d1024); }
+html body .guest-frame { box-shadow: inset 0 0 0 1px var(--pm-line); }
