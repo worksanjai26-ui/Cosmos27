@@ -487,7 +487,6 @@ export const HEROES: Hero[] = [
         desc: 'How autonomous systems, from self-driving vehicles to drones and robots, are attacked and defended: the threats to their sensors, networks and control systems, and the security practices that keep them safe. Hands-on, with a certificate on completion.',
         rules: [
           'Bring your own laptop',
-          'Limited seats',
           'Certificate on full attendance'
         ]
       },
@@ -502,7 +501,7 @@ export const HEROES: Hero[] = [
           { label: 'Resource person', value: 'Mr. NAVEENKUMAR M, Assistant Professor' }
         ],
         desc: 'Turn raw data into pictures people understand: choosing the right chart, cleaning and shaping data, and building clear, interactive dashboards step by step. Hands-on, with a certificate on completion.',
-        rules: ['Bring your own laptop', 'Limited seats', 'Certificate on full attendance']
+        rules: ['Bring your own laptop', 'Certificate on full attendance']
       }
     ]
   },
@@ -4941,8 +4940,8 @@ type TlGroup = { label: string; items: string[] };
 type TlItem = { when: string; title: string; text?: string; times?: [string, string][]; groups?: TlGroup[]; seats?: boolean };
 
 const KEY_DATES: TlItem[] = [
-  { when: '25 Dec', title: 'Website launch', text: 'The site goes live and passes open for booking. Book early: workshop seats are limited.' },
-  { when: 'Book early', title: 'Limited seats available', text: 'Every event has a fixed number of seats.', seats: true },
+  { when: '25 Dec', title: 'Website launch', text: 'The site goes live and passes open for booking.' },
+  { when: 'Passes', title: 'Book your pass', text: 'One pass covers the events you want to join.', seats: true },
   {
     when: '11 Feb', title: 'Day 1',
     times: [['09:30 AM', 'Inauguration'], ['10:30 AM', 'Hackathon']],
@@ -4992,16 +4991,14 @@ function SectionLabel({ n, children }: { n?: string; children: React.ReactNode }
 }
 
 // One rail. The fill and the lit nodes follow the scroll position directly (no React state per frame).
-// The notice under "Limited seats available": the hackathon's number of slots, and the way to act on it.
-const HACKATHON_SLOTS = 500;
+// The notice under "Book your pass": whether registrations are open, and the way to act on it.
 function SeatsNotice({ onRegister }: { onRegister?: () => void }) {
   const closed = registrationsClosed();
   return (
     <div className="dl">
-      <span className="dl-n"><b>{HACKATHON_SLOTS}</b>slots</span>
       <div className="dl-b">
-        <p className="dl-t"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 22.5 21H1.5Z" /><path d="M12 10v5M12 17.8v.2" /></svg>{closed ? 'Registrations closed' : 'Limited seats available'}</p>
-        <p className="dl-s">{closed ? 'New passes can no longer be booked.' : `The hackathon has ${HACKATHON_SLOTS} slots. Book your pass before they fill up.`}</p>
+        <p className="dl-t">{closed && <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 22.5 21H1.5Z" /><path d="M12 10v5M12 17.8v.2" /></svg>}{closed ? 'Registrations closed' : 'Registrations open'}</p>
+        <p className="dl-s">{closed ? 'New passes can no longer be booked.' : 'Choose your pass and register online.'}</p>
         {onRegister && !closed && <button type="button" onClick={onRegister} className="dl-go">Register now<ChevronRight aria-hidden="true" /></button>}
       </div>
     </div>
