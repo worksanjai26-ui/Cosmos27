@@ -136,7 +136,7 @@ test('hackathon: team of 3-4, names must match, one team per person', async () =
   await fails(rpc('asha', 'submit_registration', 'hackathon', null, 'Bad', JSON.stringify([{ id: b, name: 'NOT BEN' }, { id: c, name: 'CARA S' }]), null), /do not match/);
   await fails(rpc('asha', 'submit_registration', 'hackathon', null, 'X', JSON.stringify([{ id: b, name: 'BEN K' }]), null), /team name/);
   const reg = await rpc('asha', 'submit_registration', 'hackathon', null, 'Cyber Knights', JSON.stringify([{ id: b, name: 'BEN K' }, { id: c, name: 'CARA S' }]), null);
-  assert.equal(reg.amount, 1497);   // price is worked out on the server: 3 x 499
+  assert.equal(reg.amount, 1767);   // price is worked out on the server: 3 x 589 (499 + 18% GST, rounded up)
   assert.equal((await as('ben', 'select * from public.registrations')).length, 1);   // a member can see the team
   assert.equal((await as('dev', 'select * from public.registrations')).length, 0);
   // ben is already in a team: neither he nor anyone adding him can double-book
@@ -155,8 +155,12 @@ test('one-day pass: pick events on your day, one of each kind', async () => {
   await fails(rpc('dev', 'submit_registration', 'oneday', 0, null, null, ['poster', 'presentation-4']), /at most 1 presentation/);
   await fails(rpc('dev', 'submit_registration', 'oneday', 0, null, null, ['hackathon']), /not available/);
   await fails(rpc('dev', 'submit_registration', 'oneday', 0, null, JSON.stringify([{ id: 'x', name: 'y' }]), ['poster']), /Only the hackathon/);
+  // one of every kind has to be chosen: the first kind left out is named
+  await fails(rpc('dev', 'submit_registration', 'oneday', 0, null, null, ['workshop-core', 'quiz-fun']), /Choose at least one presentation/);
+  await fails(rpc('dev', 'submit_registration', 'oneday', 0, null, null, ['poster']), /Choose at least one workshop/);
+  await fails(rpc('dev', 'submit_registration', 'oneday', 0, null, null, ['poster', 'workshop-core']), /Choose at least one non-technical event/);
   const reg = await rpc('dev', 'submit_registration', 'oneday', 0, null, null, ['poster', 'workshop-core', 'quiz-fun']);
-  assert.equal(reg.amount, 299);
+  assert.equal(reg.amount, 353);
   const mine = await rpc('dev', 'my_pass');
   assert.deepEqual(mine.events.map((e) => e.event_id).sort(), ['poster', 'quiz-fun', 'workshop-core']);
   await fails(rpc('dev', 'submit_registration', 'twoday', null, null, null, ['poster']), /already hold a fest pass/);
@@ -168,11 +172,11 @@ test('two-day pass: two of each kind; exclusive: everything but the hackathon', 
   await fails(rpc('eli', 'submit_registration', 'twoday', null, null, null, ['poster', 'presentation-4']), /one presentation event on each day/);
   await fails(rpc('eli', 'submit_registration', 'twoday', null, null, null, ['paper', 'photography', 'quiz-fun']), /one non-technical event on each day/);
   const two = await rpc('eli', 'submit_registration', 'twoday', null, null, null, ['poster', 'paper', 'gaming', 'quiz-fun', 'workshop-core', 'workshop-track-2']);
-  assert.equal(two.amount, 399);
+  assert.equal(two.amount, 471);
   await addUser('fay', 'fay@x.test');
   await rpc('fay', 'issue_optimus_id', 'FAY T', '9876543210', 'KPR');
   const ex = await rpc('fay', 'submit_registration', 'exclusive', null, null, null, null);
-  assert.equal(ex.amount, 499);
+  assert.equal(ex.amount, 589);
   assert.equal((await rpc('fay', 'my_pass')).events.length, 9);   // every event but the hackathon (2 workshops)
 });
 
@@ -533,12 +537,12 @@ test('certificates: ID and name must match, feedback comes first, and only atten
   assert.deepEqual(ids(await feedback(await idOf('ben'), 'BEN K')), ['hackathon']);
 
   // hackathon pass and a fest pass together: the attended ones of both sets
-  await rpc('ben', 'submit_registration', 'oneday', 1, null, null, ['paper', 'gaming']);
+  await rpc('ben', 'submit_registration', 'oneday', 1, null, null, ['paper', 'gaming', 'workshop-track-2']);
   await attend('ben', 'gaming', 1);
   const ben = await claim(await idOf('ben'), 'BEN K');
   assert.deepEqual(ben.passes, ['hackathon', 'oneday']);
   assert.deepEqual(ids(ben), ['gaming', 'hackathon']);
-  assert.deepEqual(missed(ben), ['paper']);
+  assert.deepEqual(missed(ben).sort(), ['paper', 'workshop-track-2']);
 
   // no pass yet: no events, and no feedback form
   await rpc('rando', 'issue_optimus_id', 'RANDO Q', '9876543210', 'KPR');
@@ -725,4 +729,24 @@ test('site switches: anyone reads them, only admins flip them; closed registrati
   assert.equal((await rpc('admin', 'admin_set_site_flag', 'registrations_closed', true)).registrations_open, false);
   await fails(rpc('cara', 'submit_registration', 'oneday', 0, null, null, ['poster']), /Registrations are closed/);
   assert.equal((await rpc('admin', 'admin_set_site_flag', 'registrations_closed', false)).registrations_open, true);
+});
+
+test('accounts with an old OPT27 ID get a new Cosmos ID when the schema runs again; nobody else changes', async () => {
+  const cara = await idOf('cara'), benRegs = await as('admin', 'select registration_id from public.registration_members where user_id = $1', [users.ben.id]);
+  await db.query("update public.profiles set optimus_id = 'OPT27-00003' where user_id = $1", [users.ben.id]);
+  await db.query("update public.profiles set optimus_id = 'OPT27-00007' where user_id = $1", [users.dev.id]);
+  await db.query(`insert into public.feedback (user_id, optimus_id, name, rating, recommend) values ($1, 'OPT27-00003', 'BEN K', 5, 'yes')
+    on conflict (user_id) do update set optimus_id = excluded.optimus_id`, [users.ben.id]);
+  const sql = readFileSync(new URL('../supabase/schema.sql', import.meta.url), 'utf8');
+  await db.exec(sql);
+  const ben = await idOf('ben'), dev = await idOf('dev');
+  assert.match(ben, /^COS27-[1-9][0-9]{3}$/);
+  assert.match(dev, /^COS27-[1-9][0-9]{3}$/);
+  assert.notEqual(ben, dev);
+  assert.equal(await idOf('cara'), cara);
+  assert.equal((await db.query('select optimus_id from public.feedback where user_id = $1', [users.ben.id])).rows[0].optimus_id, ben);
+  assert.deepEqual(await as('admin', 'select registration_id from public.registration_members where user_id = $1', [users.ben.id]), benRegs);
+  assert.equal((await rpc('ben', 'issue_optimus_id', 'BEN K', '9876543210', 'KPR')).optimus_id, ben);
+  await db.exec(sql);
+  assert.equal(await idOf('ben'), ben);   // a second run changes nothing
 });

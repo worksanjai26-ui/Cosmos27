@@ -3,7 +3,7 @@
    off screen (the class `cz-off`, see index.css); it starts again, from where it was, as it comes back. New copies
    (a section that re-rendered) are picked up on the next scan. */
 const LOOPS = [
-  '.pass-deck', '.cz-divider',
+  '.pass-deck', '.cz-divider', '.tl-rail', '.h24', '.sat', '.guest-frame', '.sp-convoy', '.prize-in',
   '.pv-conduit', '.cz-sunglow', '.tk', '.dl'
 ].join(',');
 

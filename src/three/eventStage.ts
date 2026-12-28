@@ -16,7 +16,7 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { canvasTexture, disposeTree, keepShaders, metal, smooth, Tier, EventScene } from './kit';
 import { SCENES } from './scenes';
-import { restMoment } from '../pageSwitch';
+import { view as page } from '../pageSwitch';
 
 const tierNow = (): Tier => {
   const c = document.documentElement.classList;
@@ -137,19 +137,10 @@ const built = new Map<string, Built>();
 const KEEP = 14;                                // every scene there is; a weak phone keeps fewer
 const drop = (b: Built) => { disposeTree(b.stand.group); disposeTree(b.item.root); };
 
-/** Builds the scenes a page opens with once, out of sight, so opening that page finds their shaders ready. */
-export async function warmStages(list: [id: string, accent: string][]) {
-  for (const [id, accent] of list) {
-    await restMoment();
-    if (current) return;                       // one is on screen already: leave it alone
-    if (studio === undefined) { studio = makeStudio(tierNow()); await restMoment(); if (current) return; }
-    const box = document.createElement('div');
-    await new Promise<void>((done) => { const h = mountEventStage(box, id, accent, done, true); if (!h) done(); else setTimeout(done, 5000); });
-    if (current && box.contains(studio?.renderer.domElement ?? null)) current.dispose();
-  }
-}
+/** Makes the renderer and its light ahead of the first scene, so the two are not made in one long step. */
+export const prepareStudio = () => { if (studio === undefined) studio = makeStudio(tierNow()); };
 
-export function mountEventStage(host: HTMLElement, eventId: string, accentHex: string, shown: () => void, warming = false): StageHandle | null {
+export function mountEventStage(host: HTMLElement, eventId: string, accentHex: string, shown: () => void): StageHandle | null {
   const build = SCENES[eventId];
   if (!build) return null;
   const tier = tierNow();
@@ -190,12 +181,15 @@ export function mountEventStage(host: HTMLElement, eventId: string, accentHex: s
   const frameGap = tier === 'low' ? 1000 / 31 : 0;
   const target = new THREE.Vector3(...item.view.target);
 
-  let visible = true, alive = true, ready = false, raf = 0, last = 0, clock = 0, slow = 0, frames = 0;
+  // the clock starts past the glide-in: the scene's picture is already on the page, and the live scene takes its place
+  let visible = true, alive = true, ready = false, raf = 0, last = 0, clock = 1.5, slow = 0, frames = 0;
   let yaw = 0, pitch = 0, dragging = false, px = 0, py = 0;
   let spinX = 0, pulse = 0, moved = 0, touchEnds = 0, playUntil = 0, scrolled = 0;
   const pointer = new THREE.Vector2();
   let hovering = false;
   const ray = new THREE.Raycaster();
+
+  let middle = 0;   // where the scene's middle is on the page; measured when its size changes, not on every frame
 
   const draw = (time: number) => {
     // a short glide in: the camera starts a little further out and to the side, then settles
@@ -208,8 +202,7 @@ export function mountEventStage(host: HTMLElement, eventId: string, accentHex: s
     const sway = frozen ? 0 : Math.sin(time * 0.34) * (item.view.sway ?? 0.22) * 1.25;
     // the camera leans as the page scrolls past, so the scene has depth even without a finger on it
     if (!frozen) {
-      const box = canvas.getBoundingClientRect();
-      const lean = THREE.MathUtils.clamp((box.top + box.height / 2) / window.innerHeight - 0.5, -0.6, 0.6);
+      const lean = THREE.MathUtils.clamp((middle - page.y) / page.h - 0.5, -0.6, 0.6);
       scrolled += (lean - scrolled) * 0.12;
     }
     const a = item.view.yaw + sway + yaw + (1 - intro) * -0.9 + scrolled * 0.35;
@@ -233,6 +226,7 @@ export function mountEventStage(host: HTMLElement, eventId: string, accentHex: s
   const size = () => {
     const w = host.clientWidth, h = host.clientHeight;
     if (!w || !h || !ready) return;
+    middle = host.getBoundingClientRect().top + window.scrollY + h / 2;
     // giving a canvas its size again makes the browser build it again, even when nothing changed
     if (renderer.getPixelRatio() !== ratio) renderer.setPixelRatio(ratio);
     const was = renderer.getSize(new THREE.Vector2());
@@ -323,7 +317,6 @@ export function mountEventStage(host: HTMLElement, eventId: string, accentHex: s
     ready = true;
     keepShaders(renderer);
     host.appendChild(canvas);
-    if (warming) { draw(0); keepShaders(renderer); shown(); return; }   // one picture nobody sees: shadows and textures too
     size();
     keepShaders(renderer);
     run();

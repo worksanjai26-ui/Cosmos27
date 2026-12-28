@@ -37,6 +37,13 @@ export const PASS_QUOTA: Record<'oneday' | 'twoday', Record<'presentation' | 'wo
   twoday: { presentation: 2, workshop: 2, nontech: 2 }
 };
 
+/* What a pass costs, before GST. People always see and pay the final price: GST added, then rounded up to a whole
+   rupee for each person (a team pays that times its members). supabase/schema.sql works the amount out the same way
+   (v_gst and v_price in submit_registration), so change both together. With GST_PERCENT = 0 no GST is mentioned. */
+export const GST_PERCENT = 18;
+export const PASS_BASE = { hackathon: 499, exclusive: 499, twoday: 399, oneday: 299 } as const;
+export const finalPrice = (pass: keyof typeof PASS_BASE) => Math.ceil((PASS_BASE[pass] * (100 + GST_PERCENT)) / 100);
+
 const PASS_NAME: Record<string, string> = {
   hackathon: 'Hackathon Pass', exclusive: 'Exclusive Pass', twoday: 'Two-Day Pass', oneday: 'One-Day Pass'
 };

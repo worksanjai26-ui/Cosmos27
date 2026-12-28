@@ -40,12 +40,12 @@ the arenas, pick a fest pass and register.
 
 - **Fest passes** with an in-page registration form (hackathon teams register together):
 
-  | Pass | Price | Covers |
+  | Pass | Price (GST included) | Covers |
   |---|---|---|
-  | Hackathon Pass | ₹499 per member | 24-hour hackathon, teams of 3–4 with a mentor |
-  | Exclusive Pass | ₹499 per person | Every event except the hackathon, both days |
-  | Two-Day Pass | ₹399 per person | 2 presentations, 2 workshops, 2 non-technical events |
-  | One-Day Pass | ₹299 per person | 1 presentation, 1 workshop, 1 non-technical event on one day |
+  | Hackathon Pass | ₹589 per member | 24-hour hackathon, teams of 3–4 with a mentor |
+  | Exclusive Pass | ₹589 per person | Every event except the hackathon, both days |
+  | Two-Day Pass | ₹471 per person | 2 presentations, 2 workshops, 2 non-technical events |
+  | One-Day Pass | ₹353 per person | 1 presentation, 1 workshop, 1 non-technical event on one day |
 
 - **Cosmos ID & My Pass** (`/#mypass`) — a personal fest ID (e.g. `COS27-4821`) with a
   renewing QR code for gate and event check-in, plus your booked events and attendance. See [Sign-in, registration, QR attendance and certificates](#sign-in-registration-qr-attendance-and-certificates).

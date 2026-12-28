@@ -1,4 +1,4 @@
-/* One scene per event, keyed by the event's id in src/App.tsx (HEROES), and three for other pages. An event without
+/* One scene per event, keyed by the event's id in src/App.tsx (HEROES), and the food page's meal. An event without
    an entry here shows its arena's planet instead. */
 import type { SceneBuilder } from '../kit';
 import { hackathon } from './hackathon';
@@ -11,8 +11,6 @@ import { dataverse } from './dataverse';
 import { freefire } from './freefire';
 import { auction } from './auction';
 import { photography } from './photography';
-import { trophy } from './trophy';
-import { seal } from './seal';
 import { meal } from './meal';
 
 export const SCENES: Record<string, SceneBuilder> = {
@@ -26,8 +24,6 @@ export const SCENES: Record<string, SceneBuilder> = {
   gaming: freefire,
   'quiz-fun': auction,
   photography,
-  // not events: the prize pool, the certificate page and the food page
-  trophy,
-  seal,
+  // not an event: the food page
   meal
 };

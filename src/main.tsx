@@ -2,6 +2,7 @@ import React, { Suspense, lazy } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import App from './App';
 import Maintenance from './Maintenance';
+import { SKY_STILL } from './Space';
 import { BACKEND_ENABLED, fetchSiteStatus } from './backend';
 import { restoreReturnHash } from './supabase';
 import { SITE_EVENT, PAGE_EVENT, SKIP_GATE_KEY, siteStatus, STAFF_VIEW_KEY } from './siteSwitch';
@@ -24,6 +25,8 @@ restoreReturnHash();
 // hosts without SPA rewrites, which is the reliable URL on GitHub Pages, served under a sub-path).
 const AdminPage = lazy(() => import('./AdminPage'));
 const ScanPage = lazy(() => import('./ScanPage'));
+// On this computer only (never in the published site): one-click practice sign-ins for the admin panel and the scanner.
+const TestBar = import.meta.env.DEV ? lazy(() => import('./TestBar')) : null;
 const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
 type Page = 'admin' | 'scan' | 'site';
 const pageOf = (): Page => {
@@ -56,6 +59,14 @@ const MaintenanceNote = () => (
   </div>
 );
 
+// The site's own short loading cover (App.tsx draws the same one), shown the moment "← SITE" is pressed.
+const Cover = () => (
+  <div className="site-cover" role="status" aria-label="Loading COSMOS'27">
+    <img src={base + '/assets/cosmos-mark.webp'} alt="" className="w-16 h-16 object-contain opacity-90" />
+    <span className="site-cover-bar"><i /></span>
+  </div>
+);
+
 let shown: Page | null = null;
 let showSeq = 0;
 const show = async (page: Page) => {
@@ -65,8 +76,10 @@ const show = async (page: Page) => {
   if (shown && page === 'site') {
     try { sessionStorage.setItem(SKIP_GATE_KEY, '1'); } catch { /* storage blocked */ }
     document.title = "COSMOS'27 · KPR Institute of Engineering and Technology";
+    root.render(<React.StrictMode><Cover /></React.StrictMode>);
   }
   shown = page;
+  if (page !== 'site') new Image().src = SKY_STILL;   // the site's background, ready for the way back
   if (page === 'site') {
     await refreshStatus();
     if (seq !== showSeq) return;   // another page was asked for meanwhile
@@ -83,6 +96,7 @@ const show = async (page: Page) => {
         : page === 'scan' ? <Suspense fallback={null}><ScanPage /></Suspense>
         : maintenanceForVisitor ? <Maintenance />
         : <>{siteStatus.maintenance && <MaintenanceNote />}<App /></>}
+      {TestBar && <Suspense fallback={null}><TestBar page={page} /></Suspense>}
     </React.StrictMode>
   );
 };

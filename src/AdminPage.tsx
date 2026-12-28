@@ -1,4 +1,6 @@
-import { ask, tell } from './formKit';
+import { ask, tell, CosmosIdField } from './formKit';
+import { Choose, Suggest } from './Choose';
+import SideScroll from './SideScroll';
 import { Note } from './Note';
 import React, { useState, useEffect, useRef } from 'react';
 import {
@@ -55,16 +57,9 @@ function GoTop() {
 }
 
 function Shell({ children, onSignOut }: { children: React.ReactNode; onSignOut?: () => void }) {
-  // The scrollbar track is always shown, so switching between a short and a long tab never shifts the panel sideways
-  // (on screens whose scrollbars take no space, e.g. phones, this changes nothing).
-  useEffect(() => {
-    const root = document.documentElement;
-    root.style.overflowY = 'scroll';
-    root.classList.add('adm-on');   // (a class, not html:has(.adm): that made every page re-check its styles on each change)
-    return () => { root.style.overflowY = ''; root.classList.remove('adm-on'); };
-  }, []);
   return (
     <div className="adm min-h-screen text-slate-100 font-sans">
+      <SideScroll />
       <header className="adm-head sticky top-0 z-10">
         <div className="relative max-w-7xl mx-auto px-4 h-16 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3">
@@ -244,10 +239,8 @@ function RegistrationsTab() {
           <Search className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
           <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search name, team, email, phone, college" className={`${input} pl-9`} />
         </div>
-        <select value={passFilter} onChange={(e) => setPassFilter(e.target.value as typeof passFilter)} className={`${input} sm:w-52`}>
-          <option value="all">All passes</option>
-          {PASSES.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-        </select>
+        <Choose<typeof passFilter> label="Filter by pass" value={passFilter} onChange={setPassFilter} className="sm:!w-52"
+          options={[{ value: 'all', label: 'All passes' }, ...PASSES.map((p) => ({ value: p.id, label: p.name }))]} />
         <button onClick={load} className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-slate-800 text-slate-300 hover:text-white text-xs font-mono">
           <RotateCcw className="w-3.5 h-3.5" /> REFRESH
         </button>
@@ -628,6 +621,31 @@ const shrinkImage = async (file: File, maxW: number, maxH: number): Promise<stri
   const webp = c.toDataURL('image/webp', 0.82);
   return webp.startsWith('data:image/webp') ? webp : c.toDataURL('image/png');
 };
+// Gallery photos: straight from a phone or a camera, any size. The server takes a preview of at most 300,000 characters
+// and a large version of at most 2,500,000, so each is saved a little smaller until it fits.
+const galleryPhoto = async (file: File): Promise<[string, string]> => {
+  if (file.size > 60 * 1024 * 1024) throw new Error('that photo is over 60 MB.');
+  const bmp = await createImageBitmap(file).catch(() => { throw new Error(/hei[cf]/i.test(file.type + file.name)
+    ? 'this browser cannot open iPhone HEIC photos. Save it as JPG first.' : 'could not open that picture. Use a JPG, PNG or WebP file.'); });
+  const fit = (max: number, limit: number) => {
+    const c = document.createElement('canvas'), x = c.getContext('2d');
+    for (let side = max; x && side > max / 3; side *= 0.8) {
+      const k = Math.min(1, side / bmp.width, side / bmp.height);
+      c.width = Math.max(1, Math.round(bmp.width * k));
+      c.height = Math.max(1, Math.round(bmp.height * k));
+      x.fillStyle = '#fff';   // JPEG has no see-through parts
+      x.fillRect(0, 0, c.width, c.height);
+      x.drawImage(bmp, 0, 0, c.width, c.height);
+      for (const q of [0.82, 0.7, 0.55]) {
+        let out = c.toDataURL('image/webp', q);
+        if (!out.startsWith('data:image/webp')) out = c.toDataURL('image/jpeg', q);   // browsers that cannot write WebP
+        if (out.length > 200 && out.length <= limit) return out;
+      }
+    }
+    throw new Error('could not make that photo small enough. Try another one.');
+  };
+  try { return [fit(640, 280_000), fit(1600, 1_600_000)]; } finally { bmp.close?.(); }
+};
 const newKey = () => Math.random().toString(36).slice(2, 10);
 
 const PICK = {
@@ -728,14 +746,13 @@ function GuestsEditor({ initial, onSaved }: { initial: Guest[]; onSaved: () => v
           With no guests saved, the site shows five "to be announced" cards: the chief guest and four more.
         </p>
       </div>
-      <datalist id="guest-tags">{GUEST_TAGS.map((t) => <option key={t} value={t} />)}</datalist>
       <div className="space-y-3">
         {rows.map((g, i) => (
           <div key={g.id} className="flex flex-col sm:flex-row gap-4 p-4 rounded-xl bg-slate-950 border border-slate-800">
             <ImagePick src={g.photo} onPick={(photo) => set(i, { photo })} label="PHOTO" />
             <div className="flex-1 grid sm:grid-cols-2 gap-3 content-start">
               <div><label className={label}>NAME</label><input className={input} value={g.name} onChange={(e) => set(i, { name: e.target.value })} placeholder="e.g. Thiru …" /></div>
-              <div><label className={label}>LABEL</label><input className={input} list="guest-tags" value={g.tag} onChange={(e) => set(i, { tag: e.target.value })} placeholder="Chief Guest" /></div>
+              <div><label className={label}>LABEL</label><Suggest className={input} label="Label" options={GUEST_TAGS} value={g.tag} onChange={(tag) => set(i, { tag })} placeholder="Chief Guest" /></div>
               <div className="sm:col-span-2"><label className={label}>DESIGNATION</label><input className={input} value={g.role} onChange={(e) => set(i, { role: e.target.value })} placeholder="e.g. Honourable Minister for Higher Education" /></div>
               <label className="sm:col-span-2 inline-flex items-center gap-2 text-xs font-mono text-slate-300">
                 <input type="checkbox" checked={g.revealed} onChange={(e) => set(i, { revealed: e.target.checked })} /> SHOW ON SITE (untick: "to be announced")
@@ -784,14 +801,13 @@ function SponsorsEditor({ initial, onSaved }: { initial: Sponsor[]; onSaved: () 
           Logos look best on a transparent or white background. With no sponsors saved, the site shows "slot open" patches.
         </p>
       </div>
-      <datalist id="sponsor-tiers">{SPONSOR_TIERS.map((t) => <option key={t} value={t} />)}</datalist>
       <div className="space-y-3">
         {rows.map((x, i) => (
           <div key={x.id} className="flex flex-col sm:flex-row gap-4 p-4 rounded-xl bg-slate-950 border border-slate-800">
             <ImagePick src={x.logo} onPick={(logo) => set(i, { logo })} shape="logo" label="LOGO" />
             <div className="flex-1 grid sm:grid-cols-3 gap-3 content-start">
               <div><label className={label}>NAME</label><input className={input} value={x.name} onChange={(e) => set(i, { name: e.target.value })} placeholder="Company name" /></div>
-              <div><label className={label}>TIER</label><input className={input} list="sponsor-tiers" value={x.tier} onChange={(e) => set(i, { tier: e.target.value })} placeholder="Title Sponsor" /></div>
+              <div><label className={label}>TIER</label><Suggest className={input} label="Tier" options={SPONSOR_TIERS} value={x.tier} onChange={(tier) => set(i, { tier })} placeholder="Title Sponsor" /></div>
               <div><label className={label}>WEBSITE (OPTIONAL)</label><input className={input} type="url" inputMode="url" value={x.url} onChange={(e) => set(i, { url: e.target.value })} placeholder="https://…" spellCheck={false} autoCapitalize="none" /></div>
             </div>
             <RowTools i={i} n={rows.length} onMove={(d) => setRows((r) => move(r, i, d))} onRemove={() => setRows((r) => r.filter((_, k) => k !== i))} />
@@ -815,6 +831,7 @@ function GalleryTab() {
   const [items, setItems] = useState<GalleryItem[]>([]);
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const [busy, setBusy] = useState('');
+  const [problems, setProblems] = useState<string[]>([]);
   const [edits, setEdits] = useState<Record<string, { caption: string; tag: string }>>({});
   const load = () => fetchGallery().then((r) => { setItems(r); setStatus('ready'); }, () => setStatus('error'));
   useEffect(() => { load(); }, []);
@@ -824,20 +841,22 @@ function GalleryTab() {
     e.target.value = '';
     if (!files.length) return;
     tell(null);
-    let done = 0, failed = false;
+    let done = 0;
+    const bad: string[] = [];
+    setProblems([]);
     for (const [k, f] of files.entries()) {
       setBusy(`Uploading ${k + 1} of ${files.length}…`);
       try {
-        const [thumb, image] = await Promise.all([shrinkImage(f, 640, 640), shrinkImage(f, 1600, 1600)]);
+        const [thumb, image] = await galleryPhoto(f);
         await adminGalleryAdd(thumb, image, '', '');
         done++;
       } catch (err) {
-        failed = true;
-        tell({ ok: false, text: `${f.name}: ${err instanceof Error && !/^\{/.test(err.message) ? err.message : backendError(err)}` });
+        bad.push(`${f.name}: ${err instanceof Error && !/^\{/.test(err.message) ? err.message : backendError(err)}`);
       }
     }
     setBusy('');
-    if (done && !failed) tell({ ok: true, text: `${done} photo${done === 1 ? '' : 's'} added. The site shows them the next time it is loaded.` });
+    setProblems(bad);   // stays under the button until the next upload
+    if (done) tell({ ok: true, text: `${done} photo${done === 1 ? '' : 's'} added. The site shows them the next time it is loaded.` });
     load();
   };
   const field = (it: GalleryItem) => edits[it.id] ?? { caption: it.caption, tag: it.tag };
@@ -883,6 +902,7 @@ function GalleryTab() {
         </label>
         <span className="text-[11px] font-mono text-slate-500">You can choose several at once.</span>
       </div>
+      {problems.length > 0 && <Note>{problems.map((p) => <span key={p} className="block">Not added: {p}</span>)}</Note>}
       {status === 'error' && <Note>Could not load the gallery. Check your connection, or re-run supabase/schema.sql if it was not run yet.</Note>}
       {status === 'ready' && !items.length && <p className="py-10 text-center text-slate-500 text-sm">No photos yet: the gallery is hidden on the site.</p>}
       <div className="grid sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
@@ -1100,15 +1120,10 @@ function AttendanceTab() {
         </div>
         {view === 'people' && (
           <>
-            <select value={day} onChange={(e) => setDay(Number(e.target.value) as 0 | 1)} aria-label="Day to filter by" className={`${input} sm:!w-auto`}>
-              <option value={0}>Day 1 · {FEST_DAYS[0]}</option>
-              <option value={1}>Day 2 · {FEST_DAYS[1]}</option>
-            </select>
-            <select value={only} onChange={(e) => setOnly(e.target.value as 'all' | 'in' | 'out')} aria-label="Attendance status" className={`${input} sm:!w-auto`}>
-              <option value="all">Everyone</option>
-              <option value="in">Present that day</option>
-              <option value="out">Not marked that day</option>
-            </select>
+            <Choose<0 | 1> label="Day to filter by" value={day} onChange={setDay} className="sm:!w-48"
+              options={[{ value: 0, label: `Day 1 · ${FEST_DAYS[0]}` }, { value: 1, label: `Day 2 · ${FEST_DAYS[1]}` }]} />
+            <Choose<'all' | 'in' | 'out'> label="Attendance status" value={only} onChange={setOnly} className="sm:!w-56"
+              options={[{ value: 'all', label: 'Everyone' }, { value: 'in', label: 'Present that day' }, { value: 'out', label: 'Not marked that day' }]} />
           </>
         )}
         <button onClick={load} className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-slate-800 text-slate-300 hover:text-white text-xs font-mono"><RotateCcw className="w-3.5 h-3.5" /> REFRESH</button>
@@ -1117,7 +1132,7 @@ function AttendanceTab() {
 
       {view !== 'people' && view !== 'entry' && (
         <form className="flex flex-col sm:flex-row gap-3" onSubmit={(e) => { e.preventDefault(); if (addId.trim()) change(addId.trim().toUpperCase(), true, 'event', view, eventDay); }}>
-          <input value={addId} onChange={(e) => setAddId(e.target.value.toUpperCase())} placeholder="COS27-0000" aria-label="Cosmos ID to mark present" className={`${input} font-mono sm:!w-56`} />
+          <CosmosIdField value={addId} onChange={setAddId} aria-label="Last four numbers of the Cosmos ID to mark present" wrap="sm:!w-56" className={`${input} font-mono`} />
           <button type="submit" disabled={!!busy || !addId.trim()} className="px-4 py-2 rounded-lg bg-amber-400 text-black text-xs font-black tracking-widest disabled:opacity-50">MARK PRESENT · {eventName(view)}</button>
         </form>
       )}
@@ -1177,8 +1192,10 @@ function AttendanceTab() {
 /* =========================== PERMISSIONS ========================== */
 // While typing: anything that is (the start of) an Cosmos ID is shown in capitals from the first letter;
 // once it can only be an e-mail it is shown in small letters (Google e-mails are not case-sensitive).
-const ID_SO_FAR = /^\s*o(p(t(2(7(-\d{0,5})?)?)?)?)?\s*$/i;
+const ID_SO_FAR = /^\s*c(o(s(2(7(-\d{0,5})?)?)?)?)?\s*$/i;
 const asIdOrEmail = (v: string) => (ID_SO_FAR.test(v) ? v.toUpperCase() : v.toLowerCase());
+/** Four or five numbers alone are the end of a Cosmos ID. */
+const fullId = (v: string) => (/^\d{4,5}$/.test(v) ? `COS27-${v}` : v);
 
 // Who may open this admin panel. Added by Cosmos ID or Google e-mail; nobody can remove themselves.
 function AdminsSection() {
@@ -1195,12 +1212,12 @@ function AdminsSection() {
 
   const add = async (e: React.FormEvent) => {
     e.preventDefault();
-    const v = who.trim();
+    const v = fullId(who.trim());
     if (!v) return;
     setBusy(true);
     tell(null);
     try {
-      const r = await adminAddAdmin(/^opt27-/i.test(v) ? v.toUpperCase() : v.toLowerCase());
+      const r = await adminAddAdmin(/^cos27-/i.test(v) ? v.toUpperCase() : v.toLowerCase());
       tell({ ok: true, text: `${r.name ? `${r.name} (${r.email})` : r.email} is now an admin.` });
       setWho('');
       load();
@@ -1236,7 +1253,7 @@ function AdminsSection() {
             id="admin-who"
             value={who}
             onChange={(e) => setWho(asIdOrEmail(e.target.value))}
-            placeholder="COS27-0000 or name@gmail.com"
+            placeholder="Last four numbers of the ID, or name@gmail.com"
             spellCheck={false}
             autoCapitalize="none"
             className={`${input} font-mono`}
@@ -1311,7 +1328,7 @@ function ScannerAccess() {
   const grant = async (e: React.FormEvent) => {
     e.preventDefault();
     const v = id.trim().toUpperCase();
-    if (!/^COS27-\d{4,5}$/.test(v)) { tell({ ok: false, text: 'Enter a valid Cosmos ID (for example COS27-4821).' }); return; }
+    if (!/^COS27-\d{4,5}$/.test(v)) { tell({ ok: false, text: 'Type the last four numbers of the Cosmos ID.' }); return; }
     setBusy(true);
     tell(null);
     try {
@@ -1348,13 +1365,10 @@ function ScannerAccess() {
           </p>
         </div>
         <div className="flex gap-2">
-          <input
+          <CosmosIdField
             id="perm-id"
             value={id}
-            onChange={(e) => setId(e.target.value.toUpperCase())}
-            placeholder="COS27-0000"
-            spellCheck={false}
-            autoCapitalize="characters"
+            onChange={setId}
             className={`${input} font-mono`}
           />
           <button type="submit" disabled={busy || !id.trim()} className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-amber-400 text-black text-xs font-black tracking-widest whitespace-nowrap disabled:opacity-50">
@@ -1722,10 +1736,8 @@ function FeedbackTab() {
           <Search className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
           <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search ID, name, email, college, answers" className={`${input} pl-9`} />
         </div>
-        <select value={ratingFilter} onChange={(e) => setRatingFilter(Number(e.target.value))} className={`${input} sm:w-44`} aria-label="Filter by rating">
-          <option value={0}>All ratings</option>
-          {[5, 4, 3, 2, 1].map((n) => <option key={n} value={n}>{n} star{n === 1 ? '' : 's'}</option>)}
-        </select>
+        <Choose label="Filter by rating" value={ratingFilter} onChange={setRatingFilter} className="sm:!w-44"
+          options={[{ value: 0, label: 'All ratings' }, ...[5, 4, 3, 2, 1].map((n) => ({ value: n, label: `${n} star${n === 1 ? '' : 's'}` }))]} />
         <button onClick={load} className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-slate-800 text-slate-300 hover:text-white text-xs font-mono">
           <RotateCcw className="w-3.5 h-3.5" /> REFRESH
         </button>
@@ -1940,10 +1952,9 @@ function SiteSwitches() {
   const [preview, setPreview] = useState(false);
   useEffect(() => {
     if (!preview) return;
-    const title = document.title;
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setPreview(false); };
     window.addEventListener('keydown', onKey);
-    return () => { window.removeEventListener('keydown', onKey); document.title = title; };
+    return () => { window.removeEventListener('keydown', onKey); };
   }, [preview]);
   useEffect(() => { fetchSiteStatus().then(setSt, () => setErr('Could not read the site switches.')); }, []);
   const flip = async (flag: 'maintenance' | 'registrations_closed', on: boolean) => {
@@ -1955,12 +1966,8 @@ function SiteSwitches() {
     finally { setBusy(false); }
   };
   const card = 'p-4 rounded-xl bg-slate-900 border border-slate-800 flex flex-col gap-3';
-  // a real switch: it shows the state and flips it (the risky way round asks first, below)
-  const sw = (on: boolean, name: string, word: string, tone: string, flipIt: () => void) => (
-    <button type="button" role="switch" aria-checked={on} aria-label={name} disabled={busy} onClick={flipIt} className={`adm-sw ${on ? 'is-on' : ''}`} style={{ ['--t' as string]: tone }}>
-      <b>{word}</b><i />
-    </button>
-  );
+  // the state in words; the button below each one changes it
+  const state = (word: string, tone: string) => <b className="adm-state" style={{ ['--t' as string]: tone }}>{word}</b>;
   return (
     <div className="mb-6 space-y-2">
       <div className="grid sm:grid-cols-2 gap-3">
@@ -1968,7 +1975,7 @@ function SiteSwitches() {
         <div className={card}>
           <div className="flex items-center justify-between gap-3">
             <span className={label + ' !mb-0'}>MAINTENANCE MODE</span>
-            {st && sw(st.maintenance, 'Maintenance mode', st.maintenance ? 'On' : 'Off', '#f5b942', () => (st.maintenance ? flip('maintenance', false) : setAsk('maintenance-on')))}
+            {st && state(st.maintenance ? 'On' : 'Off', st.maintenance ? '#f5b942' : '#aab2c5')}
           </div>
           <p className="text-xs text-slate-400">While it is on, visitors see "Under maintenance, please come back tomorrow" instead of the site. This panel, the scanner and your own view of the site keep working.</p>
           <button type="button" onClick={() => setPreview(true)} className="self-start inline-flex items-center gap-1.5 text-[11px] font-mono font-bold tracking-widest text-cyan-300 hover:text-white"><Eye className="w-3.5 h-3.5" /> PREVIEW THE MAINTENANCE PAGE</button>
@@ -1988,7 +1995,7 @@ function SiteSwitches() {
         <div className={card}>
           <div className="flex items-center justify-between gap-3">
             <span className={label + ' !mb-0'}>REGISTRATIONS</span>
-            {st && sw(st.registrations_open, 'Registrations', st.registrations_open ? 'Open' : 'Closed', '#2fbf71', () => (st.registrations_open ? setAsk('close-reg') : flip('registrations_closed', false)))}
+            {st && state(st.registrations_open ? 'Open' : 'Closed', st.registrations_open ? '#4fd68d' : '#ff8d9c')}
           </div>
           <p className="text-xs text-slate-400">Closing stops new registrations: the site tells visitors they are closed and the server refuses new ones. Passes already booked are not affected.</p>
           {st && (asking === 'close-reg' ? (
@@ -2006,7 +2013,7 @@ function SiteSwitches() {
       </div>
       {err && <Note>{err}</Note>}
       {preview && (
-        <div role="dialog" aria-modal="true" aria-label="Maintenance page preview" className="fixed inset-0 z-[60] overflow-y-auto">
+        <div role="dialog" aria-modal="true" aria-label="Maintenance page preview" className="fixed inset-0 z-[60] overflow-hidden">
           <Maintenance />
           <button type="button" autoFocus onClick={() => setPreview(false)} className="fixed top-4 right-4 key-sm"><X aria-hidden="true" /> Close preview</button>
         </div>

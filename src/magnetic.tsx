@@ -5,7 +5,7 @@ import { useEffect, useRef, type ReactNode } from 'react';
  * `.mag-in`, a little further) and springs back when the pointer leaves. One spring moves it every frame, so new pointer
  * positions only change where it is heading and never restart the motion. Mouse only; off for touch and reduced motion.
  */
-export function Magnetic({ children, strength = 0.62, radius = 280, className }: {
+export function Magnetic({ children, strength = 0.95, radius = 420, className }: {
   children: ReactNode; strength?: number; radius?: number; className?: string;
 }) {
   const ref = useRef<HTMLSpanElement>(null);
@@ -52,9 +52,9 @@ export function Magnetic({ children, strength = 0.62, radius = 280, className }:
       // full pull over the button, easing to nothing at the edge of the field, so it never snaps on or off
       const far = Math.max(Math.abs(dx) - box.w / 2, Math.abs(dy) - box.h / 2, 0) / radius;
       const pull = far >= 1 ? 0 : strength * (1 - far * far), max = Math.max(10, box.h * 1.25 * strength);
-      // less up and down than sideways: the countdown sits right under the button
+      // less up and down than sideways, and least of all downward: the countdown sits right under the button
       const soft = (v: number, m: number) => m * Math.tanh((v * pull) / m);
-      head(soft(dx, max), soft(dy, max * 0.5));
+      head(soft(dx, max), soft(dy, max * (dy > 0 ? 0.33 : 0.5)));
     };
     const leave = () => head(0, 0);
     const stale = () => { box = null; };

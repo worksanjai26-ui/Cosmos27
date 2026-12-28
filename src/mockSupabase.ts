@@ -4,7 +4,7 @@
  *  without a Supabase project. State lives in this browser's localStorage. It is never
  *  part of a production build (supabase.ts only imports it when import.meta.env.DEV).
  * ------------------------------------------------------------------ */
-import { EVENT_SCHEDULE } from './schedule';
+import { finalPrice, PASS_BASE, EVENT_SCHEDULE } from './schedule';
 
 type Ev = { event_id: string; day: number; attended: boolean };
 type State = {
@@ -77,6 +77,13 @@ const chooseAccount = () => new Promise<string | null>((resolve) => {
   document.body.appendChild(wrap);
 });
 
+/** The test bar (TestBar.tsx) signs these in with one click. */
+export const PRACTICE_ACCOUNTS = { admin: ADMIN, coordinator: COORDINATOR, participant: 'participant@preview.test' };
+export const practiceAs = (who: keyof typeof PRACTICE_ACCOUNTS | null) => {
+  const s = load(), email = who && PRACTICE_ACCOUNTS[who];
+  localStorage.setItem(KEY, JSON.stringify({ ...s, user: email ? { id: 'mock-' + email, email } : null }));
+};
+
 export const createMock = (practice = false) => {
   let s = load();
   const save = () => localStorage.setItem(KEY, JSON.stringify(s));
@@ -128,7 +135,7 @@ export const createMock = (practice = false) => {
         s.passes.push({ pass, day: (a.p_day as number | null) ?? null, team_name: (a.p_team_name as string | null) ?? null });
         ids.forEach((id) => { if (!s.events.some((e) => e.event_id === id)) s.events.push({ event_id: id, day: EVENT_SCHEDULE[id].day, attended: false }); });
         save();
-        return ok({ id: 'mock-registration', amount: 299 });
+        return ok({ id: 'mock-registration', amount: finalPrice(pass as keyof typeof PASS_BASE) * (pass === 'hackathon' ? 1 + (a.p_members as unknown[]).length : 1) });
       }
       case 'my_pass':
         return ok({ events: [...s.events].sort((x, y) => x.day - y.day), entry_days: s.entry, passes: s.passes });
@@ -400,7 +407,7 @@ export const createMock = (practice = false) => {
         return [...s.entry.map((d) => row('entry', null, d)), ...s.events.filter((e) => e.attended).map((e) => row('event', e.event_id, e.day))];
       }
       if (table === 'registrations' && s.profile) {
-        return s.passes.map((p, i) => ({ id: 'mock-' + i, created_at: new Date().toISOString(), pass: p.pass, day: p.day, team_name: p.team_name, amount: 299, leader: me, registration_members: [{ profiles: me }] }));
+        return s.passes.map((p, i) => ({ id: 'mock-' + i, created_at: new Date().toISOString(), pass: p.pass, day: p.day, team_name: p.team_name, amount: finalPrice(p.pass as keyof typeof PASS_BASE), leader: me, registration_members: [{ profiles: me }] }));
       }
       return single ? null : [];
     };

@@ -34,15 +34,21 @@ read();
 window.addEventListener('scroll', read, { passive: true });
 window.addEventListener('resize', read);
 
-/** For work that would be felt: at once behind the loading screen, later only while the visitor's hands are still. */
+/** For work that would be felt (building a 3D scene): waits until the visitor's hands have been still for a moment, but
+    not for ever. Returns a function that cancels it. */
 let touched = 0;
 for (const t of ['pointermove', 'pointerdown', 'wheel', 'touchmove', 'keydown', 'scroll'] as const) window.addEventListener(t, () => { touched = performance.now(); }, { passive: true });
-export const restMoment = async () => {
-  const covered = () => { const s = document.getElementById('splash'); return !!s && !s.classList.contains('sp-out'); };
-  if (covered()) { await new Promise((r) => setTimeout(r)); return; }
-  do await new Promise((r) => setTimeout(r, 250)); while (performance.now() - touched < 1200 || document.hidden);
-  await idleMoment();
-};
+export function whenStill(fn: () => void, longest = 2500) {
+  const from = performance.now();
+  let timer = 0, stop = () => {};
+  const check = () => {
+    const now = performance.now();
+    if (document.hidden || (now - touched < 320 && now - from < longest)) { timer = window.setTimeout(check, 100); return; }
+    stop = whenCalm(fn);
+  };
+  timer = window.setTimeout(check, 140);
+  return () => { clearTimeout(timer); stop(); };
+}
 
 /** Settles once every place in space is prepared (Space.tsx), or there is no 3D. */
 export let spaceMade: () => void = () => {};

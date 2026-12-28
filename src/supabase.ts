@@ -18,7 +18,8 @@ const KEY = env.VITE_SUPABASE_ANON_KEY as string | undefined;
 
 // On the dev server with no Supabase keys, a fake backend (src/mockSupabase.ts) stands in so every screen can be
 // tried without a project. `?nomock` turns it off (plain browser-only demo). It is never part of a production build.
-const MOCK = import.meta.env.DEV && !(URL_ && KEY) && !new URLSearchParams(window.location.search).has('nomock');
+// `?mock` asks for it even when there are keys, so the test bar never touches the real data.
+const MOCK = import.meta.env.DEV && (!(URL_ && KEY) || new URLSearchParams(window.location.search).has('mock')) && !new URLSearchParams(window.location.search).has('nomock');
 
 // The practice accounts are only offered when they are asked for with `?mock`: otherwise SIGN IN WITH GOOGLE means Google.
 const PRACTICE = MOCK && new URLSearchParams(window.location.search).has('mock');

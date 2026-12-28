@@ -7,6 +7,9 @@ import type { SpaceScene } from './three/space';
 import { spaceMade } from './pageSwitch';
 import { PHONE } from './phone';
 
+/** A finished picture of this sky. It is there from the first moment, and the live sky fades in over it. */
+export const SKY_STILL = `${import.meta.env.BASE_URL}worlds/sky-still.webp`;
+
 export default function Space({ scene }: { scene: SpaceScene }) {
   const host = useRef<HTMLDivElement>(null);
   const handle = useRef<SpaceHandle | null>(null);
@@ -25,6 +28,7 @@ export default function Space({ scene }: { scene: SpaceScene }) {
   return (
     <div className="cz-sky fixed inset-0 z-0 pointer-events-none overflow-hidden" aria-hidden="true">
       {state === 'off' && <><div className="cz-nebula absolute inset-0" /><div className="cz-milkyway" /><DeepSky /></>}
+      {state !== 'off' && <img src={SKY_STILL} alt="" draggable={false} className="cz-sky-still" />}
       <div ref={host} className={`cz-space3d ${state === 'ready' ? 'is-on' : ''}`} />
       {scene !== 'logo' && !PHONE && <SkyMeteors />}
     </div>

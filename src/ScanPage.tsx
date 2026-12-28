@@ -1,3 +1,4 @@
+import { Choose } from './Choose';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { ScanLine, ArrowLeft, LogOut, Camera, CameraOff, Check, X, Keyboard, CircleCheck, CircleX, Undo2, RefreshCw, CornerDownLeft } from 'lucide-react';
 import {
@@ -496,14 +497,8 @@ function Scanner({ user, staff }: { user: AuthUser; staff: StaffInfo }) {
         {mode === 'event' && (
           <div>
             <label htmlFor="scan-event" className={lbl}>EVENT</label>
-            <select
-              id="scan-event"
-              value={eventId}
-              onChange={(e) => setEventId(e.target.value)}
-              className="w-full px-3 py-3 rounded-xl bg-slate-950 border border-slate-800 text-slate-200 text-sm focus:outline-none focus:border-slate-500"
-            >
-              {eventOptions.map((id) => <option key={id} value={id}>{eventTitle(id)} · {FEST_DAYS[EVENT_SCHEDULE[id]?.day ?? 0]}</option>)}
-            </select>
+            <Choose id="scan-event" label="Event" value={eventId} onChange={setEventId}
+              options={eventOptions.map((id) => ({ value: id, label: `${eventTitle(id)} · ${FEST_DAYS[EVENT_SCHEDULE[id]?.day ?? 0]}` }))} />
           </div>
         )}
         <div className="scan-today" role="status">

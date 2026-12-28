@@ -346,6 +346,7 @@ declare
   v_price int; v_grp text; v_team text; v_day int;
   v_ids uuid[]; v_seen text[]; v_events text[]; v_limit int; v_bad text; v_n int;
   v_reg uuid; v_amount int;
+  v_gst constant int := 18;   -- percent; the same as GST_PERCENT in src/schedule.ts
   m jsonb; v_id text; v_nm text; v_p public.profiles;
 begin
   if v_uid is null then raise exception 'Please sign in with Google first.'; end if;
@@ -357,6 +358,8 @@ begin
 
   v_price := case p_pass when 'hackathon' then 499 when 'oneday' then 299 when 'twoday' then 399 when 'exclusive' then 499 end;
   if v_price is null then raise exception 'Unknown pass.'; end if;
+  -- what one person pays: GST added, rounded up to a whole rupee
+  v_price := ceil(v_price * (100 + v_gst) / 100.0);
   v_grp := case when p_pass = 'hackathon' then 'hackathon' else 'fest' end;
   if exists (select 1 from public.registration_members where user_id = v_uid and grp = v_grp) then
     raise exception '%', case when v_grp = 'hackathon' then 'You are already in a team for the hackathon.' else 'You already hold a fest pass.' end;
@@ -422,6 +425,12 @@ begin
         if found then
           raise exception 'The two-day pass allows one % event on each day.', case v_bad when 'nontech' then 'non-technical' else v_bad end;
         end if;
+      end if;
+      -- at least one event of every kind (the booking form asks for the same, missingKind in src/App.tsx)
+      select k into v_bad from unnest(array['presentation', 'workshop', 'nontech']) with ordinality t(k, n)
+        where not exists (select 1 from public.events where id = any (v_events) and kind = k) order by n limit 1;
+      if found then
+        raise exception 'Choose at least one %.', case v_bad when 'nontech' then 'non-technical event' else v_bad end;
       end if;
     end if;
   end if;
@@ -709,6 +718,23 @@ create table if not exists public.feedback (
 );
 alter table public.feedback enable row level security;
 revoke all on public.feedback from anon, authenticated;
+
+-- Accounts from before the rename still hold an OPT27- ID, which every ID check refuses. Each gets a new, unused
+-- Cosmos ID; passes, attendance and staff access belong to the account, so they stay. Safe to run again.
+do $$
+declare v_row record; v_new text;
+begin
+  perform pg_advisory_xact_lock(hashtext('optimus27.issue_id'));
+  for v_row in select user_id from public.profiles where optimus_id !~ '^COS27-[0-9]{4,5}$' order by created_at loop
+    select 'COS27-' || n into v_new
+      from generate_series(1001, 9999) n
+      where not exists (select 1 from public.profiles where optimus_id = 'COS27-' || n)
+      order by random() limit 1;
+    if v_new is null then raise exception 'All Cosmos IDs are taken.'; end if;
+    update public.profiles set optimus_id = v_new where user_id = v_row.user_id;
+    update public.feedback set optimus_id = v_new where user_id = v_row.user_id;
+  end loop;
+end $$;
 
 -- Claiming certificates: the Cosmos ID and full name are checked (cert_participant), then the events they
 -- attended are listed, but only once they have sent the feedback form (feedback_done). 'missed' lists the events

@@ -7,9 +7,7 @@ import WorldStage from './WorldStage';
 import { PHONE } from './phone';
 import {
   Globe,
-  Zap,
   Shield,
-  Trophy,
   Users,
   Calendar,
   Compass,
@@ -42,7 +40,8 @@ import {
   , UserRound
 } from 'lucide-react';
 import { Note } from './Note';
-import { notify, capsName, CollegeField, collegeError } from './formKit';
+import { notify, capsName, CollegeField, collegeError, CosmosIdField } from './formKit';
+import { Choose } from './Choose';
 import { peekSkipGate, clearSkipGate, openStaffPage, markEntered, siteStatus } from './siteSwitch';
 import QRCode from 'qrcode';
 import { CertLayout, cleanLayout, loadImg, drawOnTemplate, certificatesPdf, certificatePage, type CertPage } from './certificate';
@@ -59,14 +58,14 @@ import {
   fetchGallery, fetchGalleryPhoto, type GalleryItem,
   stayAnswer, submitStaySurvey, type StayStatus, foodAnswer, submitFoodSurvey, type FoodStatus
 } from './backend';
-import { EVENT_SCHEDULE, KIND_LABEL, PASS_QUOTA, passLabel, type EventKind, type MyPassData } from './schedule';
+import { EVENT_SCHEDULE, KIND_LABEL, PASS_QUOTA, passLabel, type EventKind, type MyPassData, GST_PERCENT, PASS_BASE, finalPrice } from './schedule';
 // Public-folder files are served under the Vite base (the repo sub-path on GitHub Pages, '/' in dev).
 import { Magnetic } from './magnetic';
 import { Equalizer } from './equalizer';
-import EventStage, { Stage3D } from './EventStage';
+import EventStage, { Stage3D, fetchStills } from './EventStage';
 import PaymentPanel from './PaymentPanel';
 import { SeatsBadge, registrationsClosed } from './Seats';
-import { pageSwitched, spaceWarm } from './pageSwitch';
+import { pageSwitched, spaceWarm, view } from './pageSwitch';
 import { COSMOS_LOGO, ARENA_COLORS, COSMOS_LOGO_SM, PillButton, Planet, WorldPlanet, warmPlanets, planetFlight, cosmosCursorCss, type ArenaKey } from './cosmos';
 const BASE =import.meta.env.BASE_URL;
 const ADMIN_HOP_KEY = 'optimus27.adminHop';
@@ -616,7 +615,7 @@ function HudBox({ label, children, className = '', inner = '', big = false, styl
   label?: React.ReactNode; children?: React.ReactNode; className?: string; inner?: string; big?: boolean; style?: React.CSSProperties;
 }) {
   return (
-    <div className={`hud-box ${big ? 'hud-box-lg' : ''} ${className}`} style={style}>
+    <div className={`hud-box ${big ? 'hud-box-lg' : ''} ${style && '--c' in style ? 'hud-c' : ''} ${className}`} style={style}>
       <div className={`hud-box-in ${inner}`}>
         {label && <HudLabel>{label}</HudLabel>}
         {children}
@@ -653,13 +652,13 @@ const DAY_LABEL = (id: string): { value: string; sub: string } | null => {
   return { value: `Day ${s.day + 1}`, sub: s.day ? 'Feb 12' : 'Feb 11' };
 };
 // When an event runs, from the published timetable (the Timeline section's schedules): technical events from
-// 10 AM, the workshop 11:30 AM – 1 PM, non-technical events from 2 PM, the hackathon 10 AM Feb 11 to 11 AM Feb 12.
+// 10 AM, the workshop 11:30 AM – 1 PM, non-technical events from 2 PM, the hackathon 10:30 AM Feb 11 to 11 AM Feb 12.
 // An event whose admin-set facts already give a 'Time' keeps that instead.
 const TIME_BY_KIND: Record<EventKind, { value: string; sub: string }> = {
   presentation: { value: '10:00 AM', sub: 'onwards' },
   workshop: { value: '11:30 AM', sub: 'to 1:00 PM' },
   nontech: { value: '2:00 PM', sub: 'onwards' },
-  hackathon: { value: '10:00 AM', sub: 'Feb 11 to 11 AM Feb 12' }
+  hackathon: { value: '10:30 AM', sub: 'Feb 11 to 11 AM Feb 12' }
 };
 const TIME_LABEL = (id: string) => { const s = EVENT_SCHEDULE[id]; return s ? TIME_BY_KIND[s.kind] : null; };
 // Where an event runs: the venue set in the admin panel ("Hall · Block" shows the block underneath), or a note
@@ -1148,34 +1147,35 @@ const applyOverrides = (overrides: Overrides) => {
 /* ============================ FEST PASSES ========================= */
 export type PassId = 'hackathon' | 'oneday' | 'twoday' | 'exclusive';
 type FestPass = {
-  id: PassId; name: string; price: number; theme: ThemeKey; badge?: string;
+  id: PassId; name: string; theme: ThemeKey; badge?: string;
+  price: number;                        // what a person pays, GST included (schedule.ts)
   blurb: string; perks: string[]; valid: string;
   team?: { min: number; max: number };  // priced per member; one registration covers the whole team
   pickDay?: boolean;                    // valid on a single day the holder chooses
   hackathon: boolean;                   // includes the CosmoHack
 };
 export const FEST_DAYS = ['FEB 11', 'FEB 12'];
-export const PASSES: FestPass[] = [   // listed by price: ₹499 · ₹499 · ₹399 · ₹299
+export const PASSES: FestPass[] = [   // listed by price, the highest first
   {
-    id: 'hackathon', name: 'HACKATHON PASS', price: 499, theme: 'amber', badge: 'FLAGSHIP',
+    id: 'hackathon', name: 'HACKATHON PASS', price: finalPrice('hackathon'), theme: 'amber', badge: 'FLAGSHIP',
     blurb: 'Entry to the 24-hour CosmoHack for your whole team.',
-    perks: ['24-hour hackathon · teams of 3 – 4 (mentor optional)', 'Lunch, dinner & breakfast: ₹100 food token', 'Refreshments day & night · Wi-Fi', '₹499 for each team member'],
+    perks: ['24-hour hackathon · teams of 3 – 4 (mentor optional)', 'Lunch, dinner & breakfast: ₹100 food token', 'Refreshments day & night · Wi-Fi', `₹${PASS_BASE.hackathon} for each team member`],
     valid: 'FEB 11 – 12 · 24 HOURS', team: { min: 3, max: 4 }, hackathon: true
   },
   {
-    id: 'exclusive', name: 'EXCLUSIVE PASS', price: 499, theme: 'rose', badge: 'ALL ACCESS',
+    id: 'exclusive', name: 'EXCLUSIVE PASS', price: finalPrice('exclusive'), theme: 'rose', badge: 'ALL ACCESS',
     blurb: 'Every event at COSMOS\'27 except the hackathon.',
     perks: ['All presentations', 'All workshops', 'All non-technical events', 'Valid on Feb 11 & Feb 12'],
     valid: 'FEB 11 & FEB 12', hackathon: false
   },
   {
-    id: 'twoday', name: 'TWO-DAY PASS', price: 399, theme: 'purple',
+    id: 'twoday', name: 'TWO-DAY PASS', price: finalPrice('twoday'), theme: 'purple',
     blurb: 'Both days of the fest, double the events.',
     perks: ['2 of the 4 presentations', '2 workshops', '2 non-technical events', 'Valid on Feb 11 & Feb 12'],
     valid: 'FEB 11 & FEB 12', hackathon: false
   },
   {
-    id: 'oneday', name: 'ONE-DAY PASS', price: 299, theme: 'cyan',
+    id: 'oneday', name: 'ONE-DAY PASS', price: finalPrice('oneday'), theme: 'cyan',
     blurb: 'A day of technical and fun events on Feb 11 or Feb 12.',
     perks: ['1 of the 2 presentations that day', '1 workshop', '1 non-technical event', 'Valid on one day: Feb 11 or Feb 12'],
     valid: '', pickDay: true, hackathon: false
@@ -1191,11 +1191,18 @@ const eventTitle = (id: string) => HEROES.flatMap((h) => h.events).find((e) => e
 const PICK_KINDS = ['presentation', 'workshop', 'nontech'] as const;
 const KIND_PLURAL: Record<(typeof PICK_KINDS)[number], string> = { presentation: 'PRESENTATIONS', workshop: 'WORKSHOPS', nontech: 'NON-TECHNICAL' };
 
+const KIND_ONE: Record<(typeof PICK_KINDS)[number], string> = { presentation: 'presentation', workshop: 'workshop', nontech: 'non-technical event' };
+// At least one event of every kind has to be booked: the first kind still without one (null: nothing is missing).
+// The kinds after it stay shut until it has one. submit_registration in supabase/schema.sql checks the same.
+const missingKind = (ids: string[]) => PICK_KINDS.find((k) => !ids.some((id) => EVENT_SCHEDULE[id]?.kind === k)) ?? null;
+
 // What the pass allows: the One-Day and Two-Day passes need their events booked up front; the
 // Exclusive pass simply includes every event except the hackathon.
-function EventPicker({ pass, day, selected, onChange, ring, text }: {
+function EventPicker({ pass, day, selected, onChange, ring, text, flag }: {
   pass: 'oneday' | 'twoday'; day: number; selected: string[]; onChange: (ids: string[]) => void; ring: string; text: string;
+  flag: boolean;   // the visitor tried to go on without choosing: point at what is missing
 }) {
+  const missing = missingKind(selected);
   const quota = PASS_QUOTA[pass];
   const count = (k: EventKind) => selected.filter((id) => EVENT_SCHEDULE[id]?.kind === k).length;
   const toggle = (id: string) => onChange(selected.includes(id) ? selected.filter((x) => x !== id) : [...selected, id]);
@@ -1207,19 +1214,22 @@ function EventPicker({ pass, day, selected, onChange, ring, text }: {
       </p>
       {PICK_KINDS.map((kind) => {
         const full = count(kind) >= quota[kind];
+        const shut = missing !== null && PICK_KINDS.indexOf(kind) > PICK_KINDS.indexOf(missing);
         const options = Object.entries(EVENT_SCHEDULE).filter(([, s]) => s.kind === kind && (pass === 'twoday' || s.day === day));
         return (
-          <div key={kind}>
+          <div key={kind} className={`ev-kind ${shut ? 'is-shut' : ''} ${kind === missing && flag ? 'is-missing' : ''}`}>
             <div className="flex items-center justify-between mb-1.5">
               <span className="text-xs font-mono text-slate-400">{KIND_PLURAL[kind]}</span>
               <span className={`text-[10px] font-mono font-bold tracking-widest ${full ? text : 'text-slate-500'}`}>{count(kind)} / {quota[kind]} PICKED</span>
             </div>
+            {shut ? <p className="ev-ask">Choose a {KIND_ONE[missing!]} first.</p>
+              : kind === missing && <p className="ev-ask" role={flag ? 'alert' : undefined}>Choose at least one to continue.</p>}
             <div className="grid gap-1.5 lg:grid-cols-2">
               {options.map(([id, s]) => {
                 const on = selected.includes(id);
                 // two-day pass: one of each kind per day, so another event of this kind on the same day locks it
                 const dayTaken = pass === 'twoday' && selected.some((x) => x !== id && EVENT_SCHEDULE[x]?.kind === kind && EVENT_SCHEDULE[x]?.day === s.day);
-                const locked = !on && (full || dayTaken);
+                const locked = !on && (full || dayTaken || shut);
                 return (
                   <button
                     key={id}
@@ -1526,8 +1536,9 @@ const pageVar = (name: '--hero-out' | '--scene-dim', v: string) => {
   const x = Number(v);
   if (name === '--hero-out') {
     document.querySelectorAll<HTMLElement>('.hero-band').forEach((el) => {
-      el.style.opacity = String(1 - x * 0.95);
-      el.style.transform = x ? `translate3d(0, ${(-7 * x).toFixed(2)}vh, 0)` : '';
+      const o = String(1 - x * 0.95), t = x ? `translate3d(0px, ${(-7 * x).toFixed(2)}vh, 0px)` : '';
+      if (el.dataset.out === o + t) return;   // already there: writing it again would restyle it
+      el.dataset.out = o + t; el.style.opacity = o; el.style.transform = t;
     });
   } else document.querySelectorAll<HTMLElement>('.scene-dim').forEach((el) => { el.style.opacity = String(x * 0.82); });
 };
@@ -2344,12 +2355,6 @@ a.sp-item:hover, .sp-item:hover { translate: 0 -4px; }
 .tfb:hover { transform: translateY(-2px); filter: brightness(1.08); }
 .tfb:active { transform: translateY(0) scale(.98); }
 /* "← SITE" cover: the insignia and a thin gold line on the arena's dark, fading into the home page once the 3D is built */
-.site-cover { position: fixed; inset: 0; z-index: 70; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1.4rem;
-  background: radial-gradient(ellipse 60% 50% at 50% 45%, #0b1730, #03050b 70%); transition: opacity .6s ease, visibility .6s; }
-.site-cover.is-off { opacity: 0; visibility: hidden; }
-.site-cover-bar { position: relative; width: 9rem; height: 2px; overflow: hidden; background: rgba(148,163,184,.2); }
-.site-cover-bar i { position: absolute; inset: 0; width: 40%; background: linear-gradient(90deg, transparent, #c2cce3, transparent); animation: coverRun 1.1s ease-in-out infinite; }
-@keyframes coverRun { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
 /* gold plate with a lit top edge */
 .tfb-gold { color: #04050b;
   background:
@@ -2436,12 +2441,10 @@ html.custom-scroll::-webkit-scrollbar { display: none; }
 .ca-spin { animation: caSpin 60s linear infinite; }
 .ca-spin-slow { animation: caSpin 140s linear infinite; }
 .ca-wave { animation: caWave 3.2s ease-out infinite; }
-.ca-twinkle { animation: caTwinkle 2.8s ease-in-out infinite; }
 @keyframes caSpin { to { transform: rotate(360deg); } }
 @keyframes caWave { 0% { transform: scale(.4); opacity: .9; } 100% { transform: scale(2.6); opacity: 0; } }
-@keyframes caTwinkle { 0%, 100% { opacity: .9; } 50% { opacity: .25; } }
-@media (prefers-reduced-motion: reduce) { .ca-spin, .ca-spin-slow, .ca-wave, .ca-twinkle { animation: none; } }
-.tier-low:not(.live) .ca-spin, .tier-low:not(.live) .ca-spin-slow, .tier-low:not(.live) .ca-wave, .tier-low:not(.live) .ca-twinkle { animation: none; }
+@media (prefers-reduced-motion: reduce) { .ca-spin, .ca-spin-slow, .ca-wave { animation: none; } }
+.tier-low:not(.live) .ca-spin, .tier-low:not(.live) .ca-spin-slow, .tier-low:not(.live) .ca-wave { animation: none; }
 
 /* Announcements: plain dark steel between the techno-fest page and the prizes (both meet it on #03050b) */
 .ann-sec { background: #03050b; }
@@ -2605,33 +2608,6 @@ html.custom-scroll::-webkit-scrollbar { display: none; }
 @media (min-width: 640px) {
   .tl-item { display: grid; grid-template-columns: 10.5rem minmax(0, 1fr); gap: 1.25rem; }
   .tl-title { margin-top: -4px; }
-}
-.tl-times { margin-top: .8rem; display: grid; gap: .35rem; }
-.tl-times li { display: flex; align-items: center; gap: .9rem; color: #e2e8f0; font-size: .95rem; }
-/* each time as a small gold tag, in the same condensed type as the timeline's dates */
-.tl-t { flex: none; min-width: 6.4rem; padding: .22rem .6rem .2rem; font-family: var(--cz-title); font-weight: 800;
-  font-size: .98rem; letter-spacing: .05em; color: #e2e8f4; background: linear-gradient(90deg, rgba(200,215,255,.16), rgba(200,215,255,.03));
-  border-left: 2px solid #c2cce3; }
-.tl-row { display: grid; gap: .45rem 1rem; padding: .9rem 0; }
-.tl-row + .tl-row { border-top: 1px solid rgba(51,65,85,.6); }
-@media (min-width: 640px) { .tl-row { grid-template-columns: 10.5rem minmax(0, 1fr); align-items: baseline; } }
-.tl-names { display: flex; flex-wrap: wrap; gap: .3rem 1.4rem; }
-.tl-name { position: relative; padding-left: .85rem; font-family: var(--cz-title); font-weight: 800; text-transform: uppercase;
-  font-size: 1.2rem; line-height: 1.15; color: #f1f5f9; letter-spacing: .01em; }
-.tl-name::before { content: ''; position: absolute; left: 0; top: .42em; width: 5px; height: 5px; transform: rotate(45deg); background: #c2cce3;
-  box-shadow: 0 0 6px rgba(200,215,255,.7); }
-.tl-note { margin-top: .3rem; color: #94a3b8; font-size: .85rem; line-height: 1.5; }
-/* laptops: a day's box is short so the Key Dates column beside it does not run on: the workshop takes a full row
-   (label left), the technical and non-technical events sit side by side under it, label on top */
-@media (min-width: 1024px) {
-  .tl-groups { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 1.25rem; }
-  .tl-groups .tl-row:first-child { grid-column: 1 / -1; }
-  .tl-groups .tl-row:not(:first-child) { grid-template-columns: none; align-content: start; gap: .5rem; }
-  .tl-groups .tl-row:nth-child(3) { border-top: 1px solid rgba(51,65,85,.6); }
-  .tl-groups .tl-row:nth-child(n+2) { border-top: 1px solid rgba(51,65,85,.6); }
-  .tl-groups .tl-row:nth-child(3) { position: relative; }
-  .tl-groups .tl-row:nth-child(3)::before { content: ''; position: absolute; left: -.65rem; top: .85rem; bottom: .85rem; width: 1px; background: rgba(51,65,85,.6); }
-  .tl-groups .tl-name { font-size: 1.1rem; }
 }
 @media (prefers-reduced-motion: reduce) { .tl-rail::after, .tl-node, .tl-when, .tl-title { transition: none; } }
 
@@ -3262,6 +3238,92 @@ const passWheel = (e: React.WheelEvent<HTMLFormElement>) => {
   list.scrollBy({ top: e.deltaMode === 1 ? e.deltaY * 40 : e.deltaY });
 };
 
+/* What a booking costs, line by line: the pass price, the GST on it, and the total to pay. */
+function PriceLines({ pass, qty }: { pass: FestPass; qty: number }) {
+  const base = PASS_BASE[pass.id] * qty, total = pass.price * qty;
+  return (
+    <dl className="pl">
+      <div><dt>{pass.team ? `Pass price (${inr(PASS_BASE[pass.id])} × ${qty} members)` : 'Pass price'}</dt><dd>{inr(base)}</dd></div>
+      {GST_PERCENT > 0 && <div><dt>{GST_PERCENT}% GST</dt><dd>{inr(total - base)}</dd></div>}
+      <div className="pl-sum"><dt>Total{GST_PERCENT > 0 && <small>including GST</small>}</dt><dd>{inr(total)}</dd></div>
+    </dl>
+  );
+}
+
+/* The four passes hanging from their bar. On its own, so pointing at one redraws the passes and not the whole page. */
+const PassDeck = React.memo(function PassDeck({ onBook }: { onBook: (id: PassId) => void }) {
+  const [deckPass, setDeckPass] = useState<number | null>(null);   // pass raised out of the deck (hover / focus); null = deck at rest
+  return (
+    <div className={`pass-deck ${deckPass === null ? 'is-rest' : ''}`} onMouseLeave={() => setDeckPass(null)}>
+      {/* the steel bar the badges hang from (laptops): their lanyards loop over it */}
+      <div className="pass-bar" aria-hidden="true"><i /><i /></div>
+      {(['hackathon', 'exclusive', 'twoday', 'oneday'] as PassId[]).map((id, i, all) => {   // by price, the highest first
+        const p = passById(id);
+        const hex = CURSOR_HEX[p.theme];
+        const on = deckPass === i;
+        return (
+          <div
+            key={p.id}
+            className={`pass-slot ${on ? 'pass-on' : ''}`}
+            style={{ ['--c' as string]: hex, zIndex: on ? 20 : deckPass === null ? all.length - i : all.length - Math.abs(i - deckPass) }}
+            onMouseEnter={() => setDeckPass(i)}
+            onFocus={() => setDeckPass(i)}
+          >
+          {/* an ID badge on a lanyard: two woven straps in the pass colour come down from above and meet in a
+              steel swivel clip, which hooks through the slot punched in the top of the card */}
+          <span className="pass-lan" aria-hidden="true">
+            <svg viewBox="0 0 80 120" preserveAspectRatio="none">
+              <defs>
+                <linearGradient id={`lanFade${i}`} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#fff" stopOpacity="0" /><stop offset=".35" stopColor="#fff" /></linearGradient>
+                <mask id={`lanMask${i}`}><rect width="80" height="120" fill={`url(#lanFade${i})`} /></mask>
+                <pattern id={`lanWeave${i}`} width="4" height="3" patternUnits="userSpaceOnUse"><rect width="4" height="3" fill={hex} /><rect y="2.2" width="4" height=".8" fill="#000" fillOpacity=".22" /></pattern>
+              </defs>
+              <g mask={`url(#lanMask${i})`}>
+                <path d="M4 0 H18 L41 92 H35 Z" fill={`url(#lanWeave${i})`} />
+                <path d="M62 0 H76 L45 92 H39 Z" fill={`url(#lanWeave${i})`} />
+                <path d="M62 0 H76 L45 92 H39 Z" fill="#000" fillOpacity=".25" />
+              </g>
+            </svg>
+            {/* the clip: a crimp where the straps meet, a swivel ring and the hook */}
+            <i className="pass-clip"><b /><u /></i>
+          </span>
+          {/* a printed ID card: the pass's name and its price are the two big things on it */}
+          <div className="pass-card" data-focal onClick={() => onBook(p.id)}>
+            <span className="pass-hole" aria-hidden="true" />
+            <div className="pid">
+              <div className="pid-top">
+                <img src={COSMOS_LOGO_SM} alt="" className="pid-logo" draggable={false} />
+                <p className="pid-when">{p.pickDay ? 'FEB 11 or 12' : 'FEB 11 – 12'}<small>KPRIET · 2027</small></p>
+              </div>
+              <div className="pid-row" aria-hidden="true">
+                <span className="pid-face">
+                  <img src={BASE + 'assets/cosmos-mark.webp'} alt="" draggable={false} />
+                </span>
+                <span className="pid-code">{String(i + 1).padStart(2, '0')}<i /></span>
+              </div>
+              <h3 className="pid-name">{p.name.split(' ').map((w) => <span key={w}>{w}</span>)}</h3>
+              <p className="pid-text">{p.blurb}</p>
+              <ul className="pid-perks">
+                {p.perks.filter((perk) => !perk.startsWith('₹')).map((perk) => (   /* the price has its own place below */
+                  <li key={perk}>
+                    <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="10" fill={hex} /><path d="M5.5 10.3l3 3 6-6.4" stroke="#17102a" strokeWidth="2.4" fill="none" /></svg>
+                    {perk}
+                  </li>
+                ))}
+              </ul>
+              <div className="pid-pay">
+                <p className="pid-price"><b>{inr(p.price)}</b><span>{p.team ? 'per member' : 'per person'}{GST_PERCENT > 0 && <small>includes GST</small>}</span></p>
+                <button type="button" onClick={(e) => { e.stopPropagation(); onBook(p.id); }} className="pid-go" aria-label={`Book the ${p.name.toLowerCase()}`}>Book pass</button>
+              </div>
+            </div>
+          </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+});
+
 function CertFrame({ children }: { children: React.ReactNode }) {
   const signature = (d: string, role: string) => (
     <div className="flex-1 min-w-0 max-w-[13rem] text-center">
@@ -3282,12 +3344,8 @@ function CertFrame({ children }: { children: React.ReactNode }) {
         {/* Signatures and the seal, like the foot of a printed certificate */}
         <div className="cert-in relative mt-8 sm:mt-10 lg:mt-5 flex items-end justify-between gap-3 sm:gap-8" style={{ animationDelay: '.7s' }} aria-hidden="true">
           {signature('M10 30 C30 8 45 34 62 18 S92 10 104 24 S140 28 150 14 S180 20 190 26', 'FEST CONVENOR')}
-          <Stage3D scene="seal" accent="#b4233f" label="The gold seal of COSMOS'27" className="ev3d-bare cert-stage" fallback={
-          <div className="relative shrink-0 w-20 h-20 sm:w-24 sm:h-24 lg:w-16 lg:h-16 rounded-full border-2 border-[#ffd35a]/70 shadow-[0_0_24px_rgba(255,200,80,.25)] flex items-center justify-center">
-            <span className="absolute inset-1.5 rounded-full border border-dashed border-[#ffd35a]/40" />
-            <img src={BASE + 'assets/cosmos-mark.webp'} alt="" className="w-11 h-11 sm:w-14 sm:h-14 lg:w-10 lg:h-10 object-contain opacity-80" />
-          </div>
-          } />
+          {/* a still picture: nothing to turn or touch */}
+          <img src={BASE + 'stages/seal.webp'} alt="" width={407} height={560} draggable={false} className="cert-seal" />
           {signature('M12 26 C26 12 40 30 56 20 S80 6 98 22 C110 32 128 10 146 20 S176 28 188 16', 'PRINCIPAL · KPRIET')}
         </div>
       </div>
@@ -3381,7 +3439,7 @@ function CertificatePage({ profile, onMyPass }: { profile: Profile | null; onMyP
     const id = optimusId.trim().toUpperCase();
     const nm = normalizeName(name);
     if (!isOptimusId(id)) {
-      notify('Please enter a valid Cosmos ID, e.g. COS27-4821.');
+      notify('Please type the last four numbers of your Cosmos ID.');
       return;
     }
     if (!nm) {
@@ -3557,15 +3615,8 @@ function CertificatePage({ profile, onMyPass }: { profile: Profile | null; onMyP
         </fieldset>
         <div>
           <label htmlFor="fb-best" className="text-xs font-mono font-bold tracking-widest text-slate-400 block mb-1.5">FAVOURITE EVENT <span className="text-rose-400">*</span></label>
-          <select
-            id="fb-best"
-            value={fb.bestEvent}
-            onChange={(e) => setFb((f) => ({ ...f, bestEvent: e.target.value }))}
-            className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-cyan-400"
-          >
-            <option value="" disabled>Choose an event</option>
-            {ALL_EVENTS.map((ev) => <option key={ev.id} value={ev.id}>{ev.title}</option>)}
-          </select>
+          <Choose id="fb-best" label="Favourite event" placeholder="Choose an event" value={fb.bestEvent} onChange={(bestEvent) => setFb((f) => ({ ...f, bestEvent }))}
+            options={ALL_EVENTS.map((ev) => ({ value: ev.id, label: ev.title }))} />
         </div>
         <div>
           <label htmlFor="fb-liked" className="text-xs font-mono font-bold tracking-widest text-slate-400 block mb-1.5">WHAT DID YOU LIKE MOST? <span className="text-rose-400">*</span></label>
@@ -3604,15 +3655,10 @@ function CertificatePage({ profile, onMyPass }: { profile: Profile | null; onMyP
         <div className="grid gap-5 lg:gap-4 lg:grid-cols-2">
         <div>
           <label htmlFor="cert-id" className="text-xs font-mono font-bold tracking-widest text-slate-400 block mb-1.5">COSMOS ID</label>
-          <input
+          <CosmosIdField
             id="cert-id"
-            type="text"
-            autoComplete="off"
-            spellCheck={false}
-            placeholder="e.g. COS27-4821"
-            autoCapitalize="characters"
             value={optimusId}
-            onChange={(e) => setOptimusId(e.target.value.toUpperCase())}
+            onChange={setOptimusId}
             className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-3 text-sm font-mono tracking-wider focus:outline-none focus:border-cyan-400"
           />
         </div>
@@ -4606,6 +4652,9 @@ function SiteScrollbar({ hold, pin = false }: { hold: boolean; pin?: boolean }) 
     root.classList.add('custom-scroll');
     const track = trackRef.current!, thumb = thumbRef.current!;
     let raf = 0, launchT = 0;
+    // how far the page can scroll and how wide it is: asked for twice a second, not on every frame of a scroll
+    // (each question makes the browser finish laying the page out there and then)
+    let maxScroll = 0, vw = 0, asked = -1e9;
     const update = () => {
       raf = 0;
       // the glide to the techno-fest page: the line shows at its start at once, with nothing measured (reading the
@@ -4621,7 +4670,8 @@ function SiteScrollbar({ hold, pin = false }: { hold: boolean; pin?: boolean }) 
         return;
       }
       if (document.documentElement.classList.contains('cz-glide')) return;
-      const maxScroll = root.scrollHeight - window.innerHeight;
+      const now = performance.now();
+      if (now - asked > 450) { asked = now; maxScroll = root.scrollHeight - window.innerHeight; vw = root.clientWidth || window.innerWidth; }
       // while the switch to the techno-fest page glides, the line is already up (it lights up with the glide),
       // held at its start: the glide's own scrolling is not the visitor's place on the page
       const pinned = pinRef.current && !holdRef.current;
@@ -4633,8 +4683,7 @@ function SiteScrollbar({ hold, pin = false }: { hold: boolean; pin?: boolean }) 
       }
       track.classList.toggle('is-on', scrollable);
       if (!scrollable) return;
-      const p = pinned ? 0 : Math.min(1, Math.max(0, window.scrollY / maxScroll));
-      const vw = root.clientWidth || window.innerWidth;
+      const p = pinned ? 0 : Math.min(1, Math.max(0, view.y / maxScroll));
       if (headRef.current) headRef.current.style.transform = `translate3d(${(p * vw).toFixed(1)}px, 0, 0)`;
       thumb.style.transform = `scaleX(${p.toFixed(4)})`;
     };
@@ -4730,7 +4779,7 @@ function FoodStayPage({ profile }: { profile: Profile | null }) {
   const who = () => ({ id: oid.trim().toUpperCase(), nm: name.trim().replace(/\s+/g, ' ').toUpperCase() });
   const checkWho = () => {
     const { id, nm } = who();
-    if (!/^COS27-\d{4,5}$/.test(id)) return 'Enter your Cosmos ID (for example COS27-4821).';
+    if (!/^COS27-\d{4,5}$/.test(id)) return 'Type the last four numbers of your Cosmos ID.';
     if (!nm) return 'Enter your full name, exactly as registered.';
     return '';
   };
@@ -4804,7 +4853,7 @@ function FoodStayPage({ profile }: { profile: Profile | null }) {
                   <div className="grid sm:grid-cols-2 gap-3">
                     <div>
                       <label htmlFor="fs-id" className="fs-lbl">Cosmos ID</label>
-                      <input id="fs-id" value={oid} onChange={(e) => setOid(e.target.value.toUpperCase())} placeholder="COS27-4821" autoComplete="off" maxLength={11} className="fs-input" />
+                      <CosmosIdField id="fs-id" value={oid} onChange={setOid} className="fs-input" />
                     </div>
                     <div>
                       <label htmlFor="fs-name" className="fs-lbl">Full name</label>
@@ -4933,17 +4982,15 @@ function FoodStayPage({ profile }: { profile: Profile | null }) {
 }
 
 /* ============================ TIMELINE ============================ */
-// Two timelines: the key dates (registration, then what runs on each day) and the hour-by-hour schedule, with
-// the event days and the 24-hour hackathon on two tabs. Each has a big sticky title on the left and a rail on the
-// right that fills in, node by node, as the visitor scrolls past it.
-type TlGroup = { label: string; items: string[] };
-type TlItem = { when: string; title: string; text?: string; times?: [string, string][]; groups?: TlGroup[]; seats?: boolean };
+// The key dates (a card for each day, either side of the title) and the hour-by-hour schedule, with the event days and
+// the 24-hour hackathon on two tabs: a big title on the left and a rail on the right that fills in, node by node, as the
+// visitor scrolls past it.
+type FestDay = { date: string; title: string; times?: [string, string][]; groups: { label: string; items: string[] }[] };
+type TlItem = { when: string; title: string; text?: string };
 
-const KEY_DATES: TlItem[] = [
-  { when: '25 Dec', title: 'Website launch', text: 'The site goes live and passes open for booking.' },
-  { when: 'Passes', title: 'Book your pass', text: 'One pass covers the events you want to join.', seats: true },
+const KEY_DATES: FestDay[] = [
   {
-    when: '11 Feb', title: 'Day 1',
+    date: '11', title: 'Day 1',
     times: [['09:30 AM', 'Inauguration'], ['10:30 AM', 'Hackathon']],
     groups: [
       { label: 'Technical events', items: ['Pitch It Up', 'Poster Presentation'] },
@@ -4952,11 +4999,12 @@ const KEY_DATES: TlItem[] = [
     ]
   },
   {
-    when: '12 Feb', title: 'Day 2',
+    date: '12', title: 'Day 2',
     groups: [
       { label: 'Technical events', items: ['Paper Presentation', 'Project Presentation'] },
       { label: 'Non-technical events', items: ['Free Fire'] },
-      { label: 'Workshop 2', items: ['DataVerse'] }
+      { label: 'Workshop 2', items: ['DataVerse'] },
+      { label: 'Closing', items: ['Prize Distribution'] }
     ]
   }
 ];
@@ -4968,7 +5016,7 @@ const EVENT_DAY_SCHEDULE: TlItem[] = [
   { when: '2:00 PM', title: 'Non-technical events' }
 ];
 const HACKATHON_SCHEDULE: TlItem[] = [
-  { when: '11 Feb · 10:00 AM', title: 'Hackathon starts' },
+  { when: '11 Feb · 10:30 AM', title: 'Hackathon starts' },
   { when: '1:00 PM', title: 'Lunch' },
   { when: '2:00 PM', title: 'Round 1', text: 'Idea presentation' },
   { when: '8:00 PM', title: 'Dinner' },
@@ -4991,21 +5039,7 @@ function SectionLabel({ n, children }: { n?: string; children: React.ReactNode }
 }
 
 // One rail. The fill and the lit nodes follow the scroll position directly (no React state per frame).
-// The notice under "Book your pass": whether registrations are open, and the way to act on it.
-function SeatsNotice({ onRegister }: { onRegister?: () => void }) {
-  const closed = registrationsClosed();
-  return (
-    <div className="dl">
-      <div className="dl-b">
-        <p className="dl-t">{closed && <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 22.5 21H1.5Z" /><path d="M12 10v5M12 17.8v.2" /></svg>}{closed ? 'Registrations closed' : 'Registrations open'}</p>
-        <p className="dl-s">{closed ? 'New passes can no longer be booked.' : 'Choose your pass and register online.'}</p>
-        {onRegister && !closed && <button type="button" onClick={onRegister} className="dl-go">Register now<ChevronRight aria-hidden="true" /></button>}
-      </div>
-    </div>
-  );
-}
-
-function TimelineRail({ items, compact, onRegister }: { items: TlItem[]; compact?: boolean; onRegister?: () => void }) {
+function TimelineRail({ items, compact }: { items: TlItem[]; compact?: boolean }) {
   const railRef = useRef<HTMLOListElement>(null);
   useEffect(() => {
     const rail = railRef.current;
@@ -5030,19 +5064,10 @@ function TimelineRail({ items, compact, onRegister }: { items: TlItem[]; compact
       const fill = Math.max(0, Math.min(end, line) - 8);
       rail.style.setProperty('--tl-k', end > 8 ? (fill / (end - 8)).toFixed(4) : '0');
     };
-    // the day boxes (Day 1, Day 2) are given one height, the taller one's, so they read as a matching pair
-    const evenBoxes = () => {
-      const boxes = [...rail.querySelectorAll<HTMLElement>('.tl-gbox')];
-      boxes.forEach((b) => { b.style.minHeight = ''; });
-      const h = Math.max(0, ...boxes.map((b) => b.offsetHeight));
-      if (boxes.length > 1) boxes.forEach((b) => { b.style.minHeight = `${h}px`; });
-      if (!page2.restHidden) measure();
-    };
     const queue = () => { if (!raf) raf = requestAnimationFrame(update); };
-    const onResize = () => { evenBoxes(); queue(); };
-    evenBoxes();
-    update();
-    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => { evenBoxes(); queue(); }) : null;
+    const onResize = () => { if (!page2.restHidden) measure(); queue(); };
+    onResize();
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(onResize) : null;
     ro?.observe(rail);
     window.addEventListener('scroll', queue, { passive: true });
     window.addEventListener('resize', onResize);
@@ -5057,30 +5082,6 @@ function TimelineRail({ items, compact, onRegister }: { items: TlItem[]; compact
           <div className="tl-body">
             <h3 className="tl-title">{it.title}</h3>
             {it.text && <p className="tl-text">{it.text}</p>}
-            {it.seats && <SeatsNotice onRegister={onRegister} />}
-            {it.times && (
-              <ul className="tl-times">
-                {it.times.map(([t, what]) => (
-                  <li key={what}><span className="tl-t">{t}</span>{what}</li>
-                ))}
-              </ul>
-            )}
-            {it.groups && (
-              <HudBox className="mt-3 tl-gbox" inner="px-4 py-0.5">
-                <div className="tl-groups" style={{ ['--n' as string]: it.groups.length } as React.CSSProperties}>
-                {it.groups.map((g) => (
-                  <div key={g.label} className="tl-row">
-                    <HudLabel>{g.label}</HudLabel>
-                    <div className="min-w-0">
-                      <div className="tl-names">
-                        {g.items.map((x) => <span key={x} className="tl-name">{x}</span>)}
-                      </div>
-                    </div>
-                  </div>
-                ))}
-                </div>
-              </HudBox>
-            )}
           </div>
         </li>
       ))}
@@ -5088,7 +5089,29 @@ function TimelineRail({ items, compact, onRegister }: { items: TlItem[]; compact
   );
 }
 
-function TimelineSection({ onRegister }: { onRegister: () => void }) {
+function DayCard({ day }: { day: FestDay }) {
+  return (
+    <article className="kd-day">
+      <header>
+        <h3>{day.title}</h3>
+        <p className="kd-date"><b>{day.date}</b><span>Feb</span></p>
+      </header>
+      {day.times && (
+        <ul className="kd-times">
+          {day.times.map(([t, what]) => <li key={what}><span>{t}</span>{what}</li>)}
+        </ul>
+      )}
+      {day.groups.map((g) => (
+        <div key={g.label} className="kd-group">
+          <h4>{g.label}</h4>
+          <ul>{g.items.map((x) => <li key={x}>{x}</li>)}</ul>
+        </div>
+      ))}
+    </article>
+  );
+}
+
+function TimelineSection() {
   const [tab, setTab] = useState<'events' | 'hackathon'>('events');
   const tabsRef = useRef<HTMLDivElement>(null);
   const [pill, setPill] = useState<React.CSSProperties>({ opacity: 0 });
@@ -5112,9 +5135,10 @@ function TimelineSection({ onRegister }: { onRegister: () => void }) {
   return (
     <section id="timeline" aria-label="Timeline" className="tl-sec relative scroll-mt-24">
       <div className="relative sec-wrap">
-        <div className="tl-block">
-          {head('03', 'Timeline', <>KEY<br />DATES</>, <p>From registration to the two fest days, Feb 11 – 12, 2027. All times are in Indian Standard Time.</p>)}
-          <TimelineRail items={KEY_DATES} onRegister={onRegister} />
+        <div className="kd">
+          <DayCard day={KEY_DATES[0]} />
+          {head('03', 'Timeline', <>KEY<br />DATES</>, <p>What happens on the two fest days, <span className="whitespace-nowrap">Feb 11 – 12, 2027.</span> All times are in Indian Standard Time.</p>)}
+          <DayCard day={KEY_DATES[1]} />
         </div>
         <div className="tl-block">
           {head('04', 'Schedule', <>{tab === 'events' ? 'EVENT' : 'HACKATHON'}<br />SCHEDULE</>, (
@@ -5421,7 +5445,7 @@ function FaqSection() {
     },
     {
       q: 'Can I join the hackathon and also attend other events?',
-      a: <>Yes. The Hackathon pass and one fest pass (One-Day, Two-Day or Exclusive) can be held together. You can hold only one fest pass, and be in only one hackathon team. Keep in mind the hackathon runs non-stop from Feb 11, 10:00 AM to Feb 12, 11:00 AM.</>
+      a: <>Yes. The Hackathon pass and one fest pass (One-Day, Two-Day or Exclusive) can be held together. You can hold only one fest pass, and be in only one hackathon team. Keep in mind the hackathon runs non-stop from Feb 11, 10:30 AM to Feb 12, 11:00 AM.</>
     },
     {
       q: 'Can I change my events or pass after registering?',
@@ -5570,10 +5594,7 @@ function PrizePoolSection() {
           <SectionLabel>Rewards</SectionLabel>
           <h2 className="sec-title">Prize pool</h2>
         </div>
-        {/* The trophy, in 3D (a picture of it where WebGL is missing) */}
-        <Stage3D scene="trophy" accent="#ffd35a" label="A gold trophy with a star turning above it" className="ev3d-bare pz-stage" fallback={
-          <img src={BASE + 'assets/trophy.webp'} alt="" className="h-full w-auto" />
-        } />
+        <img src={BASE + 'stages/trophy.webp'} alt="A gold trophy with a star above it" width={302} height={584} decoding="async" draggable={false} className="pz-cup" />
 
         <p className="prize-rise prize-eyebrow mt-3 text-xs sm:text-sm font-mono font-bold tracking-[0.5em] text-amber-300/90 uppercase" style={{ animationDelay: '.1s' }}>
           Reach for the stars
@@ -5655,7 +5676,7 @@ function PrizePoolSection() {
           ))}
         </div>
 
-        {/* Quiet footnote, in the same low-key style as "Excludes GST" on the passes */}
+        {/* Quiet footnote, in the same low-key style as "includes GST" on the passes */}
         <p className="prize-rise mt-6 max-w-2xl text-[11px] sm:text-xs tracking-wide leading-relaxed text-slate-500" style={{ animationDelay: '.74s' }}>
           The prize pool is not fixed. It may increase or decrease based on registration count and sponsorships, and more prizes and special awards may be added.
         </p>
@@ -5812,31 +5833,29 @@ export default function App() {
     const id = window.setTimeout(ready, 1500);   // never hold the page on a slow network
     // Everything else the site shows, fetched and decoded behind the loading screen too: the web fonts and the
     // page's pictures (the leaders, the roster wall, the college logo), so no text reflows and no picture pops in
-    // later. Capped at 4 s so a slow network never holds the page.
+    // later. Capped at 2 s so a slow network never holds the page.
     const decode = (f: string) => { const i = new Image(); i.src = BASE + f; return i.decode().catch(() => undefined); };
     let assetsDone = false;
     const assetsOk = () => { if (!assetsDone) { assetsDone = true; setAssetsReady(true); } };
     Promise.all([
       document.fonts?.ready.catch(() => undefined),
-      ...['assets/kpr-hd.png',
-        ].map(decode)
+      decode('assets/kpr-hd.webp')
     ]).then(assetsOk, assetsOk);
-    const assetsCap = window.setTimeout(assetsOk, 4000);
+    const assetsCap = window.setTimeout(assetsOk, 2000);
     setMount3D(true);
-    // Everything heavy is built behind the loading screen, so nothing is left to build under the first page: the places in
-    // space, the event scenes' studio and the audio. A slow device is not held for longer than the cap; the rest is then
-    // done while the visitor's hands are still. Coming back to the site there is no loading screen, so nothing waits.
+    // The loading screen waits a short while for space (it is built in a thread of its own) and no longer: the visitor gets
+    // in, and space goes on arriving behind the page. Only the pictures of the event scenes
+    // are fetched ahead; a live scene is built when its event is opened and the visitor's hands are still (EventStage).
     const splash = document.getElementById('splash');
-    const warm = Promise.all([spaceWarm, (async () => {
-      warmPlanets();
-      if (PHONE) return;   // they show pictures of the scenes
-      const first = HEROES.map((h) => [[...h.events].sort((x, y) => (EVENT_SCHEDULE[x.id]?.day ?? 0) - (EVENT_SCHEDULE[y.id]?.day ?? 0))[0]?.id ?? '', CURSOR_HEX[h.theme]] as [string, string]);
-      await import('./three/eventStage').then((m) => m.warmStages([...first, ['trophy', '#ffd35a'], ['meal', '#f5b942'], ['seal', '#b4233f']])).catch(() => {});
-    })()]);
+    warmPlanets();
+    const stages = PHONE ? 0 : window.setTimeout(async () => {   // phones fetch a picture as they come to it
+      while (document.getElementById('splash')) await new Promise((r) => setTimeout(r, 300));
+      fetchStills();
+    }, 0);
     if (splash) { try { audioFX.prepare(); } catch { /* no audio device */ } }
-    warm.then(() => setSceneReady(true));
-    const sceneFallback = window.setTimeout(() => setSceneReady(true), !splash ? 0 : splash.classList.contains('is-quick') ? 500 : PHONE ? 1600 : 4200);
-    return () => { clearTimeout(id); clearTimeout(sceneFallback); clearTimeout(assetsCap); };
+    spaceWarm.then(() => setSceneReady(true));
+    const sceneFallback = window.setTimeout(() => setSceneReady(true), !splash ? 0 : splash.classList.contains('is-quick') ? 300 : 900);
+    return () => { clearTimeout(id); clearTimeout(stages); clearTimeout(sceneFallback); clearTimeout(assetsCap); };
   }, []);
   // The HTML intro (index.html) shows for at least INTRO_MIN, and keeps spinning until the logo and
   // 3D scene are ready. Then it fades out and the entry screen starts its own reveal.
@@ -5847,7 +5866,7 @@ export default function App() {
     const s = document.getElementById('splash');
     if (!s) { setIntroDone(true); return; }
     // long enough to watch the black hole form; going straight in there is none
-    const INTRO_MIN = s.classList.contains('is-quick') ? 0 : PHONE ? 1600 : 2300;
+    const INTRO_MIN = s.classList.contains('is-quick') ? 0 : 1200;
     const started = (window as Window & { __introStart?: number }).__introStart ?? 0;
     const wait = Math.max(0, INTRO_MIN - (performance.now() - started));
     let removeId = 0, revealId = 0;
@@ -5966,6 +5985,7 @@ export default function App() {
     return () => window.removeEventListener('scroll', onScroll);
   }, []);
   const [isRegisterOpen, setIsRegisterOpen] = useState(false);
+  const [passPicked, setPassPicked] = useState(false);   // the booking window shows the rest once a pass is chosen
   const [registerSuccess, setRegisterSuccess] = useState(false);
 
   /* ---- content from the admin panel ---- */
@@ -6514,19 +6534,28 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKey);
   }, [gate, startLaunch, introDone]);
 
-  const openRegister = (passId?: PassId) => {
-    if (passId) setFormData((f) => ({ ...f, pass: passId }));
+  // picked: the visitor chose this very pass (its card). Otherwise the window first shows the passes and nothing else.
+  const openRegister = (passId?: PassId, picked = false) => {
+    if (passId) setFormData((f) => ({ ...f, pass: passId, events: f.pass === passId ? f.events : [] }));
+    setPassPicked(picked);
+    setPickFlag(false);
     setRegisterSuccess(false);
     setIsRegisterOpen(true);
   };
-  const registerNow = useCallback(() => openRegister(), []);   // the same function every time, so the timeline is not drawn again
+
+  // the same function for the life of the page, so the passes are not redrawn with it
+  const openRef = useRef(openRegister);
+  openRef.current = openRegister;
+  const bookPass = useCallback((id: PassId) => openRef.current(id, true), []);
 
   const submittingRef = useRef(false);
+  const [pickFlag, setPickFlag] = useState(false);
   const handleRegisterSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!profile) return;
-    if ((pass.id === 'oneday' || pass.id === 'twoday') && !formData.events.length) {
-      notify('Pick the events you will attend. They must be booked before the fest.');
+    if ((pass.id === 'oneday' || pass.id === 'twoday') && missingKind(formData.events)) {
+      setPickFlag(true);
+      requestAnimationFrame(() => document.querySelector('.ev-kind.is-missing')?.scrollIntoView({ behavior: 'smooth', block: 'center' }));
       return;
     }
     if (BACKEND_ENABLED) {
@@ -6550,7 +6579,7 @@ export default function App() {
       if (bad !== -1) {
         const why: Record<MemberCheck, string> = {
           'ok': '',
-          'bad-format': 'enter a valid Cosmos ID (e.g. COS27-4821)',
+          'bad-format': 'type the last four numbers of their Cosmos ID',
           'not-found': 'no participant has this Cosmos ID yet — they must get their own ID first',
           'name-mismatch': 'the name does not match this Cosmos ID (write it exactly as registered)',
           'duplicate': 'this Cosmos ID is already in the team',
@@ -6600,10 +6629,9 @@ export default function App() {
   ];
   // The leaders' robots stand in the 3D scene only on the main page; the roster shows them as images.
   const stageRef = useRef<StageState>({ key: null, u: 0, introId: 0, introKey: '', fromU: 0, standU: 0, enterU: 0, leaveKey: '', leaveU: 0, settled: false, snapHide: false, rows: {} });
-  const [deckPass, setDeckPass] = useState<number | null>(null);   // pass raised out of the deck (hover / focus); null = deck at rest
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 font-sans selection:bg-amber-400 selection:text-black relative overflow-x-clip">
+    <div className="min-h-screen bg-slate-950 text-slate-100 font-sans relative overflow-x-clip">
 
       {/* the light that travels with the pointer, in the colour of the page's world */}
       <Pointer />
@@ -6799,7 +6827,7 @@ export default function App() {
             <section className="hero-band cz-hero relative px-4">
               <HomePanels announcements={announcements} />
               <div className={`hero-col h-full w-full max-w-[1240px] mx-auto flex flex-col items-center text-center ${entered ? 'scene-in' : ''}`}>
-                <img src={BASE + 'assets/kpr-hd.png'} alt="KPR Institute of Engineering and Technology" decoding="async"
+                <img src={BASE + 'assets/kpr-hd.webp'} alt="KPR Institute of Engineering and Technology" decoding="async"
                   className="kpr-bold shrink-0 w-auto object-contain" style={{ height: 'clamp(3.1rem, 9vh, 6rem)' }} />
                 <p className="cz-dept shrink-0 m-0">
                   Department of Computer Science and Engineering
@@ -6997,78 +7025,12 @@ export default function App() {
                   <SeatsBadge />
                 </div>
 
-                <div className={`pass-deck ${deckPass === null ? 'is-rest' : ''}`} onMouseLeave={() => setDeckPass(null)}>
-                  {/* the steel bar the badges hang from (laptops): their lanyards loop over it */}
-                  <div className="pass-bar" aria-hidden="true"><i /><i /></div>
-                  {(['hackathon', 'exclusive', 'twoday', 'oneday'] as PassId[]).map((id, i, all) => {   // ₹499 · ₹499 · ₹399 · ₹299
-                    const p = passById(id);
-                    const hex = CURSOR_HEX[p.theme];
-                    const on = deckPass === i;
-                    return (
-                      <div
-                        key={p.id}
-                        className={`pass-slot ${on ? 'pass-on' : ''}`}
-                        style={{ ['--c' as string]: hex, zIndex: on ? 20 : deckPass === null ? all.length - i : all.length - Math.abs(i - deckPass) }}
-                        onMouseEnter={() => setDeckPass(i)}
-                        onFocus={() => setDeckPass(i)}
-                      >
-                      {/* an ID badge on a lanyard: two woven straps in the pass colour come down from above and meet in a
-                          steel swivel clip, which hooks through the slot punched in the top of the card */}
-                      <span className="pass-lan" aria-hidden="true">
-                        <svg viewBox="0 0 80 120" preserveAspectRatio="none">
-                          <defs>
-                            <linearGradient id={`lanFade${i}`} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#fff" stopOpacity="0" /><stop offset=".35" stopColor="#fff" /></linearGradient>
-                            <mask id={`lanMask${i}`}><rect width="80" height="120" fill={`url(#lanFade${i})`} /></mask>
-                            <pattern id={`lanWeave${i}`} width="4" height="3" patternUnits="userSpaceOnUse"><rect width="4" height="3" fill={hex} /><rect y="2.2" width="4" height=".8" fill="#000" fillOpacity=".22" /></pattern>
-                          </defs>
-                          <g mask={`url(#lanMask${i})`}>
-                            <path d="M4 0 H18 L41 92 H35 Z" fill={`url(#lanWeave${i})`} />
-                            <path d="M62 0 H76 L45 92 H39 Z" fill={`url(#lanWeave${i})`} />
-                            <path d="M62 0 H76 L45 92 H39 Z" fill="#000" fillOpacity=".25" />
-                          </g>
-                        </svg>
-                        {/* the clip: a crimp where the straps meet, a swivel ring and the hook */}
-                        <i className="pass-clip"><b /><u /></i>
-                      </span>
-                      {/* a printed ID card: the pass's name and its price are the two big things on it */}
-                      <div className="pass-card" data-focal onClick={() => openRegister(p.id)}>
-                        <span className="pass-hole" aria-hidden="true" />
-                        <div className="pid">
-                          <div className="pid-top">
-                            <img src={COSMOS_LOGO_SM} alt="" className="pid-logo" draggable={false} />
-                            <p className="pid-when">{p.pickDay ? 'FEB 11 or 12' : 'FEB 11 – 12'}<small>KPRIET · 2027</small></p>
-                          </div>
-                          <div className="pid-row" aria-hidden="true">
-                            <span className="pid-face">
-                              <img src={BASE + 'assets/cosmos-mark.webp'} alt="" draggable={false} />
-                            </span>
-                            <span className="pid-code">{String(i + 1).padStart(2, '0')}<i /></span>
-                          </div>
-                          <h3 className="pid-name">{p.name.split(' ').map((w) => <span key={w}>{w}</span>)}</h3>
-                          <p className="pid-text">{p.blurb}</p>
-                          <ul className="pid-perks">
-                            {p.perks.filter((perk) => !perk.startsWith('₹')).map((perk) => (   /* the price has its own place below */
-                              <li key={perk}>
-                                <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="10" fill={hex} /><path d="M5.5 10.3l3 3 6-6.4" stroke="#17102a" strokeWidth="2.4" fill="none" /></svg>
-                                {perk}
-                              </li>
-                            ))}
-                          </ul>
-                          <div className="pid-pay">
-                            <p className="pid-price"><b>{inr(p.price)}</b><span>{p.team ? 'per member' : 'per person'}<small>excludes GST</small></span></p>
-                            <button type="button" onClick={(e) => { e.stopPropagation(); openRegister(p.id); }} className="pid-go" aria-label={`Book the ${p.name.toLowerCase()}`}>Book pass</button>
-                          </div>
-                        </div>
-                      </div>
-                      </div>
-                    );
-                  })}
-                </div>
+                <PassDeck onBook={bookPass} />
               </div>
             </section>
 
 
-            <TimelineSectionMemo rev={contentRev} onRegister={registerNow} />
+            <TimelineSectionMemo rev={contentRev} />
 
             <GuestsSectionMemo guests={GUESTS} rev={contentRev} />
 
@@ -7180,7 +7142,7 @@ export default function App() {
                             role="tab"
                             aria-selected={on}
                             onClick={() => setEvTab(i)}
-                            className={`brief-tab hud-box text-left lg:flex-1 ${on ? 'is-on' : ''}`}
+                            className={`brief-tab hud-box hud-c text-left lg:flex-1 ${on ? 'is-on' : ''}`}
                             style={{ ['--c' as string]: CURSOR_HEX[active.theme] } as React.CSSProperties}
                           >
                             <span className="hud-box-in flex flex-col justify-center px-4 py-3 lg:px-5">
@@ -7225,10 +7187,10 @@ export default function App() {
             aria-modal="true"
             aria-label="Registration"
             onClick={(e) => e.stopPropagation()}
-            className={`reg-hud hud-box hud-box-xl w-full ${registerSuccess || regClosed ? 'max-w-lg' : profile ? 'reg-book max-w-lg lg:max-w-5xl' : 'reg-book max-w-xl'}`}
-            style={{ ['--pc' as string]: CURSOR_HEX[pass.theme] } as React.CSSProperties}
+            className={`reg-hud hud-box hud-box-xl w-full ${registerSuccess ? 'reg-book max-w-lg md:max-w-3xl' : regClosed ? 'max-w-lg' : profile ? 'reg-book max-w-lg lg:max-w-5xl' : 'reg-book max-w-xl'}`}
+            style={{ ['--pc' as string]: profile && !passPicked && !registerSuccess && !regClosed ? '#b9c8ee' : CURSOR_HEX[pass.theme] } as React.CSSProperties}
           >
-          <div className={`hud-box-in reg-scroll relative max-h-[92vh] overflow-y-auto ${registerSuccess || regClosed ? 'p-6 sm:p-8 lg:px-9 lg:py-6 space-y-6 lg:space-y-4' : ''}`}>
+          <div className={`hud-box-in reg-scroll relative max-h-[92vh] overflow-y-auto ${regClosed && !registerSuccess ? 'p-6 sm:p-8 lg:px-9 lg:py-6 space-y-6 lg:space-y-4' : ''}`}>
             <button onClick={() => { setIsRegisterOpen(false); setRegisterSuccess(false); }} aria-label="Close" className="reg-close absolute top-5 right-5 p-2 text-slate-300 hover:text-white">
               <X className="w-5 h-5" />
             </button>
@@ -7266,7 +7228,7 @@ export default function App() {
                 </div>
               </div>
             ) : !registerSuccess ? (
-              <form onSubmit={handleRegisterSubmit} onWheel={passWheel} className="reg-form">
+              <form onSubmit={handleRegisterSubmit} onWheel={passWheel} className={`reg-form ${passPicked ? '' : 'is-first'}`}>
                 {/* the band across the top, in the chosen pass's colour, as on the printed passes */}
                 <div className="reg-band">
                   <p>Fest pass registration</p>
@@ -7281,31 +7243,39 @@ export default function App() {
                     <label className="reg-lbl">Choose your pass</label>
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                       {PASSES.map((p) => {
-                        const on = p.id === formData.pass;
+                        const on = passPicked && p.id === formData.pass;
                         return (
                           <button
                             key={p.id}
                             type="button"
                             aria-pressed={on}
-                            onClick={() => setFormData((f) => ({ ...f, pass: p.id, events: [] }))}
+                            onClick={(e) => {
+                              const box = e.currentTarget.closest('.reg-left');
+                              if (!on) setFormData((f) => ({ ...f, pass: p.id, events: [] }));
+                              setPassPicked(true);
+                              setPickFlag(false);
+                              // on a phone the next choices are below the passes: bring them up
+                              if (window.innerWidth < 1024) requestAnimationFrame(() => box?.querySelector('.reg-incl')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+                            }}
                             className="reg-tile"
                             style={{ ['--pc' as string]: CURSOR_HEX[p.theme] } as React.CSSProperties}
                           >
                             <span className="reg-tile-n">{p.name.replace(' PASS', '')}</span>
-                            <span className="reg-tile-p">{inr(p.price)}</span>
+                            <span className="reg-tile-p">{inr(PASS_BASE[p.id])}</span>
                             <span className="reg-tile-u">per {p.team ? 'member' : 'person'}</span>
                           </button>
                         );
                       })}
                     </div>
-                    <div className="reg-incl">
+                    {passPicked && <div className="reg-incl reg-next" key={pass.id}>
                       <p>{pass.blurb}</p>
                       <ul>{pass.perks.map((k) => <li key={k}><Check aria-hidden="true" />{k}</li>)}</ul>
-                    </div>
+                    </div>}
                   </div>
 
+                  {passPicked && (<>
                   {pass.pickDay && (
-                    <div>
+                    <div className="reg-next">
                       <label className="reg-lbl">Choose your day</label>
                       <div className="grid grid-cols-2 gap-2">
                         {FEST_DAYS.map((d, i) => (
@@ -7328,7 +7298,8 @@ export default function App() {
                       pass={pass.id}
                       day={formData.day}
                       selected={formData.events}
-                      onChange={(events) => setFormData((f) => ({ ...f, events }))}
+                      onChange={(events) => { setPickFlag(false); setFormData((f) => ({ ...f, events })); }}
+                      flag={pickFlag}
                       ring={pt.ring}
                       text={pt.text}
                     />
@@ -7368,7 +7339,7 @@ export default function App() {
                     const check = memberChecks[i];
                     const status: Record<MemberCheck, [string, string]> = {
                       'ok': ['text-emerald-400', 'VERIFIED'],
-                      'bad-format': ['text-slate-500', 'ID FORMAT: COS27-0000'],
+                      'bad-format': ['text-slate-500', 'TYPE THE LAST 4 NUMBERS'],
                       'not-found': ['text-rose-400', 'NO SUCH COSMOS ID'],
                       'name-mismatch': ['text-rose-400', 'NAME DOES NOT MATCH THIS ID'],
                       'duplicate': ['text-rose-400', 'ALREADY IN TEAM'],
@@ -7387,12 +7358,12 @@ export default function App() {
                           <label className="reg-lbl !mb-0 whitespace-nowrap lg:!tracking-[0.1em]">MEMBER {i + 2}</label>
                           {check && <span className={`lg:hidden text-[10px] font-mono font-bold tracking-widest ${status[check][0]}`}>{status[check][1]}</span>}
                         </div>
-                        <div className="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-2 lg:contents">
-                          <input
-                            type="text" required placeholder="COS27-0000" spellCheck={false} autoCapitalize="characters"
-                            aria-label={`Member ${i + 2} Cosmos ID`}
+                        <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] gap-2 lg:contents">
+                          <CosmosIdField
+                            required
+                            aria-label={`Member ${i + 2}, last four numbers of the Cosmos ID`}
                             value={m.id}
-                            onChange={(e) => setMember({ id: e.target.value.toUpperCase() })}
+                            onChange={(id) => setMember({ id })}
                             className="w-full px-3 py-3 rounded-xl bg-slate-950 border border-slate-800 text-slate-200 text-sm font-mono focus:outline-none focus:border-slate-500"
                           />
                           <input
@@ -7411,10 +7382,11 @@ export default function App() {
                   {pass.team && (
                     <p className="reg-note">Every teammate needs their own Cosmos ID. Ask them to get one from MY PASS first.</p>
                   )}
+                  </>)}
                   </div>
 
                   {/* what is being booked, printed on a ticket: the holder above the tear line, the price below it */}
-                  <div className="reg-right">
+                  {passPicked && <div className="reg-right reg-next">
                     <div className="reg-tk">
                       <div className="reg-tk-top">
                         <small>{pass.team ? 'Team leader' : 'Pass holder'}</small>
@@ -7426,9 +7398,8 @@ export default function App() {
                         <dl>
                           <div><dt>Pass</dt><dd>{pass.name}</dd></div>
                           <div><dt>Valid</dt><dd>{passValid}</dd></div>
-                          <div><dt>Price</dt><dd>{inr(pass.price)} × {passQty} {pass.team ? 'members' : 'person'}</dd></div>
-                        </dl>
-                        <p className="reg-tk-sum"><span>Total<small>Excludes GST</small></span><b>{inr(passTotal)}</b></p>
+                          </dl>
+                        <PriceLines pass={pass} qty={passQty} />
                         <p className="reg-tk-pay">No online payment yet: the fee is collected separately.</p>
                       </div>
                     </div>
@@ -7436,54 +7407,46 @@ export default function App() {
                       <button type="submit" className="tfb tfb-gold reg-go">Generate pass · {inr(passTotal)}</button>
                       <button type="button" className="reg-cancel" onClick={() => { setIsRegisterOpen(false); setRegisterSuccess(false); }}>Cancel</button>
                     </div>
-                  </div>
+                  </div>}
                 </div>
               </form>
             ) : (
-              <div className="text-center space-y-6 py-2">
-                <div className={`p-6 rounded-3xl tf-plate bg-slate-950 border ${pt.ring} ${pt.glow} text-left space-y-4`}>
-                  <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-                    <div className="flex items-center gap-2">
-                      <Zap className={`w-5 h-5 ${pt.text}`} />
-                      <span className="font-black tracking-widest text-sm uppercase">COSMOS'27</span>
+              // the same window as the booking form: the pass's band, the paper ticket, and what is left to pay beside it
+              <div className="rd">
+                <div className="reg-band">
+                  <p>{pass.name.charAt(0) + pass.name.slice(1).toLowerCase()}</p>
+                  <h3>{pass.team ? 'Your team is in' : 'You are in'}</h3>
+                  <span>{BACKEND_ENABLED ? 'Registration saved. Show the QR on My Pass at the gate and at each event.' : 'Demo only: connect the backend to store real registrations.'}</span>
+                </div>
+                <div className="rd-cols">
+                  <div className="reg-tk">
+                    <div className="reg-tk-top">
+                      <small>{pass.team ? 'Team' : 'Pass holder'}</small>
+                      <b>{pass.team ? formData.teamName.trim() : profile?.name}</b>
+                      <span>{profile?.college}</span>
+                      {!pass.team && <em>{profile?.id}</em>}
                     </div>
-                    <span className={`text-[10px] font-mono px-2 py-0.5 rounded border ${pt.chip}`}>{pass.name}</span>
-                  </div>
-                  <div className="space-y-2 font-mono text-xs">
-                    {pass.team && (
-                      <div className="flex justify-between gap-3"><span className="text-slate-500">TEAM:</span><span className="text-white font-bold text-right">{formData.teamName}</span></div>
-                    )}
-                    <div className="flex justify-between gap-3"><span className="text-slate-500">{pass.team ? 'LEADER:' : 'NAME:'}</span><span className="text-slate-300 text-right">{profile?.name} · {profile?.id}</span></div>
-                    {pass.team && (
-                      <div className="flex justify-between gap-3"><span className="text-slate-500">MEMBERS:</span><span className="text-slate-300 text-right">{teamMembers.map((m) => `${normalizeName(m.name)} · ${m.id}`).join(', ')}</span></div>
-                    )}
-                    <div className="flex justify-between gap-3"><span className="text-slate-500">COLLEGE:</span><span className="text-slate-300 text-right">{profile?.college}</span></div>
-                    {(pass.id === 'oneday' || pass.id === 'twoday') && (
-                      <div className="flex justify-between gap-3"><span className="text-slate-500">EVENTS:</span><span className="text-slate-300 text-right">{formData.events.map(eventTitle).join(', ')}</span></div>
-                    )}
-                    <div className="flex justify-between gap-3"><span className="text-slate-500">VALID:</span><span className={`${pt.text} text-right`}>{passValid}</span></div>
-                    <div className="flex justify-between gap-3"><span className="text-slate-500">AMOUNT:</span><span className="text-white font-bold text-right">{inr(passTotal)}</span></div>
-                  </div>
-                  <div className="pt-2 flex items-center justify-between border-t border-slate-800">
-                    <div className="flex items-center gap-2 text-slate-400 text-[10px] font-mono">
-                      <QrCode className={`w-10 h-10 ${pt.text}`} />
-                      <span>PRESENT AT THE FEST GATE</span>
+                    <div className="reg-tk-low">
+                      {pass.team && (
+                        <ul className="rd-crew">
+                          <li><span>{profile?.name}<small>Leader</small></span><em>{profile?.id}</em></li>
+                          {teamMembers.map((m) => <li key={m.id}><span>{normalizeName(m.name)}</span><em>{m.id.trim()}</em></li>)}
+                        </ul>
+                      )}
+                      <dl>
+                        <div><dt>Valid</dt><dd>{passValid}</dd></div>
+                        {(pass.id === 'oneday' || pass.id === 'twoday') && <div><dt>Events</dt><dd>{formData.events.map(eventTitle).join(', ')}</dd></div>}
+                      </dl>
                     </div>
-                    <Trophy className={`w-8 h-8 ${pt.text}`} />
+                  </div>
+                  <div className="rd-side">
+                    <PaymentPanel><PriceLines pass={pass} qty={passQty} /></PaymentPanel>
+                    <div className="reg-acts">
+                      <button type="button" className="tfb tfb-gold reg-go" onClick={() => { setIsRegisterOpen(false); setRegisterSuccess(false); goMyPass(); }}>Open My Pass</button>
+                      <button type="button" className="reg-cancel" onClick={() => { setIsRegisterOpen(false); setRegisterSuccess(false); }}>Done</button>
+                    </div>
                   </div>
                 </div>
-                <PaymentPanel amount={inr(passTotal)} />
-                <p className="text-[11px] text-slate-500 font-mono">
-                  {BACKEND_ENABLED
-                    ? 'Registered. Open MY PASS on the day: its QR is scanned at the gate and at each of your events.'
-                    : 'Demo confirmation only — connect the backend to store real registrations.'}
-                </p>
-                <button
-                  onClick={() => { setIsRegisterOpen(false); setRegisterSuccess(false); }}
-                  className="tfb tfb-gold w-full py-3.5 text-xs tracking-[0.2em]"
-                >
-                  DONE
-                </button>
               </div>
             )}
           </div>

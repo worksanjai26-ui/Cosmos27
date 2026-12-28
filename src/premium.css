@@ -61,7 +61,6 @@ html body .wk.cz-wbtn { padding: 6px 14px 6px 10px; color: #eef1f8; background: 
 
 /* ---- the fest in four figures ---- */
 html body .tf-win.tf-win { --ink: #f3f5fa; --cut: 0px; border-radius: 14px; clip-path: none; min-height: 0; padding: 1.15rem 1.2rem 1.2rem; background: var(--pm-glass); box-shadow: inset 0 0 0 1px var(--pm-line), var(--pm-shade); }
-html body .tf-win::before { content: ''; position: absolute; left: 1.2rem; right: 40%; top: 0; height: 1px; background: linear-gradient(90deg, var(--l), transparent); clip-path: none; }
 html body .tf-win::after { content: none; }
 html body .tf-win .tf-pl-k, html body .tf-win .tf-pl-k b { letter-spacing: .04em; font-weight: 500; color: #aab2c5; }
 html body .tf-win .tf-pl-k b { color: var(--l); }
@@ -71,7 +70,6 @@ html body .tf-win .tf-pl-s { font-weight: 400; color: #aab2c5; opacity: 1; }
 /* ---- panels beside the home logo ---- */
 html .sat-l, html .sat-r { rotate: none; }
 html body .sat-body.cz-plate.cz-plate { border-radius: 16px !important; padding: 1.05rem 1.15rem 1.15rem; background: var(--pm-glass) !important; box-shadow: inset 0 0 0 1px var(--pm-line), var(--pm-shade) !important; }
-html body .sat-body.cz-plate::before { inset: 0 45% auto 1.15rem; height: 1px; border-radius: 0; background: linear-gradient(90deg, var(--c), transparent); box-shadow: none; }
 html body .sat-body.cz-plate::after { content: none; }
 html body .sat-head { padding: 0 0 .7rem; margin: 0 0 .75rem; border-radius: 0; background: none; border-bottom: 1px solid var(--pm-line); color: #f3f5fa; font-weight: 600; font-size: 13px; }
 html body .sat-head svg { width: 15px; height: 15px; stroke-width: 1.6; color: var(--c); }
@@ -130,7 +128,7 @@ html body .patch-note { font-weight: 400; color: #bcc3d3; }
 
 /* ---- schedule, worlds, questions, prizes, sound ---- */
 html body .tf-win:first-child :is(.tf-pl-k, .tf-pl-v, .tf-pl-s) { color: #f3f5fa; } html body .tf-win:first-child .tf-pl-s, html body .tf-win:first-child .tf-pl-k { color: #aab2c5; } html body .tf-win:first-child .tf-pl-k b { color: var(--l); }
-html body .tl-big.tl-big { font-size: min(14.4cqi, 4.6rem); } html body .tl-big.tl-big-long { font-size: min(13.4cqi, 3.5rem); }
+html body .tl-big.tl-big { font-size: min(14.4cqi, 4.6rem); } html body .tl-big.tl-big-long { font-size: min(11.8cqi, 3.5rem); }
 html body .tl-tabs { border-radius: 12px; border-color: var(--pm-line); background: rgba(9,11,19,.7); }
 html body .tl-tab-pill { border-radius: 9px; background: linear-gradient(180deg, #fff, #cdd3df); }
 html body .tl-tab { font-family: var(--cz-body); font-size: 13px; font-weight: 500; letter-spacing: 0; text-transform: none; }
@@ -321,7 +319,6 @@ html body .cid-no-big { white-space: nowrap; font-size: clamp(.8rem, 10cqi, 1.5r
 
 /* ---- home panels: a little more to them, each in its own colour ---- */
 html body .sat-body.cz-plate.cz-plate { background: radial-gradient(120% 70% at 0% 0%, color-mix(in srgb, var(--c) 22%, transparent), transparent 70%), var(--pm-glass) !important; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c) 34%, transparent), var(--pm-shade) !important; }
-html body .sat-body.cz-plate::before { right: 1.15rem; height: 2px; background: linear-gradient(90deg, var(--c), transparent 85%); }
 html body .sat-facts div { display: grid; grid-template-columns: 2.1rem minmax(0, 1fr); column-gap: .7rem; row-gap: .05rem; align-items: center; }
 html body .sat-ic { grid-row: 1 / 3; width: 2.1rem; height: 2.1rem; padding: .5rem; border-radius: 9px; stroke-width: 1.8; color: color-mix(in srgb, var(--c) 45%, white); background: color-mix(in srgb, var(--c) 20%, transparent); }
 html body .sat-facts dt { align-self: end; } html body .sat-facts dd { align-self: start; }
@@ -334,8 +331,8 @@ html body .sat .sat-quiet { align-items: center; justify-content: center; gap: 1
 @media (prefers-reduced-motion: reduce) { .sat-wave::before, .sat-wave::after { animation: none; } }
 /* the longest pass name keeps the card's margin on its right; the certificate's medal stands clear of the form */
 @media (min-width: 640px) { html body .pid-name { font-size: 7.2cqi; } }
-html .cert-stage { margin-block: 0 -.75rem; }
-@media (min-width: 1024px) { html .cert-stage { width: 8rem; height: 8.25rem; } html body .cert-plate h1.cert-in { font-size: 2.5rem; white-space: nowrap; } }
+html .cert-seal { margin-block: 0 -.75rem; }
+@media (min-width: 1024px) { html .cert-seal { width: 8rem; } html body .cert-plate h1.cert-in { font-size: 2.5rem; white-space: nowrap; } }
 
 /* ---- booking window: it scrolls; on laptops only the choices do, beside a ticket and buttons that stay put ---- */
 html body .reg-hud > .reg-scroll { overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; }
@@ -352,7 +349,7 @@ html body .reg-hud > .reg-scroll { overflow-x: hidden; overflow-y: auto; overscr
 @media (min-width: 1024px) and (max-height: 760px) {
   .reg-form .reg-band { padding-block: .8rem; } .reg-form .reg-band h3 { font-size: 1.6rem; } .reg-form .reg-band .seats { margin-top: .2rem; }
   html body .reg-form .reg-left, .reg-form .reg-right { padding-block: 1rem 1.1rem; }
-  .reg-form :is(.reg-tk-top, .reg-tk-low) { padding-block: .7rem; } .reg-form .reg-tk-sum { margin-top: .55rem; padding-top: .55rem; } .reg-form .reg-tk-sum b { font-size: 1.7rem; }
+  .reg-form :is(.reg-tk-top, .reg-tk-low) { padding-block: .7rem; } .reg-form .pl { margin-top: .55rem; padding-top: .55rem; gap: .3rem; } .reg-form .pl .pl-sum { padding-top: .5rem; } .reg-form .pl-sum dd { font-size: 1.7rem; }
 }
 
 /* ---- prize money: room on both sides of the lines between the three ---- */
@@ -434,7 +431,7 @@ html body .sat-coord { font-size: .8rem; white-space: nowrap; }
 
 @media (max-width: 639px) {
   html body .tl-block { grid-template-columns: minmax(0, 1fr); }   /* long names wrap instead of pushing the page wider than the phone */
-  html body .tl-times li { min-width: 0; } html body .tl-name, html body .tl-title { min-width: 0; overflow-wrap: anywhere; }
+  html body .tl-title { min-width: 0; overflow-wrap: anywhere; }
   html body .ct-venue div .tfb { flex: 1 1 0; min-width: 0; padding-inline: .5rem; white-space: nowrap; font-size: min(11.5px, 2.95vw); }
   html body .tk-f > div:nth-child(2) { display: none; }   /* "Internship" is already the ticket's title */
   html body .cert-in { overflow-wrap: normal; } html body h1.cert-in { font-size: min(2.25rem, 8.6vw); }
@@ -448,11 +445,9 @@ html body .ct-sub { margin-top: .9rem; }
   html body nav[aria-label="Quick navigation"] .key-white { font-size: 9.5px !important; padding-inline: 0 !important; letter-spacing: 0 !important; }
   html body .tk-t { font-size: min(1.02rem, 4.4vw); } html body .tk-s { font-size: 11.5px; }
   html body .guest-row > .guest-card { flex-basis: 54%; }
-  html body .tl-times li { font-size: .82rem; gap: .6rem; }
 }
 @media (max-width: 379px) { html body .fs-page div:has(> .fs-gauge) { flex-wrap: wrap; } }
 @media (max-width: 480px) { html body nav[aria-label="Quick navigation"] { grid-template-columns: repeat(4, minmax(0, 1fr)) minmax(0, 1.4fr); } }
-@media (max-width: 349px) { html body .tl-times li { font-size: .74rem; gap: .5rem; } }
 /* Phone menu: as tall as the space under the header, solid */
 html body .site-header .bg-slate-950\/95 { background-color: #03060f; max-height: calc(100dvh - 5rem); }
 @media (min-width: 1024px) and (max-width: 1279px) { html body .rs-rail { left: 0; right: 0; } html body .rs-rail button { font-size: 9px; letter-spacing: .04em; } }
@@ -500,10 +495,102 @@ html body .cid-badge { background: radial-gradient(120% 70% at 80% 0%, rgba(111,
 html body .guest-frame { box-shadow: inset 0 0 0 1px var(--pm-line); }
 
 /* ---- phones (src/phone.ts): decorations play once and rest, so nothing works in the background while a finger scrolls ---- */
-html.phone .ca-twinkle { animation: none !important; }
 .ev3d-still { display: block; width: 100%; height: 100%; object-fit: contain; }
 /* Parts of a page that are off the screen are not worked out until they come near it; the sizes stand in until then. */
 html.phone :is(#prize-pool, .cyb-world > section, .cyb-footer, .leader-page .brief-sec) { content-visibility: auto; contain-intrinsic-size: auto none auto var(--tall, 900px); }
 html.phone #prize-pool { --tall: 1490px; } html.phone #roster { --tall: 1850px; } html.phone #passes { --tall: 100svh; } html.phone #timeline { --tall: 2300px; }
 html.phone #guests { --tall: 435px; } html.phone #sponsors { --tall: 940px; } html.phone #contact { --tall: 100svh; } html.phone #faq { --tall: 1530px; }
 html.phone .cyb-footer { --tall: 765px; } html.phone .brief-sec { --tall: 2120px; }
+/* "TO BE ANNOUNCED" and long names are sized from the guest card's own width, so no word runs out of the card */
+html body .guest-card-text { container-type: inline-size; }
+html body .guest-card-name { font-size: min(clamp(1.15rem, 1.7vw, 1.6rem), 11.6cqi) !important; overflow-wrap: break-word; }
+@media (min-width: 640px) and (max-width: 1279px) { html body .guest-card-name { font-size: min(1.05rem, 11.6cqi) !important; } }
+@media (max-width: 639px) { html body .guest-card-name { font-size: min(13px, 11.6cqi) !important; } }
+
+/* our own choice lists (Choose.tsx), drawn over the page */
+.chs, html body .adm .chs { display: flex; align-items: center; justify-content: space-between; gap: .75rem; width: 100%; min-height: 44px; padding: .55rem 1rem; border: 1px solid #33405f; border-radius: 14px; background: #0a1124; color: #fff; font: 600 14px/1.3 var(--cz-body); letter-spacing: 0; text-align: left; text-transform: none; cursor: pointer; transition: border-color .15s, background-color .15s; }
+.chs > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chs.is-empty > span { color: #9aa6c0; }
+.chs > i, .chs-wrap > i { flex: none; width: 8px; height: 8px; margin-top: -4px; border: solid #a9c2ff; border-width: 0 2px 2px 0; transform: rotate(45deg); transition: transform .2s; }
+.chs[aria-expanded='true'] > i { margin-top: 4px; transform: rotate(225deg); }
+.chs:hover, html body .adm .chs:hover { border-color: #7f97cf; background: #101a35; }
+.chs:focus-visible, .chs[aria-expanded='true'], html body .adm .chs[aria-expanded='true'] { outline: none; border-color: #a9c2ff; box-shadow: 0 0 0 1px #a9c2ff; }
+.chs-wrap { position: relative; display: block; } .chs-wrap > .chs-in { padding-right: 2.4rem; } .chs-wrap > i { position: absolute; right: 1rem; top: 50%; margin-top: -6px; pointer-events: none; }
+.chs-pop { position: fixed; z-index: 2147482000; margin: 0; padding: 6px; list-style: none; overflow-y: auto; overscroll-behavior: contain; border-radius: 16px; border: 1px solid #55699c; background: #101a35; box-shadow: 0 26px 50px -12px #000; color: #fff; font: 600 14px/1.35 var(--cz-body); scrollbar-width: thin; scrollbar-color: #6f83b5 transparent; animation: chsIn .14s ease-out; }
+.chs-pop li { display: flex; align-items: center; justify-content: space-between; gap: .75rem; padding: .65rem .8rem; border-radius: 10px; cursor: pointer; }
+.chs-pop li[aria-selected='true']::after { content: ''; flex: none; width: 6px; height: 11px; margin-right: 4px; border: solid #a9c2ff; border-width: 0 2px 2px 0; transform: rotate(45deg) translate(-2px, -1px); }
+.chs-pop li.is-at { background: #cfe0ff; color: #07122b; } .chs-pop li.is-at[aria-selected='true']::after { border-color: #07122b; }
+@keyframes chsIn { from { opacity: 0; transform: translateY(-4px); } }
+
+/* the admin panel's own scroll bar (SideScroll.tsx) in place of the browser's */
+html.own-scroll { scrollbar-width: none; } html.own-scroll::-webkit-scrollbar { display: none; }
+.side-sb { position: fixed; z-index: 50; top: 72px; right: 0; bottom: 8px; width: 18px; visibility: hidden; touch-action: none; user-select: none; }
+.side-sb.is-on { visibility: visible; }
+.side-sb::before { content: ''; position: absolute; top: 0; bottom: 0; right: 6px; width: 4px; border-radius: 4px; background: rgba(169,194,255,.14); }
+.side-sb > div { position: absolute; top: 0; right: 4px; width: 8px; border-radius: 8px; background: linear-gradient(180deg, #eef4ff, #7fa6ff); box-shadow: 0 0 14px -2px rgba(127,166,255,.8); }
+.side-sb:hover > div, .side-sb.is-held > div { right: 3px; width: 10px; background: linear-gradient(180deg, #fff, #a9c2ff); }
+@media (pointer: coarse) { .side-sb { width: 8px; pointer-events: none; } .side-sb::before { display: none; } .side-sb > div { right: 2px; width: 4px; } }
+@media (prefers-reduced-motion: reduce) { .chs-pop { animation: none; } }
+
+/* key dates: the title in the middle, Day 1 on its left and Day 2 on its right, one line of light running through all three */
+.kd { --d1: #f5b942; --d2: #ff8cc4; position: relative; display: grid; gap: 1.25rem; }
+.kd + .tl-block { margin-top: calc(var(--sec-y) * 2); }
+.kd > .tl-head { display: flex; flex-direction: column; align-items: center; text-align: center; }
+html body .kd .tl-big.tl-big { margin-right: 0; padding-right: 0; }
+.kd .tl-sub p { margin-top: 0; text-wrap: balance; }
+.kd-day { position: relative; display: flex; flex-direction: column; min-width: 0; padding: 1.5rem 1.5rem .6rem; border-radius: 22px; background: linear-gradient(180deg, rgba(27,31,58,.86), rgba(11,13,28,.9)); box-shadow: inset 0 0 0 1px var(--pm-line), 0 30px 60px -34px #000; overflow: hidden; transition: transform .3s cubic-bezier(0,0,.5,1); }
+.kd-day:hover { transform: scale(1.01); }
+.kd > .kd-day:last-child { --d1: #a874ff; --d2: #6fb6ff; }
+.kd-day::before { content: ''; position: absolute; inset: 0 0 auto; height: 3px; background: linear-gradient(90deg, var(--d1), var(--d2)); }
+.kd-day header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 1.1rem; }
+html body .kd-day h3 { margin: 0; font: 600 1.45rem/1.1 var(--cz-title) !important; text-transform: uppercase; color: #fff; }
+.kd-date { display: flex; align-items: center; gap: .55rem; margin: 0; font-family: var(--cz-title); text-transform: uppercase; }
+.kd-date b { font-size: 2.6rem; line-height: 1; font-weight: 600; color: var(--d1); }
+.kd-date span { font-size: .95rem; color: #dfe6f8; }
+.kd-times { display: grid; gap: .5rem; margin-bottom: 1.1rem; }
+.kd-times li { display: flex; align-items: center; gap: .85rem; min-width: 0; padding: .55rem .8rem; border-radius: 12px; background: rgba(150,172,255,.1); font: 600 .84rem/1.25 var(--cz-title); text-transform: uppercase; color: #fff; }
+.kd-times span { flex: none; min-width: 5.2rem; color: var(--d1); }
+.kd-group { flex: 1 0 auto; padding: .95rem 0; border-top: 1px solid var(--pm-line); }
+html body .kd-group h4 { margin: 0 0 .5rem; font: 600 13px/1.2 var(--cz-body) !important; color: var(--d1); }
+.kd-group ul { display: grid; gap: .4rem; }
+.kd-group li { font: 600 .95rem/1.3 var(--cz-title); text-transform: uppercase; color: #fff; overflow-wrap: anywhere; }
+@media (max-width: 1023px) { .kd > .tl-head { order: -1; margin-bottom: .75rem; } }
+@media (min-width: 640px) { .kd { grid-template-columns: repeat(2, minmax(0, 1fr)); } .kd > .tl-head { grid-column: 1 / -1; } }
+@media (min-width: 1024px) {
+  .kd { grid-template-columns: minmax(0, 1fr) minmax(0, .95fr) minmax(0, 1fr); gap: 2rem; align-items: stretch; }
+  .kd > .tl-head { grid-column: auto; justify-content: center; position: relative; }
+  .kd > .tl-head::before { content: ''; position: absolute; left: -2rem; right: -2rem; bottom: 14%; height: 2px; border-radius: 2px; background: linear-gradient(90deg, #ff8cc4, #a874ff); }
+  .kd > .tl-head::after { content: ''; position: absolute; left: 50%; bottom: 14%; width: 14px; height: 14px; margin: 0 0 -6px -7px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 5px rgba(207,224,255,.2), 0 0 22px 4px rgba(190,140,255,.7); }
+}
+@media (min-width: 1280px) {
+  .kd-day { padding: 2rem 2rem .9rem; } .kd-group li { font-size: 1.08rem; } .kd-group { padding: 1.15rem 0; } .kd-times li { font-size: .95rem; } .kd-times span { min-width: 6.4rem; } html body .kd-group h4 { font-size: 14px !important; } .kd .tl-sub { font-size: 1.05rem; } html body .kd .tl-big.tl-big { font-size: min(18cqi, 4.6rem); }
+}
+@media (prefers-reduced-motion: reduce) { .kd-day { transition: none; } .kd-day:hover { transform: none; } }
+
+/* Booking window: the passes alone first; the rest rises in once one is chosen */
+.reg-next { scroll-margin-top: 1.2rem; animation: regNext .38s cubic-bezier(.2,.8,.3,1) both; }
+@keyframes regNext { from { opacity: 0; transform: translateY(14px); } }
+.reg-form.is-first .reg-cols { grid-template-columns: minmax(0, 1fr); padding: 0; }
+html body .reg-form.is-first .reg-left { padding: 1.6rem 1.25rem 1.9rem; }
+html body .reg-book .is-first .reg-tile { padding: 1.2rem 1.1rem 1.1rem; }
+@media (min-width: 1024px) { html body .reg-form.is-first .reg-left { padding: 2rem 2rem 2.4rem; } html body .reg-book .is-first .reg-tile { padding: 1.7rem 1.4rem 1.5rem; } .is-first .reg-tile-p { font-size: 2.1rem; } }
+@media (prefers-reduced-motion: reduce) { .reg-next { animation: none; } }
+
+/* ---- the home panels (Fest at a glance, Announcements) and the four fest figures: one family of boxes, each a soft
+   solid in its own colour with an even edge ---- */
+html body .sat-body.cz-plate.cz-plate, html body .tf-win.tf-win { border-radius: 20px !important; background: linear-gradient(180deg, color-mix(in srgb, var(--c) 26%, #12142b), color-mix(in srgb, var(--c) 9%, #0b0d1e)) !important;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c) 42%, transparent), 0 22px 44px -26px #000 !important; }
+html body .sat-body.cz-plate::before, html body .tf-win::before { content: none; }
+html body .sat-body.cz-plate.cz-plate { padding: 0; }
+html body .sat .sat-head { gap: .6rem; margin: 0; border-radius: 20px 20px 0 0; padding: .85rem 1.15rem; border-bottom: 0; background: color-mix(in srgb, var(--c) 20%, transparent); }
+html body .sat .sat-head svg { color: color-mix(in srgb, var(--c) 40%, white); }
+html body .sat .sat-facts { padding: .8rem 1.15rem .9rem; }
+html body .sat .sat-news, html body .sat .sat-quiet { padding: .9rem 1.15rem 1rem; }
+html body .tf-win.tf-win { padding: 1.2rem 1.25rem 1.25rem; transition: transform .3s cubic-bezier(0,0,.5,1); }
+html body .tf-win.tf-win:hover { transform: scale(1.01); }
+html body .tf-win .tf-pl-k { width: 100%; justify-content: space-between; flex-direction: row-reverse; align-items: center; color: #dfe4f2 !important; }
+html body .tf-win .tf-pl-k b { padding: .3rem .5rem; border-radius: 8px; line-height: 1; background: color-mix(in srgb, var(--c) 28%, transparent); }
+html body .tf-win .tf-pl-s { color: #c2c9da !important; }
+
+/* the sky's still picture: there from the first moment, until the live sky is drawn over it (Space.tsx) */
+.cz-sky-still { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
