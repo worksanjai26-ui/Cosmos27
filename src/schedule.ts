@@ -46,7 +46,7 @@ export const finalPrice = (pass: keyof typeof PASS_BASE) => Math.ceil((PASS_BASE
 
 /* Who the payment QR pays (PaymentStep.tsx). To collect into the college's account, use this line instead:
    { upi: 'kprcharities.62765784@hdfcbank', name: 'K P R CHARITIES', mc: '8299' } */
-export const PAYEE: { upi: string; name: string; mc?: string } = { upi: 'ask.sanjaisrini@okhdfcbank', name: 'Sanjai Ravilla' };
+export const PAYEE: { upi: string; name: string; mc?: string } = { upi: 'sharvan1845-2@okaxis', name: 'Sharvan M' };
 export type PaymentState = 'pending' | 'verified' | 'rejected';   // absent: booked without payment details
 
 const PASS_NAME: Record<string, string> = {
