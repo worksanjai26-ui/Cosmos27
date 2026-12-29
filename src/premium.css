@@ -143,7 +143,6 @@ html body .pz-orbit { border-radius: 18px; background: var(--pm-glass); box-shad
 html body .pz-orbit-title { color: #f3f5fa; font-size: 1.05rem; }
 html body .pz-planet { width: 78px; } html body .pz-medal-1 .pz-planet { width: 108px; }
 html body .pz-amt { font-weight: 600; letter-spacing: 0; font-size: clamp(1rem, 4.4vw, 1.35rem); } html body .pz-medal-1 .pz-amt { font-size: clamp(1.2rem, 5.3vw, 1.7rem); }
-html body .snd-btn { background: var(--pm-glass); box-shadow: inset 0 0 0 1px var(--pm-line); }
 html body .intel-core { font-size: 2.05rem; font-weight: 600; letter-spacing: 0; }
 @media (max-width: 639px) { html body .cz-headline { font-size: clamp(1.7rem, 8.9vw, 3.4rem) !important; } }
 html body .ct-venue { border-radius: 16px; background: var(--pm-glass); border-color: transparent; box-shadow: inset 0 0 0 1px var(--pm-line), var(--pm-shade); }
@@ -447,7 +446,7 @@ html body .ct-sub { margin-top: .9rem; }
   html body .guest-row > .guest-card { flex-basis: 54%; }
 }
 @media (max-width: 379px) { html body .fs-page div:has(> .fs-gauge) { flex-wrap: wrap; } }
-@media (max-width: 480px) { html body nav[aria-label="Quick navigation"] { grid-template-columns: repeat(4, minmax(0, 1fr)) minmax(0, 1.4fr); } }
+@media (max-width: 480px) { html body nav[aria-label="Quick navigation"] { grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, 1.4fr); } }
 /* Phone menu: as tall as the space under the header, solid */
 html body .site-header .bg-slate-950\/95 { background-color: #03060f; max-height: calc(100dvh - 5rem); }
 @media (min-width: 1024px) and (max-width: 1279px) { html body .rs-rail { left: 0; right: 0; } html body .rs-rail button { font-size: 9px; letter-spacing: .04em; } }

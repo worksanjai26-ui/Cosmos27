@@ -12,7 +12,13 @@ export const SITE_EVENT = 'optimus27:site';
 // The admin panel's site switches, read when the site starts (main.tsx). staff: an admin opened the site in this tab,
 // so it shows the real site (with a reminder) even while maintenance mode is on.
 // payments: the database takes payment details, so a booking goes through the payment step.
-export const siteStatus = { maintenance: false, registrationsOpen: true, staff: false, payments: false };
+export const siteStatus = { maintenance: false, hackathonOpen: true, eventsOpen: true, staff: false, payments: false };
+// Redraws whatever shows the switches (Seats.tsx) after they change on an open page.
+let version = 0;
+const watchers = new Set<() => void>();
+export const statusVersion = () => version;
+export const onStatus = (f: () => void) => { watchers.add(f); return () => { watchers.delete(f); }; };
+export const statusChanged = () => { version++; watchers.forEach((f) => f()); };
 export const STAFF_VIEW_KEY = 'optimus27.staffView';
 export const markStaffView = () => { try { sessionStorage.setItem(STAFF_VIEW_KEY, '1'); } catch { /* storage blocked */ } };
 export const PAGE_EVENT = 'optimus27:page';
@@ -33,8 +39,8 @@ export const openSite = () => {
   window.dispatchEvent(new Event(SITE_EVENT));
 };
 
-/** Read by the site as it starts: true when it was opened from "← SITE", or the visitor is back from Google sign-in, is
- *  signed in, or already came through ENTER in this tab (index.html, __straightIn). Reading does not clear it (React may run
+/** Read by the site as it starts: true when it was opened from "← SITE", or the visitor is back from Google sign-in,
+ *  or already came through ENTER in this tab (index.html, __straightIn). Reading does not clear it (React may run
  *  the start-up twice); the site calls clearSkipGate once it is up. */
 export const peekSkipGate = () => {
   if ((window as Window & { __straightIn?: boolean }).__straightIn) return true;

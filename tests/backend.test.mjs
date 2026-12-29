@@ -724,7 +724,7 @@ test('food survey: ID and name checked, one answer per person that can change, a
 });
 
 test('site switches: anyone reads them, only admins flip them; closed registrations are refused', async () => {
-  assert.deepEqual(await rpc(null, 'site_status'), { payments: true, maintenance: false, registrations_open: true });
+  assert.deepEqual(await rpc(null, 'site_status'), { payments: true, maintenance: false, hackathon_open: true, events_open: true, registrations_open: true });
   await fails(rpc(null, 'admin_set_site_flag', 'maintenance', true), /permission denied/);
   await fails(rpc('asha', 'admin_set_site_flag', 'maintenance', true), /Not allowed/);
   await fails(rpc('admin', 'admin_set_site_flag', 'something_else', true), /Unknown setting/);
@@ -733,8 +733,46 @@ test('site switches: anyone reads them, only admins flip them; closed registrati
   assert.equal((await rpc('admin', 'admin_set_site_flag', 'maintenance', false)).maintenance, false);
   // closing registrations: participants are refused, the switch reopens them
   assert.equal((await rpc('admin', 'admin_set_site_flag', 'registrations_closed', true)).registrations_open, false);
-  await fails(rpc('cara', 'submit_registration', 'oneday', 0, null, null, ['poster']), /Registrations are closed/);
+  await fails(rpc('cara', 'submit_registration', 'oneday', 0, null, null, ['poster']), /Event registrations are closed/);
   assert.equal((await rpc('admin', 'admin_set_site_flag', 'registrations_closed', false)).registrations_open, true);
+});
+
+test('the hackathon and the other events close separately; the old single switch still counts for both', async () => {
+  const open = async () => { const s = await rpc(null, 'site_status'); return [s.hackathon_open, s.events_open, s.registrations_open]; };
+  const event = () => rpc('cara', 'check_registration', 'oneday', 0, null, null, ['poster']);
+  const hack = () => rpc('cara', 'check_registration', 'hackathon', null, 'T', '[]', null);   // open: refused only because she is in a team already
+  await rpc('admin', 'admin_set_site_flag', 'hackathon_closed', true);
+  assert.deepEqual(await open(), [false, true, true]);
+  await fails(hack(), /Hackathon registrations are closed/);
+  await event().catch((e) => assert.doesNotMatch(e.message, /closed/));
+  await rpc('admin', 'admin_set_site_flag', 'hackathon_closed', false);
+  await rpc('admin', 'admin_set_site_flag', 'events_closed', true);
+  assert.deepEqual(await open(), [true, false, true]);
+  await fails(event(), /Event registrations are closed/);
+  await fails(hack(), /already in a team/);
+  await rpc('admin', 'admin_set_site_flag', 'events_closed', false);
+  // closed with the earlier switch, before the schema was run again: reopening one leaves the other closed
+  await db.exec('reset role');
+  await db.exec(`insert into public.settings (key, value) values ('registrations_closed', 'on') on conflict (key) do update set value = 'on'`);
+  assert.deepEqual(await open(), [false, false, false]);
+  await rpc('admin', 'admin_set_site_flag', 'events_closed', false);
+  assert.deepEqual(await open(), [false, true, true]);
+  await rpc('admin', 'admin_set_site_flag', 'hackathon_closed', false);
+  assert.deepEqual(await open(), [true, true, true]);
+});
+
+test('someone already paying when registrations close has 15 minutes to send the details', async () => {
+  await db.exec('reset role');
+  await addUser('lena', 'lena@x.test');
+  await rpc('lena', 'issue_optimus_id', 'LENA P', '9876543210', 'KPR');
+  const pay = () => rpc('lena', 'submit_paid_registration', 'oneday', 0, null, null, null, '998877665544', 'LENA P', 'data:image/png;base64,AAAA');
+  await rpc('admin', 'admin_set_site_flag', 'events_closed', true);
+  await fails(rpc('lena', 'check_registration', 'oneday', 0, null, null, null), /Event registrations are closed/);   // nobody new gets to pay
+  await assert.rejects(pay(), (e) => !/closed/.test(e.message));   // past the switch: refused only for the events it lacks
+  await db.exec('reset role');
+  await db.exec(`update public.settings set value = (now() - interval '16 minutes')::text where key = 'events_closed_at'`);
+  await fails(pay(), /Event registrations are closed/);
+  await rpc('admin', 'admin_set_site_flag', 'events_closed', false);
 });
 
 test('accounts with an old OPT27 ID get a new Cosmos ID when the schema runs again; nobody else changes', async () => {

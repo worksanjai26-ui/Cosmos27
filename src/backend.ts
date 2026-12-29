@@ -224,23 +224,9 @@ export type FeedbackRow = {
 };
 export const adminListFeedback = () => rpc<FeedbackRow[]>('admin_list_feedback');
 
-/* -------------------------- accommodation survey ------------------------ */
-// No sign-in: the Cosmos ID and name are checked like for certificates. One answer per participant; sending it
-// again changes it.
-export type StayNight = 'feb4' | 'feb5' | 'feb6';
-export type StayAnswer = { need: boolean; nights: StayNight[]; room: 'men' | 'women' | null; updated_at: string };
-export type StayStatus = { optimus_id: string; name: string; answer: StayAnswer | null };
-export const stayAnswer = (optimusId: string, name: string) =>
-  rpc<StayStatus>('stay_answer', { p_optimus_id: optimusId, p_name: name });
-export const submitStaySurvey = (optimusId: string, name: string, need: boolean, nights: StayNight[], room: 'men' | 'women' | null) =>
-  rpc<StayStatus>('submit_stay_survey', { p_optimus_id: optimusId, p_name: name, p_need: need, p_nights: nights, p_room: room });
-export type StayRow = {
-  optimus_id: string; name: string; phone: string; email: string; college: string;
-  need: boolean; nights: StayNight[]; room: 'men' | 'women' | null; passes: string[]; updated_at: string;
-};
-export const adminListStay = () => rpc<StayRow[]>('admin_list_stay');
-
-// Food survey: who will take the hackathon food token (only for counting). Same ID + name check.
+/* ------------------------------ food survey ----------------------------- */
+// Food survey: who will take the hackathon food token (only for counting). No sign-in: the Cosmos ID and
+// name are checked like for certificates; sending it again changes the answer.
 export type FoodStatus = { optimus_id: string; name: string; answer: { need: boolean; updated_at: string } | null };
 export const foodAnswer = (optimusId: string, name: string) => rpc<FoodStatus>('food_answer', { p_optimus_id: optimusId, p_name: name });
 export const submitFoodSurvey = (optimusId: string, name: string, need: boolean) =>
@@ -250,9 +236,10 @@ export const adminListFood = () => rpc<FoodRow[]>('admin_list_food');
 
 /* --------------------------- site switches ----------------------------- */
 // Maintenance mode and closing registrations, set by admins; everyone can read them.
-export type SiteStatus = { maintenance: boolean; registrations_open: boolean; payments?: boolean };
+export type SiteStatus = { maintenance: boolean; registrations_open: boolean; hackathon_open?: boolean; events_open?: boolean; payments?: boolean };
 export const fetchSiteStatus = () => rpc<SiteStatus>('site_status');
-export const adminSetSiteFlag = (flag: 'maintenance' | 'registrations_closed', on: boolean) =>
+export type SiteFlag = 'maintenance' | 'registrations_closed' | 'hackathon_closed' | 'events_closed';
+export const adminSetSiteFlag = (flag: SiteFlag, on: boolean) =>
   rpc<SiteStatus>('admin_set_site_flag', { p_flag: flag, p_on: on });
 
 /* ------------------------------ gallery -------------------------------- */

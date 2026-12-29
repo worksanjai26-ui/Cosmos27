@@ -6,12 +6,11 @@
     <script>
       // Phones and tablets get the light version of every effect (class `phone`; src/phone.ts): set before anything is drawn
       if (window.matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 900) document.documentElement.classList.add('phone');
-      // Straight onto the site, without the launch page: back from Google sign-in, already in (this tab), or signed in on this
-      // device (src/siteSwitch.ts, peekSkipGate, reads it)
+      // Straight onto the site, without the launch page: back from Google sign-in, or already in (this tab). Everyone else
+      // gets the full loading screen, signed in or not (src/siteSwitch.ts, peekSkipGate, reads it)
       window.__straightIn = (function () {
         try {
-          if (/[?&](code|error)=/.test(location.search) || sessionStorage.getItem('optimus27.entered') === '1') return true;
-          return [localStorage, sessionStorage].some(function (s) { return Object.keys(s).some(function (k) { return /^sb-.+-auth-token$/.test(k) && /access_token/.test(s.getItem(k) || ''); }); });
+          return /[?&](code|error)=/.test(location.search) || sessionStorage.getItem('optimus27.entered') === '1';
         } catch (e) { return false; }
       })();
     </script>

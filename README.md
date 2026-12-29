@@ -57,8 +57,6 @@ the arenas, pick a fest pass and register.
 - **Runs on low-end phones and laptops** — see [Performance](#performance).
 - **Admin panel** at `/#admin` — registrations, event edits, announcements and a
   visitor counter (see [Admin panel](#admin-panel)).
-- Background theme music and a transformation sound effect (muted until the
-  visitor enters the site).
 
 ## Tech stack
 
@@ -129,9 +127,7 @@ http://localhost:5178/?quality=high   # full effects, mirror floor
 ├── tests/backend.test.mjs   Runs the schema in an in-process Postgres and checks the rules
 ├── public/
 │   ├── assets/              Logos (fest, KPR, sponsors)
-│   ├── env/                 HDR environment lighting for the 3D scene
-│   ├── music/theme.mp3      Background theme
-│   └── sfx/transform.mp3    Transformation sound
+│   └── env/                 HDR environment lighting for the 3D scene
 ├── tailwind.config.js
 ├── postcss.config.js
 ├── vite.config.ts           /cosmos27/ base path; three.js and React split into own chunks

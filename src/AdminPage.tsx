@@ -5,7 +5,7 @@ import { Note } from './Note';
 import React, { useState, useEffect, useRef } from 'react';
 import {
   Shield, LogOut, Users, Calendar, Megaphone, Download, Trash2, Search, RotateCcw, Save, Eye, UserCheck, KeyRound, Upload, Award, MessageSquare,
-  Star, Plus, ArrowUp, ArrowDown, ImagePlus, Images, BedDouble, ArrowLeft, X, IndianRupee
+  Star, Plus, ArrowUp, ArrowDown, ImagePlus, Images, UtensilsCrossed, ArrowLeft, X, IndianRupee
 } from 'lucide-react';
 import Maintenance from './Maintenance';
 import PaymentsTab from './PaymentsTab';
@@ -20,7 +20,7 @@ import {
   fetchCertificateTemplate, adminSaveCertificateTemplate, adminDeleteCertificateTemplate, adminCertificateTemplates,
   adminListFeedback, FeedbackRow,
   fetchGallery, adminGalleryAdd, adminGalleryUpdate, adminGalleryReorder, adminGalleryDelete, GalleryItem,
-  adminListStay, StayRow, adminListFood, FoodRow, fetchSiteStatus, adminSetSiteFlag, SiteStatus, markPresent, markAbsent, adminListPayments
+  adminListFood, FoodRow, fetchSiteStatus, adminSetSiteFlag, SiteFlag, SiteStatus, markPresent, markAbsent, adminListPayments
 } from './backend';
 import type { Profile } from './identity';
 import { openSite, openStaffPage, markEntered, markStaffView } from './siteSwitch';
@@ -57,6 +57,7 @@ function GoTop() {
   return <button type="button" onClick={go} className="adm-top key-sm"><ArrowUp aria-hidden="true" /> Go to top</button>;
 }
 
+// onSignOut: only for an account that cannot open the panel, so it can be changed; admins sign out on My Pass.
 function Shell({ children, onSignOut }: { children: React.ReactNode; onSignOut?: () => void }) {
   return (
     <div className="adm min-h-screen text-slate-100 font-sans">
@@ -1363,7 +1364,7 @@ function ScannerAccess() {
         <div>
           <label htmlFor="perm-id" className={label}>GIVE ATTENDANCE-PORTAL ACCESS · COSMOS ID</label>
           <p className="text-xs text-slate-400 mb-2">
-            The person signs in at <span className="font-mono text-slate-300">/#scan</span> with the Google account their Cosmos ID belongs to.
+            On a laptop, the person signs in at <span className="font-mono text-slate-300">/#scan</span> with the Google account their Cosmos ID belongs to.
             They can mark gate entry and every event, but cannot open this admin panel.
           </p>
         </div>
@@ -1782,7 +1783,7 @@ function FeedbackTab() {
 }
 
 /* =========================== FOOD SURVEY =========================== */
-// Answers to the Food & Stay page's food survey: who will take the hackathon food token (only for counting).
+// Answers to the Food page's survey: who will take the hackathon food token (only for counting).
 function FoodSurveyPanel() {
   const [rows, setRows] = useState<FoodRow[]>([]);
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
@@ -1809,7 +1810,7 @@ function FoodSurveyPanel() {
   return (
     <div className="space-y-4">
       <h2 className="text-2xl font-black tracking-wide uppercase text-slate-100">Food survey</h2>
-      <p className="text-xs text-slate-400">Counts who will take the hackathon food token (₹100, paid at the hackathon venue). Participants answer on the site's Food &amp; Stay page with their Cosmos ID and name, and can change it.</p>
+      <p className="text-xs text-slate-400">Counts who will take the hackathon food token (₹100, paid at the hackathon venue). Participants answer on the site's Food page with their Cosmos ID and name, and can change it.</p>
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <div className="p-4 rounded-xl bg-slate-900 border border-slate-800"><div className={label}>ANSWERS</div><div className="text-2xl font-black">{rows.length}</div></div>
         <div className="p-4 rounded-xl bg-slate-900 border border-slate-800"><div className={label}>NEED FOOD</div><div className="text-2xl font-black text-amber-400">{need.length}</div></div>
@@ -1852,104 +1853,13 @@ function FoodSurveyPanel() {
   );
 }
 
-/* ========================= ACCOMMODATION ========================= */
-// Answers to the Food & Stay page's accommodation survey: who needs a room for the night of Feb 11, men's or women's.
-function StayTab() {
-  const [rows, setRows] = useState<StayRow[]>([]);
-  const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
-  const [query, setQuery] = useState('');
-  const [onlyNeed, setOnlyNeed] = useState(false);
-  const load = () => {
-    setStatus('loading');
-    adminListStay().then((r) => { setRows(r); setStatus('ready'); }, () => setStatus('error'));
-  };
-  useEffect(load, []);
-
-  const q = query.trim().toLowerCase();
-  const shown = rows.filter((r) => (!onlyNeed || r.need) && (!q || [r.optimus_id, r.name, r.phone, r.email, r.college].some((v) => v?.toLowerCase().includes(q))));
-  const need = rows.filter((r) => r.need);
-
-  const exportCsv = () => {
-    const head = ['Answered at', 'Cosmos ID', 'Name', 'Phone', 'Email', 'College', 'Passes', 'Needs a room (Feb 11 night)', 'Room'];
-    const lines = shown.map((r) => [
-      new Date(r.updated_at).toLocaleString('en-IN'), r.optimus_id, r.name, r.phone, r.email, r.college, r.passes.map(passName).join('; '),
-      r.need ? 'Yes' : 'No', r.room === 'women' ? "Women's" : r.room === 'men' ? "Men's" : ''
-    ].map(csvCell).join(','));
-    const blob = new Blob([[head.map(csvCell).join(','), ...lines].join('\n')], { type: 'text/csv' });
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = `cosmos27-accommodation-${new Date().toISOString().slice(0, 10)}.csv`;
-    a.click();
-    URL.revokeObjectURL(a.href);
-  };
-
-  return (
-    <div className="space-y-5">
-      <h2 className="text-2xl font-black tracking-wide uppercase text-slate-100">Accommodation survey</h2>
-      <p className="text-xs text-slate-400">Answers to the accommodation survey on the site's Food &amp; Stay page (rooms for the night of Feb 11 only). Participants answer with their Cosmos ID and name, and can change their answer; this list shows the latest one.</p>
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <div className="p-4 rounded-xl bg-slate-900 border border-slate-800">
-          <div className={label}>ANSWERS</div>
-          <div className="text-2xl font-black">{rows.length}</div>
-        </div>
-        <div className="p-4 rounded-xl bg-slate-900 border border-slate-800">
-          <div className={label}>NEED A ROOM · FEB 11</div>
-          <div className="text-2xl font-black text-amber-400">{need.length}</div>
-        </div>
-        <div className="p-4 rounded-xl bg-slate-900 border border-slate-800">
-          <div className={label}>MEN'S ROOMS</div>
-          <div className="text-2xl font-black">{need.filter((r) => r.room === 'men').length}</div>
-        </div>
-        <div className="p-4 rounded-xl bg-slate-900 border border-slate-800">
-          <div className={label}>WOMEN'S ROOMS</div>
-          <div className="text-2xl font-black">{need.filter((r) => r.room === 'women').length}</div>
-        </div>
-      </div>
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="relative flex-1 min-w-[14rem]">
-          <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" />
-          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search ID, name, phone, college" className="w-full pl-9 pr-3 py-2.5 rounded-lg bg-slate-950 border border-slate-800 text-sm" />
-        </div>
-        <label className="inline-flex items-center gap-2 text-xs text-slate-300 px-2"><input type="checkbox" checked={onlyNeed} onChange={(e) => setOnlyNeed(e.target.checked)} /> Only those who need a room</label>
-        <button onClick={load} className="inline-flex items-center gap-1.5 px-3 py-2.5 rounded-lg bg-slate-800 text-slate-300 hover:text-white text-xs font-mono"><RotateCcw className="w-3.5 h-3.5" /> REFRESH</button>
-        <button onClick={exportCsv} disabled={!shown.length} className="inline-flex items-center gap-1.5 px-3 py-2.5 rounded-lg bg-amber-400 text-black text-xs font-black tracking-widest disabled:opacity-50"><Download className="w-3.5 h-3.5" /> CSV</button>
-      </div>
-      {status === 'loading' && <p className="text-sm font-mono text-slate-500">Loading…</p>}
-      {status === 'error' && <Note>Could not load the answers.</Note>}
-      {status === 'ready' && (
-        <div className="rounded-2xl bg-slate-900 border border-slate-800 overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead><tr className="text-left text-[10px] font-mono tracking-widest">
-              <th className="px-4 py-2.5">COSMOS ID</th><th className="px-4 py-2.5">NAME</th><th className="px-4 py-2.5">PHONE</th><th className="px-4 py-2.5">COLLEGE</th>
-              <th className="px-4 py-2.5">ROOM?</th><th className="px-4 py-2.5">TYPE</th><th className="px-4 py-2.5">ANSWERED</th>
-            </tr></thead>
-            <tbody>
-              {shown.map((r) => (
-                <tr key={r.optimus_id} className="border-t border-slate-800 align-top">
-                  <td className="px-4 py-2.5 font-mono text-amber-300 whitespace-nowrap">{r.optimus_id}</td>
-                  <td className="px-4 py-2.5 text-slate-100">{r.name}</td>
-                  <td className="px-4 py-2.5 font-mono whitespace-nowrap">{r.phone}</td>
-                  <td className="px-4 py-2.5 text-slate-300">{r.college}</td>
-                  <td className={`px-4 py-2.5 font-bold ${r.need ? 'text-emerald-400' : 'text-slate-500'}`}>{r.need ? 'YES' : 'NO'}</td>
-                  <td className="px-4 py-2.5 whitespace-nowrap">{r.room === 'women' ? "Women's" : r.room === 'men' ? "Men's" : '—'}</td>
-                  <td className="px-4 py-2.5 text-xs text-slate-400 whitespace-nowrap">{new Date(r.updated_at).toLocaleString('en-IN')}</td>
-                </tr>
-              ))}
-              {!shown.length && <tr><td colSpan={7} className="px-4 py-8 text-center text-slate-500 text-sm">{rows.length ? 'No answer matches.' : 'No answers yet.'}</td></tr>}
-            </tbody>
-          </table>
-        </div>
-      )}
-    </div>
-  );
-}
-
 /* ========================== SITE SWITCHES ========================= */
 // Maintenance mode (visitors see "under maintenance, come back tomorrow" while the team works on the site) and
-// closing registrations. Both ask before they change what visitors see.
+// closing registrations, one switch for the hackathon and one for all the other events. Each asks before it closes.
+const REG_NAME: Record<SiteFlag, string> = { maintenance: '', registrations_closed: 'Registrations', hackathon_closed: 'Hackathon registrations', events_closed: 'Event registrations' };
 function SiteSwitches() {
   const [st, setSt] = useState<SiteStatus | null>(null);
-  const [asking, setAsk] = useState<'' | 'maintenance-on' | 'close-reg'>('');
+  const [asking, setAsk] = useState<'' | 'maintenance-on' | SiteFlag>('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const [preview, setPreview] = useState(false);
@@ -1960,14 +1870,18 @@ function SiteSwitches() {
     return () => { window.removeEventListener('keydown', onKey); };
   }, [preview]);
   useEffect(() => { fetchSiteStatus().then(setSt, () => setErr('Could not read the site switches.')); }, []);
-  const flip = async (flag: 'maintenance' | 'registrations_closed', on: boolean) => {
+  const flip = async (flag: SiteFlag, on: boolean) => {
     setBusy(true);
     try {
       setSt(await adminSetSiteFlag(flag, on)); setAsk('');
-      tell({ ok: true, text: flag === 'maintenance' ? (on ? 'Maintenance mode is on. Visitors see the maintenance page.' : 'Maintenance mode is off. The site is open again.') : (on ? 'Registrations are closed.' : 'Registrations are open.') });
+      tell({ ok: true, text: flag === 'maintenance' ? (on ? 'Maintenance mode is on. Visitors see the maintenance page.' : 'Maintenance mode is off. The site is open again.') : `${REG_NAME[flag]} are ${on ? 'closed' : 'open'}. Open pages change within about 15 seconds.` });
     } catch (e) { tell({ ok: false, text: backendError(e) }); }
     finally { setBusy(false); }
   };
+  // a database that has not run the newest schema.sql has one switch for both
+  const regs: { flag: SiteFlag; name: string; open: boolean }[] = !st ? [] : st.hackathon_open === undefined
+    ? [{ flag: 'registrations_closed', name: 'All registrations', open: st.registrations_open }]
+    : [{ flag: 'hackathon_closed', name: 'Hackathon', open: st.hackathon_open }, { flag: 'events_closed', name: 'Other events', open: !!st.events_open }];
   const card = 'p-4 rounded-xl bg-slate-900 border border-slate-800 flex flex-col gap-3';
   // the state in words; the button below each one changes it
   const state = (word: string, tone: string) => <b className="adm-state" style={{ ['--t' as string]: tone }}>{word}</b>;
@@ -1996,21 +1910,23 @@ function SiteSwitches() {
         </div>
         {/* registrations */}
         <div className={card}>
-          <div className="flex items-center justify-between gap-3">
-            <span className={label + ' !mb-0'}>REGISTRATIONS</span>
-            {st && state(st.registrations_open ? 'Open' : 'Closed', st.registrations_open ? '#4fd68d' : '#ff8d9c')}
-          </div>
-          <p className="text-xs text-slate-400">Closing stops new registrations: the site tells visitors they are closed and the server refuses new ones. Passes already booked are not affected.</p>
-          {st && (asking === 'close-reg' ? (
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-xs text-amber-300 font-bold">Close registrations? Nobody can register until you reopen them.</span>
-              <button disabled={busy} onClick={() => flip('registrations_closed', true)} className="px-3 py-2 rounded-lg bg-rose-600 text-white text-xs font-black tracking-widest disabled:opacity-60">YES, CLOSE</button>
-              <button disabled={busy} onClick={() => setAsk('')} className="px-3 py-2 rounded-lg bg-slate-800 text-slate-300 text-xs font-mono">CANCEL</button>
+          <span className={label + ' !mb-0'}>REGISTRATIONS</span>
+          <p className="text-xs text-slate-400">Closing stops new registrations: pages that are open change by themselves within about 15 seconds, and the server refuses new ones. Passes already booked are not affected. Anyone already on the payment step has 15 minutes to finish.</p>
+          {regs.map((r) => (
+            <div key={r.flag} className="flex flex-col items-start gap-2.5 pt-3 border-t border-slate-800">
+              <span className="flex items-center gap-3 text-sm font-bold text-slate-100">{r.name} {state(r.open ? 'Open' : 'Closed', r.open ? '#4fd68d' : '#ff8d9c')}</span>
+              {asking === r.flag ? (
+                <span className="flex flex-wrap items-center gap-2">
+                  <span className="text-xs text-amber-300 font-bold">Close {REG_NAME[r.flag].toLowerCase()}?</span>
+                  <button disabled={busy} onClick={() => flip(r.flag, true)} className="px-3 py-2 rounded-lg bg-rose-600 text-white text-xs font-black tracking-widest disabled:opacity-60">YES, CLOSE</button>
+                  <button disabled={busy} onClick={() => setAsk('')} className="px-3 py-2 rounded-lg bg-slate-800 text-slate-300 text-xs font-mono">CANCEL</button>
+                </span>
+              ) : r.open ? (
+                <button disabled={busy} onClick={() => setAsk(r.flag)} className="px-4 py-2.5 rounded-lg bg-slate-800 text-slate-200 hover:text-white text-xs font-mono font-bold tracking-widest disabled:opacity-60">CLOSE {r.name.toUpperCase()}</button>
+              ) : (
+                <button disabled={busy} onClick={() => flip(r.flag, false)} className="px-4 py-2.5 rounded-lg bg-amber-400 text-black text-xs font-black tracking-widest disabled:opacity-60">REOPEN {r.name.toUpperCase()}</button>
+              )}
             </div>
-          ) : st.registrations_open ? (
-            <button disabled={busy} onClick={() => setAsk('close-reg')} className="self-start px-4 py-2.5 rounded-lg bg-slate-800 text-slate-200 hover:text-white text-xs font-mono font-bold tracking-widest disabled:opacity-60">CLOSE REGISTRATIONS</button>
-          ) : (
-            <button disabled={busy} onClick={() => flip('registrations_closed', false)} className="self-start px-4 py-2.5 rounded-lg bg-amber-400 text-black text-xs font-black tracking-widest disabled:opacity-60">{busy ? 'SAVING…' : 'REOPEN REGISTRATIONS'}</button>
           ))}
         </div>
       </div>
@@ -2035,7 +1951,7 @@ const TABS = [
   { id: 'feedback', label: 'FEEDBACK', icon: MessageSquare },
   { id: 'guests', label: 'GUESTS & SPONSORS', icon: Star },
   { id: 'gallery', label: 'GALLERY', icon: Images },
-  { id: 'stay', label: 'FOOD & STAY', icon: BedDouble },
+  { id: 'food', label: 'FOOD', icon: UtensilsCrossed },
   { id: 'announcements', label: 'ANNOUNCEMENTS', icon: Megaphone }
 ] as const;
 
@@ -2082,7 +1998,7 @@ export default function AdminPage() {
   if (!ready) return <Shell><p className="text-center mt-16 text-sm font-mono text-slate-500">Checking sign-in…</p></Shell>;
   if (!user) return <Shell><Login /></Shell>;
   if (access === 'checking') {
-    return <Shell onSignOut={() => signOutUser()}><p className="text-center mt-16 text-sm font-mono text-slate-500">Checking your access…</p></Shell>;
+    return <Shell><p className="text-center mt-16 text-sm font-mono text-slate-500">Checking your access…</p></Shell>;
   }
   if (access === 'error') {
     return (
@@ -2110,7 +2026,7 @@ export default function AdminPage() {
   }
 
   return (
-    <Shell onSignOut={() => signOutUser()}>
+    <Shell>
       <SiteSwitches />
       <VisitorStats />
       <nav className="adm-tabs flex flex-wrap gap-2 mb-6">
@@ -2134,7 +2050,7 @@ export default function AdminPage() {
       {tab === 'feedback' && <FeedbackTab />}
       {tab === 'guests' && <GuestsSponsorsTab />}
       {tab === 'gallery' && <GalleryTab />}
-      {tab === 'stay' && <div className="space-y-10"><FoodSurveyPanel /><StayTab /></div>}
+      {tab === 'food' && <FoodSurveyPanel />}
       {tab === 'announcements' && <AnnouncementsTab />}
     </Shell>
   );

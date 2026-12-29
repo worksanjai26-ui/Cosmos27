@@ -355,6 +355,14 @@ begin
   return v_out;
 end $$;
 
+-- Are registrations closed, for the hackathon (true) or for the other events (false)? ('registrations_closed' is the
+-- earlier single switch, for both; admin_set_site_flag turns it into these two.)
+create or replace function public.reg_closed(p_hackathon boolean) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.settings where value = 'on'
+    and key in ('registrations_closed', case when p_hackathon then 'hackathon_closed' else 'events_closed' end))
+$$;
+
 -- Creates a registration (and the bookings under it) for the signed-in person and any teammates.
 create or replace function public.submit_registration(p_pass text, p_day int, p_team_name text, p_members jsonb, p_events text[])
 returns jsonb language plpgsql security definer set search_path = public, extensions as $$
@@ -368,8 +376,13 @@ declare
   m jsonb; v_id text; v_nm text; v_p public.profiles;
 begin
   if v_uid is null then raise exception 'Please sign in with Google first.'; end if;
-  if coalesce((select value = 'on' from public.settings where key = 'registrations_closed'), false) and not public.is_admin() then
-    raise exception 'Registrations are closed.';
+  if public.reg_closed(p_pass = 'hackathon') and not public.is_admin() and not (
+    -- someone who was already paying when they closed has 15 minutes to send the payment details (submit_paid_registration)
+    coalesce(current_setting('cosmos.paying', true), '') = 'on'
+    and exists (select 1 from public.settings where key = case when p_pass = 'hackathon' then 'hackathon_closed_at' else 'events_closed_at' end
+      and value::timestamptz > now() - interval '15 minutes')
+  ) then
+    raise exception '%', case when p_pass = 'hackathon' then 'Hackathon registrations are closed.' else 'Event registrations are closed.' end;
   end if;
   select * into v_me from public.profiles where user_id = v_uid;
   if not found then raise exception 'Get your Cosmos ID first.'; end if;
@@ -495,7 +508,9 @@ begin
   if length(v_payer) < 2 or length(v_payer) > 80 then raise exception 'Enter the name on the account that paid.'; end if;
   if coalesce(p_shot, '') !~ '^data:image/(webp|jpeg|png);base64,[A-Za-z0-9+/]+=*$' then raise exception 'Add the screenshot of the payment.'; end if;
   if length(p_shot) > 400000 then raise exception 'That screenshot is too large.'; end if;
+  perform set_config('cosmos.paying', 'on', true);
   v := public.submit_registration(p_pass, p_day, p_team_name, p_members, p_events);
+  perform set_config('cosmos.paying', '', true);
   begin
     insert into public.payments (registration_id, utr, payer, amount, shot)
     values ((v ->> 'id')::uuid, v_utr, v_payer, (v ->> 'amount')::int, p_shot);
@@ -1325,24 +1340,39 @@ begin
 end $$;
 
 /* --------------------------- site switches ---------------------------- */
--- Two switches in the admin panel: maintenance mode (visitors see a "come back tomorrow" screen while the team works
--- on the site at night; the admin panel and the scanner keep working) and closing registrations (the site says so
--- and submit_registration refuses new ones). Stored in settings as 'on' / 'off'; everyone can read them.
+-- Three switches in the admin panel: maintenance mode (visitors see a "come back tomorrow" screen while the team works
+-- on the site at night; the admin panel and the scanner keep working) and closing registrations, for the hackathon
+-- and for the other events (the site says so and submit_registration refuses new ones). Stored in settings as 'on' / 'off'; everyone can read them.
 create or replace function public.site_status() returns jsonb
 language sql stable security definer set search_path = public as $$
   select jsonb_build_object(
     'payments', true,   -- this database takes payment details (submit_paid_registration), so the site may show the QR
     'maintenance', coalesce((select value = 'on' from public.settings where key = 'maintenance'), false),
-    'registrations_open', not coalesce((select value = 'on' from public.settings where key = 'registrations_closed'), false))
+    'hackathon_open', not public.reg_closed(true),
+    'events_open', not public.reg_closed(false),
+    'registrations_open', not (public.reg_closed(true) and public.reg_closed(false)))   -- anything open at all
 $$;
 
 create or replace function public.admin_set_site_flag(p_flag text, p_on boolean) returns jsonb
 language plpgsql security definer set search_path = public as $$
+declare k text;
 begin
   if not public.is_admin() then raise exception 'Not allowed.'; end if;
-  if coalesce(p_flag, '') not in ('maintenance', 'registrations_closed') then raise exception 'Unknown setting.'; end if;
-  insert into public.settings (key, value) values (p_flag, case when p_on then 'on' else 'off' end)
-  on conflict (key) do update set value = excluded.value;
+  if coalesce(p_flag, '') not in ('maintenance', 'registrations_closed', 'hackathon_closed', 'events_closed') then raise exception 'Unknown setting.'; end if;
+  -- the earlier single switch becomes the two
+  if exists (select 1 from public.settings where key = 'registrations_closed' and value = 'on') then
+    insert into public.settings (key, value) values ('hackathon_closed', 'on'), ('events_closed', 'on')
+    on conflict (key) do update set value = 'on';
+  end if;
+  delete from public.settings where key = 'registrations_closed';
+  foreach k in array case when p_flag = 'registrations_closed' then array['hackathon_closed', 'events_closed'] else array[p_flag] end loop
+    -- when it closed (kept if it was closed already)
+    if p_on and k <> 'maintenance' and not exists (select 1 from public.settings where key = k and value = 'on') then
+      insert into public.settings (key, value) values (k || '_at', now()::text) on conflict (key) do update set value = excluded.value;
+    end if;
+    insert into public.settings (key, value) values (k, case when p_on then 'on' else 'off' end)
+    on conflict (key) do update set value = excluded.value;
+  end loop;
   return public.site_status();
 end $$;
 

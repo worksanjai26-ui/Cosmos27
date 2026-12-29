@@ -87,7 +87,7 @@ Event ids: `hackathon`, `paper`, `project`, `poster`, `presentation-4`, `worksho
 
 ## The scanner and the admin panel
 
-- **Scanner:** `https://worksanjai26-ui.github.io/cosmos27/#scan`. Open it on a phone, sign in with the staff Google
+- **Scanner:** `https://worksanjai26-ui.github.io/cosmos27/#scan`. Open it on a laptop (it does not open on phones), sign in with the staff Google
   account, choose *Gate entry* or *Event* (and the event), pick the day, and press *Start scanning*.
 - **Admin panel:** `https://worksanjai26-ui.github.io/cosmos27/#admin`. The **EXCEL** button downloads one workbook:
   Participants, a sheet per pass, **Gate Entry** and one sheet per event.

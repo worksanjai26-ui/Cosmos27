@@ -4,7 +4,7 @@ import Space from './Space';
 import Pointer from './Pointer';
 import { createPortal } from 'react-dom';
 import WorldStage from './WorldStage';
-import { PHONE } from './phone';
+import { LAPTOP, PHONE } from './phone';
 import {
   Globe,
   Shield,
@@ -30,7 +30,6 @@ import {
   Instagram,
   Linkedin,
   Phone,
-  BedDouble,
   UtensilsCrossed,
   Moon,
   Sun,
@@ -56,16 +55,15 @@ import {
   cachedProfile, cacheProfile, cachedQr, cacheQr, cachedMyPass, cacheMyPass, clearLocalSession, fetchMyStaff, fetchMyAccess, type StaffInfo,
   claimCertificates, fetchCertificateTemplate, submitFeedback, type CertificateClaim, type FeedbackAnswers,
   fetchGallery, fetchGalleryPhoto, type GalleryItem,
-  stayAnswer, submitStaySurvey, type StayStatus, foodAnswer, submitFoodSurvey, type FoodStatus
+  foodAnswer, submitFoodSurvey, type FoodStatus
 } from './backend';
 import { EVENT_SCHEDULE, KIND_LABEL, PASS_QUOTA, passLabel, type EventKind, type MyPassData, GST_PERCENT, PASS_BASE, finalPrice } from './schedule';
 // Public-folder files are served under the Vite base (the repo sub-path on GitHub Pages, '/' in dev).
 import { Magnetic } from './magnetic';
-import { Equalizer } from './equalizer';
 import EventStage, { Stage3D, fetchStills } from './EventStage';
 import PaymentPanel from './PaymentPanel';
 import PaymentStep, { type PaymentDetails } from './PaymentStep';
-import { SeatsBadge, registrationsClosed } from './Seats';
+import { SeatsBadge, registrationsClosed, regKind, useSiteStatus } from './Seats';
 import { pageSwitched, spaceWarm, view } from './pageSwitch';
 import { COSMOS_LOGO, ARENA_COLORS, COSMOS_LOGO_SM, PillButton, Planet, WorldPlanet, warmPlanets, planetFlight, cosmosCursorCss, type ArenaKey } from './cosmos';
 const BASE =import.meta.env.BASE_URL;
@@ -90,177 +88,7 @@ const FEST_ICS = 'data:text/calendar;charset=utf-8,' + encodeURIComponent(
   'BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//COSMOS27//EN\r\nBEGIN:VEVENT\r\nUID:optimus27-fest@kpriet\r\nDTSTAMP:20270101T000000Z\r\nDTSTART;VALUE=DATE:20270211\r\nDTEND;VALUE=DATE:20270213\r\nSUMMARY:COSMOS\'27 - National Level Techno Fest\r\nLOCATION:KPR Institute of Engineering and Technology\\, Coimbatore\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n'
 );
 
-// Audio: the orchestrated Transformers theme looping in the background, plus one transformation
-// clip. Browsers allow audio only after a user gesture, so playback starts on the ENTER click.
-
-const MUSIC_SRC = BASE + 'music/theme.mp3';
-// The theme file is mastered very quietly (about -36 dB RMS, peaks near 8%), so it runs through a
-// Web Audio gain stage; MUSIC_VOLUME / MUSIC_DUCKED are the fader on top of that boost.
-const MUSIC_GAIN = 6;
-const MUSIC_VOLUME = 1;
-const MUSIC_DUCKED = 0.35;
-// The transformation clip is cropped at play time to its busiest stretch (from..to, seconds into
-// the file) and starts `delay` seconds after the intro begins, so its big hit (~2.4s into the
-// file) lands on the 3D lock-in impact at INTRO_LOCK = 3.5s.
-const TRANSFORM_SFX = { src: BASE + 'sfx/transform.mp3', from: 0.6, to: 3.6, delay: 1.8, volume: 0.95 };
-
 type VehicleKind = 'car' | 'truck' | 'tank' | 'ambulance';
-
-class ThemeMusic {
-  private el: HTMLAudioElement | null = null;
-  private fade = 0;
-  private target = MUSIC_VOLUME;
-  private sfx: HTMLAudioElement | null = null;
-  private sfxTimers: number[] = [];
-  private ctx: AudioContext | null = null;
-  private ear: AnalyserNode | null = null;
-  muted = false;
-
-  /** Builds the player without a sound: opening the audio device takes a moment, so it is done behind the loading screen. */
-  prepare() {
-    if (!this.el) {
-      this.el = new Audio();
-      this.el.preload = 'none';
-      this.el.src = MUSIC_SRC;
-      this.el.loop = true;
-      this.el.volume = 0;
-      const AC = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-      if (AC) {
-        this.ctx = new AC();
-        const boost = this.ctx.createGain();
-        boost.gain.value = MUSIC_GAIN;
-        this.ctx.createMediaElementSource(this.el).connect(boost);
-        boost.connect(this.ctx.destination);
-        // the equalizer listens to what is really playing
-        this.ear = this.ctx.createAnalyser();
-        this.ear.fftSize = 1024;
-        this.ear.smoothingTimeConstant = 0.7;
-        boost.connect(this.ear);
-      }
-    }
-  }
-
-  start() {
-    this.prepare();
-    this.el!.preload = 'auto';
-    if (this.ctx?.state === 'suspended') this.ctx.resume();
-    if (!this.sfx) {
-      this.sfx = new Audio(TRANSFORM_SFX.src);
-      this.sfx.preload = 'auto';
-    }
-    if (!this.muted) this.play();
-  }
-
-  /** the music's loudness per frequency right now; false when nothing is playing */
-  levels = (out: Uint8Array<ArrayBuffer>) => {
-    if (!this.ear || !this.el || this.el.paused) return false;
-    this.ear.getByteFrequencyData(out);
-    return true;
-  };
-
-  // A phone keeps playing a page's audio after the visitor switches away: hold it until they come back.
-  private away = false;
-  hold(hidden: boolean) {
-    if (hidden) {
-      this.away = !!this.el && !this.el.paused;
-      if (!this.away) return;
-      this.stopTransform();
-      clearInterval(this.fade);
-      this.el?.pause();
-    } else if (this.away) {
-      this.away = false;
-      if (!this.muted && this.el) this.play();
-    }
-  }
-
-  setMuted(m: boolean) {
-    this.muted = m;
-    if (m) {
-      this.stopTransform();
-      clearInterval(this.fade);
-      this.el?.pause();
-    } else if (this.el) {
-      this.play();
-    }
-  }
-
-  // Resume, easing the volume toward the current target (full or ducked) so changes never jump.
-  private play() {
-    const el = this.el!;
-    if (this.ctx?.state === 'suspended') this.ctx.resume();
-    el.play().catch(() => {});
-    clearInterval(this.fade);
-    this.fade = window.setInterval(() => {
-      const d = this.target - el.volume;
-      el.volume = Math.abs(d) <= 0.025 ? this.target : el.volume + Math.sign(d) * 0.025;
-      if (el.volume === this.target) clearInterval(this.fade);
-    }, 40);
-  }
-
-  private duck(v: number) {
-    this.target = v;
-    if (this.el && !this.muted) this.play();
-  }
-
-  // Cropped transformation clip with short fades; the music dips underneath it.
-  playTransform() {
-    if (this.muted) return;
-    this.stopTransform();
-    if (!this.sfx) {
-      this.sfx = new Audio(TRANSFORM_SFX.src);
-      this.sfx.preload = 'auto';
-    }
-    const fx = this.sfx;
-    const len = TRANSFORM_SFX.to - TRANSFORM_SFX.from;
-    this.sfxTimers.push(window.setTimeout(() => {
-      if (this.muted) return;
-      fx.currentTime = TRANSFORM_SFX.from;
-      fx.volume = 0;
-      fx.play().catch(() => {});
-      this.duck(MUSIC_DUCKED);
-      const ramp = window.setInterval(() => {
-        const elapsed = fx.currentTime - TRANSFORM_SFX.from;
-        const fadeIn = Math.min(1, elapsed / 0.15);
-        const fadeOut = Math.min(1, Math.max(0, (len - elapsed) / 0.6));
-        fx.volume = Math.max(0, TRANSFORM_SFX.volume * Math.min(fadeIn, fadeOut));
-        if (elapsed >= len) this.stopTransform();
-      }, 30);
-      this.sfxTimers.push(ramp);
-    }, TRANSFORM_SFX.delay * 1000));
-  }
-
-  private stopTransform() {
-    this.sfxTimers.forEach((id) => {
-      clearTimeout(id);
-      clearInterval(id);
-    });
-    this.sfxTimers = [];
-    this.sfx?.pause();
-    if (this.target !== MUSIC_VOLUME) this.duck(MUSIC_VOLUME);
-  }
-
-  shutdown() {
-    this.muted = true;
-    this.stopTransform();
-    clearInterval(this.fade);
-    [this.el, this.sfx].forEach((a) => {
-      if (!a) return;
-      a.pause();
-      a.removeAttribute('src');
-      a.load();
-    });
-    this.el = null;
-    this.sfx = null;
-    this.ctx?.close().catch(() => {});
-    this.ctx = null;
-    this.ear = null;
-  }
-}
-const audioFX = new ThemeMusic();
-const holdMusic = () => audioFX.hold(document.hidden);
-document.addEventListener('visibilitychange', holdMusic);
-// A dev hot-reload re-runs this module; stop the previous player so it can't keep playing.
-(import.meta as { hot?: { dispose: (cb: () => void) => void } }).hot?.dispose(() => { document.removeEventListener('visibilitychange', holdMusic); audioFX.shutdown(); });
 
 /* ============================ THEME TOKENS ======================== */
 type ThemeKey = 'amber' | 'rose' | 'purple' | 'cyan';
@@ -785,7 +613,7 @@ function EventBriefing({ ev, leader, btn, onRegister }: { ev: EventItem; leader:
           <HudLabel>{leader.name} · {kind}</HudLabel>
           <h3 className="hud-title brief-title">{ev.title}</h3>
           <p className="text-sm sm:text-base font-semibold text-amber-300">{ev.tag}</p>
-          <SeatsBadge />
+          <SeatsBadge kind={regKind(ev.id)} />
         </div>
         <EventStage eventId={ev.id} arena={leader.key as ArenaKey} accent={CURSOR_HEX[leader.theme]} title={ev.title} />
       </div>
@@ -858,7 +686,7 @@ function EventBriefing({ ev, leader, btn, onRegister }: { ev: EventItem; leader:
             </div>
           </HudBox>
           <button onClick={onRegister} className={`bf-go w-full py-3.5 ${btn} font-black tracking-widest uppercase shadow-lg text-xs`}>
-            {registrationsClosed() ? 'REGISTRATIONS CLOSED' : 'GET A PASS FOR THIS EVENT'}
+            {registrationsClosed(regKind(ev.id)) ? 'REGISTRATIONS CLOSED' : 'GET A PASS FOR THIS EVENT'}
           </button>
         </div>
       </div>
@@ -2627,7 +2455,7 @@ html.custom-scroll::-webkit-scrollbar { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { .tl-rail::after, .tl-node, .tl-when, .tl-title { transition: none; } }
 
-/* Food & Stay: base-camp blueprint (cyan, left) meets an energon-cube stack (gold, right) */
+/* Food page */
 .fs-bg { background: radial-gradient(ellipse 70% 60% at 50% 40%, rgba(200,215,255,.07), transparent 70%), linear-gradient(180deg, #03050b, #060a14 45%, #03050b); }
 .fs-blueprint { background-image: linear-gradient(rgba(63,224,255,.08) 1px, transparent 1px), linear-gradient(90deg, rgba(63,224,255,.08) 1px, transparent 1px),
     linear-gradient(rgba(63,224,255,.035) 1px, transparent 1px), linear-gradient(90deg, rgba(63,224,255,.035) 1px, transparent 1px);
@@ -2656,7 +2484,6 @@ html.custom-scroll::-webkit-scrollbar { display: none; }
 }
 /* short laptop screens: drop the intro line under the title so both boxes still fit without scrolling */
 @media (min-width: 1024px) and (max-height: 760px) { .fs-page .fs-sub { display: none; } }
-.fs-stay { --a: rgba(63,224,255,.75); --a2: rgba(200,215,255,.3); --acc: #3fe0ff; }
 .fs-food { --a: rgba(200,215,255,.85); --a2: rgba(251,146,60,.4); --acc: #c2cce3; }
 .fs-step { font-family: var(--cz-title); font-weight: 900; font-size: 1.6rem; line-height: 1; color: var(--acc); }
 .fs-kicker { display: inline-flex; align-items: center; gap: .45rem; font-size: 11px; font-weight: 800; letter-spacing: .3em; text-transform: uppercase; color: var(--acc); }
@@ -2929,10 +2756,6 @@ html.custom-scroll::-webkit-scrollbar { display: none; }
 .site-header.hdr-solid::before { transform: translateY(0); }
 @media (prefers-reduced-motion: reduce) { .site-header::before { transition: none; } }
 
-/* Audio pill equaliser bars */
-.eq-bar { transform-origin: bottom; animation: eqBar 0.9s ease-in-out infinite alternate; }
-@keyframes eqBar { from { transform: scaleY(0.35); } to { transform: scaleY(1); } }
-
 /* Weaker GPUs: drop effects that force full repaints while things animate over the 3D canvas. */
 /* Low tier: the techno-fest top fade stays a fixed length (no mask repaint on every scroll frame),
    glows lose their blur filters, the pass deck dims with opacity instead of a filter, and the
@@ -2964,7 +2787,7 @@ html.custom-scroll::-webkit-scrollbar { display: none; }
   .gate-grid, .gate-beam, .gate-ring, .gate-ring-rev, .gate-sheen,
   .gate-rise, .emblem-in, .scene-in, .fade-in,
   .prize-glow, .prize-mote, .prize-sweep, .prize-rise, .prize-plus-on, .prize-heading-sweep,
-  .tr-3d, .tr-cup, .tr-base, .tr-stem, .tr-hL, .tr-hR, .tr-star, .tr-sparks, .eq-bar { animation: none !important; }
+  .tr-3d, .tr-cup, .tr-base, .tr-stem, .tr-hL, .tr-hR, .tr-star, .tr-sparks { animation: none !important; }
   .click-burst { display: none; }
   .pv-vault, .pv-conduit i { animation: none; }
   .prize-trophy, .prize-rise, .prize-plus, .tr-cup, .tr-base, .tr-stem, .tr-hL, .tr-hR, .tr-star { opacity: 1 !important; transform: none !important; }
@@ -3268,6 +3091,7 @@ function PriceLines({ pass, qty }: { pass: FestPass; qty: number }) {
 
 /* The four passes hanging from their bar. On its own, so pointing at one redraws the passes and not the whole page. */
 const PassDeck = React.memo(function PassDeck({ onBook }: { onBook: (id: PassId) => void }) {
+  useSiteStatus();
   const [deckPass, setDeckPass] = useState<number | null>(null);   // pass raised out of the deck (hover / focus); null = deck at rest
   return (
     <div className={`pass-deck ${deckPass === null ? 'is-rest' : ''}`} onMouseLeave={() => setDeckPass(null)}>
@@ -3329,7 +3153,7 @@ const PassDeck = React.memo(function PassDeck({ onBook }: { onBook: (id: PassId)
               </ul>
               <div className="pid-pay">
                 <p className="pid-price"><b>{inr(PASS_BASE[p.id])}</b><span>{p.team ? 'per member' : 'per person'}{GST_PERCENT > 0 && <small>+ {GST_PERCENT}% GST</small>}</span></p>
-                <button type="button" onClick={(e) => { e.stopPropagation(); onBook(p.id); }} className="pid-go" aria-label={`Book the ${p.name.toLowerCase()}`}>Book pass</button>
+                <button type="button" onClick={(e) => { e.stopPropagation(); onBook(p.id); }} className="pid-go" aria-label={registrationsClosed(regKind(p.id)) ? `${p.name.toLowerCase()}: registrations closed` : `Book the ${p.name.toLowerCase()}`}>{registrationsClosed(regKind(p.id)) ? 'Closed' : 'Book pass'}</button>
               </div>
             </div>
           </div>
@@ -3795,7 +3619,7 @@ function MyPassPage({ profile, onProfile, authUser, authReady }: {
     const email = authUser.email;
     fetchMyAccess().then((a) => {
       try { sessionStorage.removeItem(ADMIN_HOP_KEY); } catch { /* storage blocked */ }
-      if (a.admin && email === authUser.email && window.location.hash === '#mypass') openStaffPage('#admin');
+      if (LAPTOP && a.admin && email === authUser.email && window.location.hash === '#mypass') openStaffPage('#admin');
     }, () => { try { sessionStorage.removeItem(ADMIN_HOP_KEY); } catch { /* storage blocked */ } });
   }, [authUser?.email]);   // eslint-disable-line react-hooks/exhaustive-deps
   // The QR never changes, so it is kept on the device until sign-out: My Pass shows it the moment the page
@@ -3942,15 +3766,15 @@ function MyPassPage({ profile, onProfile, authUser, authReady }: {
             </div>
           </div>
           {BACKEND_ENABLED && <div className="idq-list"><PassStatus data={myPass} /></div>}
-          {/* Staff only: shown when this Google account is on the server's staff list. The buttons are a
+          {/* Staff only, on a laptop: shown when this Google account is on the server's staff list. The buttons are a
               convenience; the scanner and admin pages (and the database) check the account again themselves. */}
           <div className="idq-go">
-            {BACKEND_ENABLED && staff && (
+            {BACKEND_ENABLED && LAPTOP && staff && (
               <button type="button" onClick={() => openStaffPage('#scan')} className="tfb tfb-gold px-5 py-3 text-xs">
                 <ScanLine className="w-4 h-4" /> {staff.role === 'scanner' ? 'Attendance portal' : 'Open scanner'}
               </button>
             )}
-            {BACKEND_ENABLED && staff?.role === 'admin' && (
+            {BACKEND_ENABLED && LAPTOP && staff?.role === 'admin' && (
               <button type="button" onClick={() => openStaffPage('#admin')} className="tfb tfb-gold px-5 py-3 text-xs">
                 <Shield className="w-4 h-4" /> Admin panel
               </button>
@@ -4744,59 +4568,37 @@ function SiteScrollbar({ hold, pin = false }: { hold: boolean; pin?: boolean }) 
   );
 }
 
-/* ============================ FOOD & STAY ============================ */
-// One page for staying over and eating: first the accommodation survey for the night of Feb 11 (Cosmos ID + name,
-// checked by the server like certificates; the answer can be changed), then the hackathon food token. One backdrop across
-// the page: a base-camp blueprint grid with energon cubes over it. On laptops everything fits on one screen.
-const STAY_ROOMS = [{ id: 'men', label: "Men's room" }, { id: 'women', label: "Women's room" }] as const;
+/* ============================ FOOD ============================ */
+// The hackathon's food: what the token costs and the three meals on the left page, and on the right the survey that counts
+// who will eat (Cosmos ID + name, checked by the server like certificates; the answer can be changed). Laptops: one screen.
 const HACK_MEALS = [
   { meal: 'Lunch', when: 'Feb 11', time: '1:00 PM', Icon: Sun },
   { meal: 'Dinner', when: 'Feb 11', time: '8:00 PM', Icon: Moon },
   { meal: 'Breakfast', when: 'Feb 12', time: '7:00 AM', Icon: Sunrise }
 ];
 
-function FoodStayBackdrop() {
+function FoodBackdrop() {
   useEffect(() => {
     sceneGate.page = true;
     return () => { sceneGate.page = false; };
   }, []);
   return (
-    // a cool glow behind the stay card and a warm one behind the food card
+    // a warm glow behind the pages
     <div className="fs-bg fixed inset-0 -z-10 pointer-events-none overflow-hidden" aria-hidden="true">
       <div className="fs-warm absolute inset-0" />
     </div>
   );
 }
 
-function FoodStayPage({ profile }: { profile: Profile | null }) {
+function FoodPage({ profile }: { profile: Profile | null }) {
   const [oid, setOid] = useState(profile?.id ?? '');
   const [name, setName] = useState(profile?.name ?? '');
   const [need, setNeed] = useState<boolean | null>(null);
-  const [room, setRoom] = useState<'men' | 'women' | null>(null);
   const [busy, setBusy] = useState<'' | 'check' | 'send'>('');
   const [err, setErr] = useState('');
   const [info, setInfo] = useState('');
-  const [saved, setSaved] = useState<StayStatus | null>(null);
+  const [saved, setSaved] = useState<FoodStatus | null>(null);
   const [editing, setEditing] = useState(true);
-  // food survey (counting only): uses the same Cosmos ID and name as the accommodation survey
-  const [foodNeed, setFoodNeed] = useState<boolean | null>(null);
-  const [foodSaved, setFoodSaved] = useState<FoodStatus | null>(null);
-  const [foodEditing, setFoodEditing] = useState(true);
-  const [foodBusy, setFoodBusy] = useState(false);
-  const [foodErr, setFoodErr] = useState('');
-  const showFood = (r: FoodStatus) => {
-    setFoodSaved(r);
-    if (r.answer) { setFoodNeed(r.answer.need); setFoodEditing(false); }
-  };
-  const sendFood = async () => {
-    const bad = (checkWho() ? 'Enter your Cosmos ID and name in the accommodation survey first.' : '')
-      || (foodNeed === null ? 'Say whether you need food.' : '');
-    setFoodErr(bad);
-    if (bad) return;
-    setFoodBusy(true);
-    try { showFood(await submitFoodSurvey(who().id, who().nm, !!foodNeed)); }
-    catch (e) { setFoodErr(backendError(e)); } finally { setFoodBusy(false); }
-  };
 
   const who = () => ({ id: oid.trim().toUpperCase(), nm: name.trim().replace(/\s+/g, ' ').toUpperCase() });
   const checkWho = () => {
@@ -4805,9 +4607,9 @@ function FoodStayPage({ profile }: { profile: Profile | null }) {
     if (!nm) return 'Enter your full name, exactly as registered.';
     return '';
   };
-  const show = (r: StayStatus) => {
+  const show = (r: FoodStatus) => {
     setSaved(r);
-    if (r.answer) { setNeed(r.answer.need); setRoom(r.answer.room); setEditing(false); }
+    if (r.answer) { setNeed(r.answer.need); setEditing(false); }
   };
   const lookUp = async () => {
     const bad = checkWho();
@@ -4815,119 +4617,39 @@ function FoodStayPage({ profile }: { profile: Profile | null }) {
     if (bad) return;
     setBusy('check');
     try {
-      const [r, f] = await Promise.all([stayAnswer(who().id, who().nm), foodAnswer(who().id, who().nm)]);
-      if (f.answer) showFood(f);
-      if (r.answer) show(r); else setInfo('No accommodation answer saved for this Cosmos ID yet. Answer the question below.');
+      const r = await foodAnswer(who().id, who().nm);
+      if (r.answer) show(r); else setInfo('No answer saved for this Cosmos ID yet. Answer the question above.');
     } catch (e) { setErr(backendError(e)); } finally { setBusy(''); }
   };
   const send = async (e: React.FormEvent) => {
     e.preventDefault();
     setInfo('');
-    const bad = checkWho()
-      || (need === null ? 'Say whether you need accommodation.' : '')
-      || (need && !room ? "Pick a men's or women's room." : '');
+    const bad = checkWho() || (need === null ? 'Say whether you need food.' : '');
     setErr(bad);
     if (bad) return;
     setBusy('send');
-    try { show(await submitStaySurvey(who().id, who().nm, !!need, need ? ['feb5'] : [], need ? room : null)); }
+    try { show(await submitFoodSurvey(who().id, who().nm, !!need)); }
     catch (e2) { setErr(backendError(e2)); } finally { setBusy(''); }
   };
 
   return (
     <section className="fs-page relative min-h-[calc(100vh-5rem)] lg:min-h-[calc(100dvh-5rem)] lg:justify-center px-4 sm:px-6 lg:px-8 pt-10 pb-28 sm:pt-12 lg:pt-3 lg:pb-3 flex flex-col">
-      <FoodStayBackdrop />
+      <FoodBackdrop />
       <div className="relative w-full max-w-6xl mx-auto flex flex-col">
         <div className="text-center max-w-3xl mx-auto mb-8 lg:mb-4 space-y-2 lg:space-y-1.5">
-          <SectionLabel>Food &amp; stay</SectionLabel>
-          <h1 className="sec-title">Refuel &amp; recharge</h1>
-          <p className="fs-sub text-slate-300 text-sm">A place to rest between the two days and fuel for the hackathon: tell us if you need a room, then see how food works.</p>
+          <SectionLabel>Food</SectionLabel>
+          <h1 className="sec-title">Refuel</h1>
+          <p className="fs-sub text-slate-300 text-sm">Fuel for the 24-hour hackathon: see how food works, then tell us if you will eat.</p>
         </div>
 
         <div className="fs-book grid lg:grid-cols-2 gap-5 lg:gap-0 items-stretch">
-          {/* 01 · Accommodation survey (left) */}
-          {/* the left page: closed, it lies over the right one with the book's cover on its back, and turns over on the spine */}
+          {/* 01 · How food works. The left page: closed, it lies over the right one with the book's cover on its back, and turns over on the spine */}
           <div className="fs-leaf fs-leaf-l">
-          <div className="fs-cover" aria-hidden="true"><img src={COSMOS_LOGO} alt="" /><b>Food &amp; Stay</b><span>Feb 11 – 12</span></div>
-          <div className="fs-card fs-stay">
-            <div className="fs-card-in">
-              <div className="flex items-center gap-3">
-                <span className="fs-step">01</span>
-                <span className="fs-kicker"><BedDouble className="w-4 h-4" aria-hidden="true" /> Stay</span>
-                <span className="flex-1 h-px bg-gradient-to-r from-cyan-400/50 to-transparent" />
-              </div>
-              <h2 className="fs-h">Accommodation survey</h2>
-              <p className="mt-2 lg:mt-1 text-[13px] text-slate-300 leading-relaxed lg:leading-snug">Coming from outside Coimbatore? Rooms are for one night only, Feb 11, between the fest days. The organisers contact everyone who needs one with the details.</p>
-
-              {!editing && saved?.answer ? (
-                <div className="mt-5 fs-done" role="status">
-                  <p className="text-[10px] font-mono font-bold tracking-[0.3em] text-emerald-400">ANSWER SAVED</p>
-                  <p className="mt-1 text-lg font-black tracking-wide text-white">{saved.name}</p>
-                  <p className="text-xs font-mono text-amber-300">{saved.optimus_id}</p>
-                  <p className="mt-3 text-sm text-slate-200">
-                    {saved.answer.need
-                      ? <>Needs a room for the night of <b className="text-white">Feb 11</b> · <b className="text-white">{saved.answer.room === 'women' ? "Women's" : "Men's"} room</b></>
-                      : <>Does not need accommodation.</>}
-                  </p>
-                  <button type="button" onClick={() => setEditing(true)} className="tfb tfb-blue mt-4 px-5 py-3 text-xs tracking-[0.2em]">CHANGE ANSWER</button>
-                </div>
-              ) : (
-                <form onSubmit={send} noValidate className="fs-form mt-4 lg:mt-3 space-y-4 lg:space-y-3 flex-1 flex flex-col">
-                  <div className="grid sm:grid-cols-2 gap-3">
-                    <div>
-                      <label htmlFor="fs-id" className="fs-lbl">Cosmos ID</label>
-                      <CosmosIdField id="fs-id" value={oid} onChange={setOid} className="fs-input" />
-                    </div>
-                    <div>
-                      <label htmlFor="fs-name" className="fs-lbl">Full name</label>
-                      <input id="fs-name" value={name} onChange={(e) => setName(capsName(e))} placeholder="As registered" autoComplete="name" maxLength={60} className="fs-input" />
-                    </div>
-                  </div>
-                  <fieldset>
-                    <legend className="fs-lbl">Do you need a room on the night of Feb 11?</legend>
-                    <div className="grid grid-cols-2 gap-3">
-                      {([true, false] as const).map((v) => (
-                        <button key={String(v)} type="button" aria-pressed={need === v} onClick={() => setNeed(v)} className="fs-opt">
-                          {v ? <BedDouble aria-hidden="true" /> : <Home aria-hidden="true" />}
-                          <span><b>{v ? 'Yes, I need a room' : 'No, not needed'}</b><small>{v ? 'One night, Feb 11' : 'I have my own place'}</small></span>
-                        </button>
-                      ))}
-                    </div>
-                  </fieldset>
-                  {need && (
-                    <>
-                      <fieldset className="fs-room">
-                        <legend className="fs-lbl">Which room?</legend>
-                        <div className="grid grid-cols-2 gap-3">
-                          {STAY_ROOMS.map((r) => (
-                            <button key={r.id} type="button" aria-pressed={room === r.id} onClick={() => setRoom(r.id)} className="fs-opt fs-opt-s"><span><b>{r.label}</b></span></button>
-                          ))}
-                        </div>
-                      </fieldset>
-                    </>
-                  )}
-                  {err && <Note>{err}</Note>}
-                  {info && <Note tone="info">{info}</Note>}
-                  <div className="!mt-auto flex flex-wrap items-center gap-x-5 gap-y-3 pt-4">
-                    <button type="submit" disabled={!!busy} className="cz-act cz-act-blue disabled:opacity-60">
-                      {busy === 'send' ? 'Saving…' : saved?.answer ? 'Save changes' : 'Send answer'}
-                    </button>
-                    <button type="button" onClick={lookUp} disabled={!!busy} className="fs-see disabled:opacity-60">
-                      {busy === 'check' ? 'Checking…' : 'Already answered? See my answer'}
-                    </button>
-                  </div>
-                </form>
-              )}
-            </div>
-          </div>
-
-          </div>
-
-          {/* 02 · Food for the hackathon (right, the same size) */}
-          <div className="fs-leaf fs-leaf-r">
+          <div className="fs-cover" aria-hidden="true"><img src={COSMOS_LOGO} alt="" /><b>Food</b><span>Feb 11 – 12</span></div>
           <div className="fs-card fs-food">
             <div className="fs-card-in">
               <div className="flex items-center gap-3">
-                <span className="fs-step">02</span>
+                <span className="fs-step">01</span>
                 <span className="fs-kicker"><UtensilsCrossed className="w-4 h-4" aria-hidden="true" /> Food court</span>
                 <span className="flex-1 h-px bg-gradient-to-r from-amber-400/50 to-transparent" />
               </div>
@@ -4962,38 +4684,66 @@ function FoodStayPage({ profile }: { profile: Profile | null }) {
                   </li>
                 ))}
               </ol>
-              <p className="mt-3 mb-5 text-[13px] text-slate-300 leading-snug"><b className="text-white">How it works:</b> pay ₹100 at the hackathon venue, collect your food tokens, show one at each meal.</p>
+              <p className="mt-3 text-[13px] text-slate-300 leading-snug"><b className="text-white">How it works:</b> pay ₹100 at the hackathon venue, collect your food tokens, show one at each meal.</p>
+            </div>
+          </div>
+          </div>
 
-              {/* Food survey: only to count how many members need food. A question, a two-way switch and send. */}
-              <div className="fs-q mt-auto">
-                <div className="flex items-baseline justify-between gap-3">
-                  <p className="fs-q-t">Will you eat at the hackathon?</p>
-                  <span className="fs-q-k">Food survey</span>
-                </div>
-                <p className="mt-1 text-xs text-slate-400 leading-snug">Only to count members, so enough is arranged. You still pay ₹100 at the venue.</p>
-                {!foodEditing && foodSaved?.answer ? (
-                  <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2" role="status">
-                    <p className="text-sm text-slate-200"><span className="text-emerald-400 font-bold">✓ Counted:</span> {foodSaved.answer.need ? 'you need food (lunch, dinner, breakfast).' : 'you do not need food.'}</p>
-                    <button type="button" onClick={() => setFoodEditing(true)} className="fs-q-link">Change</button>
-                  </div>
-                ) : (
-                  <>
-                    <div className="mt-3 flex items-center gap-3">
-                      <div className="fs-seg" role="group" aria-label="Do you need food?" data-on={foodNeed === true ? 'yes' : foodNeed === false ? 'no' : ''}>
-                        {/* the gold thumb that springs across to the picked answer */}
-                        <i className="fs-seg-thumb" aria-hidden="true" />
-                        {([true, false] as const).map((v) => (
-                          <button key={String(v)} type="button" aria-pressed={foodNeed === v} onClick={() => setFoodNeed(v)} className={foodNeed === v ? 'is-on' : ''}>
-                            {v ? 'Yes, I need food' : 'No'}
-                          </button>
-                        ))}
-                      </div>
-                      <button type="button" onClick={sendFood} disabled={foodBusy} className="cz-act cz-act-gold disabled:opacity-60">{foodBusy ? 'Saving…' : 'Send'}</button>
-                    </div>
-                    {foodErr && <Note className="mt-2">{foodErr}</Note>}
-                  </>
-                )}
+          {/* 02 · Food survey (right, the same size): only to count how many members need food */}
+          <div className="fs-leaf fs-leaf-r">
+          <div className="fs-card fs-food">
+            <div className="fs-card-in">
+              <div className="flex items-center gap-3">
+                <span className="fs-step">02</span>
+                <span className="fs-kicker"><Users className="w-4 h-4" aria-hidden="true" /> Food survey</span>
+                <span className="flex-1 h-px bg-gradient-to-r from-amber-400/50 to-transparent" />
               </div>
+              <h2 className="fs-h">Will you eat?</h2>
+              <p className="mt-2 lg:mt-1 text-[13px] text-slate-300 leading-relaxed lg:leading-snug">For hackathon members. We only count the answers, so enough food is arranged. You still pay ₹100 at the venue.</p>
+
+              {!editing && saved?.answer ? (
+                <div className="mt-5 fs-done" role="status">
+                  <p className="text-[10px] font-mono font-bold tracking-[0.3em] text-emerald-400">ANSWER SAVED</p>
+                  <p className="mt-1 text-lg font-black tracking-wide text-white">{saved.name}</p>
+                  <p className="text-xs font-mono text-amber-300">{saved.optimus_id}</p>
+                  <p className="mt-3 text-sm text-slate-200">{saved.answer.need ? 'Needs food: lunch, dinner and breakfast.' : 'Does not need food.'}</p>
+                  <button type="button" onClick={() => setEditing(true)} className="tfb tfb-blue mt-4 px-5 py-3 text-xs tracking-[0.2em]">CHANGE ANSWER</button>
+                </div>
+              ) : (
+                <form onSubmit={send} noValidate className="fs-form mt-4 lg:mt-5 space-y-4 lg:space-y-5 flex-1 flex flex-col">
+                  <div className="grid sm:grid-cols-2 gap-3">
+                    <div>
+                      <label htmlFor="fs-id" className="fs-lbl">Cosmos ID</label>
+                      <CosmosIdField id="fs-id" value={oid} onChange={setOid} className="fs-input" />
+                    </div>
+                    <div>
+                      <label htmlFor="fs-name" className="fs-lbl">Full name</label>
+                      <input id="fs-name" value={name} onChange={(e) => setName(capsName(e))} placeholder="As registered" autoComplete="name" maxLength={60} className="fs-input" />
+                    </div>
+                  </div>
+                  <fieldset>
+                    <legend className="fs-lbl">Do you need food at the hackathon?</legend>
+                    <div className="grid grid-cols-2 gap-3">
+                      {([true, false] as const).map((v) => (
+                        <button key={String(v)} type="button" aria-pressed={need === v} onClick={() => setNeed(v)} className="fs-opt">
+                          {v ? <UtensilsCrossed aria-hidden="true" /> : <X aria-hidden="true" />}
+                          <span><b>{v ? 'Yes, I need food' : 'No, not needed'}</b><small>{v ? 'All three meals, ₹100' : 'I will arrange my own'}</small></span>
+                        </button>
+                      ))}
+                    </div>
+                  </fieldset>
+                  {err && <Note>{err}</Note>}
+                  {info && <Note tone="info">{info}</Note>}
+                  <div className="!mt-auto flex flex-wrap items-center gap-x-5 gap-y-3 pt-4">
+                    <button type="submit" disabled={!!busy} className="cz-act cz-act-gold disabled:opacity-60">
+                      {busy === 'send' ? 'Saving…' : saved?.answer ? 'Save changes' : 'Send answer'}
+                    </button>
+                    <button type="button" onClick={lookUp} disabled={!!busy} className="fs-see disabled:opacity-60">
+                      {busy === 'check' ? 'Checking…' : 'Already answered? See my answer'}
+                    </button>
+                  </div>
+                </form>
+              )}
             </div>
           </div>
           </div>
@@ -5491,7 +5241,7 @@ function FaqSection() {
     },
     {
       q: 'Are food and Wi-Fi provided during the hackathon?',
-      a: <>Lunch, dinner and breakfast are served during the 24-hour hackathon for ₹100: pay at the hackathon venue and collect your food tokens. Refreshments through the day and night and Wi-Fi are provided. Food tokens and the accommodation survey are on the Food &amp; Stay page; the hour-by-hour plan is in the Timeline section.</>
+      a: <>Lunch, dinner and breakfast are served during the 24-hour hackathon for ₹100: pay at the hackathon venue and collect your food tokens. Refreshments through the day and night and Wi-Fi are provided. Food tokens and the food survey are on the Food page; the hour-by-hour plan is in the Timeline section.</>
     },
     {
       q: 'How do certificates work?',
@@ -5804,11 +5554,9 @@ export default function App() {
   // First visit to each hero plays the transformation sequence (3D assembly + HUD).
   const visitedRef = useRef<Set<string>>(new Set());
   // Opened from "← SITE" in the admin panel or the scanner: straight onto the home page, no ENTER screen.
-  // The music stays off then (it needs the ENTER click to start); the AUDIO pill turns it on.
   const [skipGate] = useState(peekSkipGate);
   useEffect(() => { clearSkipGate(); }, []);
-  const [soundEnabled, setSoundEnabled] = useState(!skipGate);
-  // Entry screen: its click is the user gesture browsers require before any audio can play.
+  // Entry screen: shown until the visitor presses ENTER.
   const [gate, setGate] = useState<'show' | 'leaving' | 'gone'>(skipGate ? 'gone' : 'show');
   // Build the heavy 3D scene just after the entry screen has painted, so the logo
   // appears instantly instead of waiting behind the scene construction. A timer (not
@@ -5861,7 +5609,7 @@ export default function App() {
     const assetsOk = () => { if (!assetsDone) { assetsDone = true; setAssetsReady(true); } };
     Promise.all([
       document.fonts?.ready.catch(() => undefined),
-      decode('assets/kpr-hd.webp')
+      decode('assets/kpr-name.webp')
     ]).then(assetsOk, assetsOk);
     const assetsCap = window.setTimeout(assetsOk, 2000);
     setMount3D(true);
@@ -5874,7 +5622,6 @@ export default function App() {
       while (document.getElementById('splash')) await new Promise((r) => setTimeout(r, 300));
       fetchStills();
     }, 0);
-    if (splash) { try { audioFX.prepare(); } catch { /* no audio device */ } }
     spaceWarm.then(() => setSceneReady(true));
     const sceneFallback = window.setTimeout(() => setSceneReady(true), !splash ? 0 : splash.classList.contains('is-quick') ? 300 : 900);
     return () => { clearTimeout(id); clearTimeout(stages); clearTimeout(sceneFallback); clearTimeout(assetsCap); };
@@ -6123,7 +5870,11 @@ export default function App() {
   const homeSeen = useRef(false);
   if (!active && !subPage) homeSeen.current = true;
   // closed from the admin panel (site switches); an admin in this tab can still register people
-  const regClosed = registrationsClosed();
+  // (the hackathon and the other events close separately). The payment step stays: that person may already have paid.
+  useSiteStatus();
+  const regKindNow = regKind(pass.id);
+  const regClosed = !toPay && (registrationsClosed() || (passPicked && registrationsClosed(regKindNow)));
+  const otherOpen = !registrationsClosed();
   // Theme of the register popup's frame: the leader page's colours on the "get your ID first" screen.
   const introDelay = (extra: number) => `${0.05 + extra}s`;
   const t = THEME[active ? active.theme : 'amber'];
@@ -6479,14 +6230,6 @@ export default function App() {
     }
   }, [homePhase]);
 
-  const toggleSound = () => {
-    const next = !soundEnabled;
-    setSoundEnabled(next);
-    audioFX.setMuted(!next);
-    if (next) audioFX.start();
-  };
-
-  // The ENTER click is the user gesture browsers require before audio can play.
   // Sequence (~2.3s): the insignia grows broad, dissolves into an COSMOS'27 title,
   // then the backdrop opens onto the arena. A ref guards against double activation.
   const enteringRef = useRef(false);
@@ -6495,9 +6238,6 @@ export default function App() {
     if (enteringRef.current) return;
     enteringRef.current = true;
     setMount3D(true);   // tapped before the scene was built: start it now, under the ENTER hold
-    audioFX.setMuted(false);
-    setSoundEnabled(true);
-    audioFX.start();
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       setEntered(true);
       setGate('gone');
@@ -6712,8 +6452,7 @@ export default function App() {
 
 
 
-      {/* Entry screen — midnight stage with the Autobot insignia, COSMOS'27 and ENTER.
-          The ENTER click is also the gesture that unlocks audio. */}
+      {/* Entry screen — midnight stage with the Autobot insignia, COSMOS'27 and ENTER. */}
       {!coverGone && (
         <div className={`site-cover ${coverUp ? '' : 'is-off'}`} aria-hidden="true">
           <img src={BASE + 'assets/cosmos-mark.webp'} alt="" className="w-16 h-16 object-contain opacity-90" />
@@ -6789,7 +6528,7 @@ export default function App() {
         }}
       />
 
-      {/* the gold progress line: on the techno-fest page only (not on leader pages, My Pass, Food & Stay, Certificate) */}
+      {/* the gold progress line: on the techno-fest page only (not on leader pages, My Pass, Food, Certificate) */}
       <SiteScrollbar hold={!!active || !!subPage || (homePhase !== 'explored' && homePhase !== 'opening')} pin={homePhase === 'opening'} />
 
       {/* ===================== HEADER ===================== */}
@@ -6815,7 +6554,7 @@ export default function App() {
               </button>
             ))}
             <button onClick={goPasses} className={`transition-colors hover:text-[#a9c2ff] ${!activeHero && !subPage && homePhase === 'explored' && navSection === 'passes' ? 'text-[#a9c2ff]' : 'text-white'}`}>PASSES</button>
-            <button onClick={goFood} className={`transition-colors hover:text-[#a9c2ff] ${subPage === 'food' ? 'text-[#a9c2ff]' : 'text-white'}`}>FOOD &amp; STAY</button>
+            <button onClick={goFood} className={`transition-colors hover:text-[#a9c2ff] ${subPage === 'food' ? 'text-[#a9c2ff]' : 'text-white'}`}>FOOD</button>
             <button onClick={goContact} className={`transition-colors hover:text-[#a9c2ff] ${!activeHero && !subPage && homePhase === 'explored' && navSection === 'contact' ? 'text-[#a9c2ff]' : 'text-white'}`}>CONTACT</button>
             <button onClick={goCertificate} className={`transition-colors hover:text-[#a9c2ff] ${subPage === 'certificate' ? 'text-[#a9c2ff]' : 'text-white'}`}>CERTIFICATE</button>
           </nav>
@@ -6861,7 +6600,7 @@ export default function App() {
               </button>
             ))}
             <button onClick={goPasses} className="block w-full text-left py-3 text-slate-300 font-bold">PASSES <span className="text-slate-500">· Pricing &amp; access</span></button>
-            <button onClick={goFood} className="block w-full text-left py-3 text-slate-300 font-bold">FOOD &amp; STAY <span className="text-slate-500">· Accommodation &amp; meals</span></button>
+            <button onClick={goFood} className="block w-full text-left py-3 text-slate-300 font-bold">FOOD <span className="text-slate-500">· Hackathon meals</span></button>
             <button onClick={goContact} className="block w-full text-left py-3 text-slate-300 font-bold">CONTACT <span className="text-slate-500">· Call the coordinators</span></button>
             <button onClick={goCertificate} className="block w-full text-left py-3 text-slate-300 font-bold">CERTIFICATE <span className="text-slate-500">· Download yours</span></button>
             <button onClick={goMyPass} className="block w-full text-left py-3 text-amber-300 font-bold">MY PASS <span className="text-slate-500">· {profile ? profile.id : 'Get your Cosmos ID'}</span></button>
@@ -6876,7 +6615,7 @@ export default function App() {
         {subPage === 'certificate' ? (
           <CertificatePage profile={profile} onMyPass={goMyPass} />
         ) : subPage === 'food' ? (
-          <FoodStayPage profile={profile} />
+          <FoodPage profile={profile} />
         ) : subPage === 'mypass' ? (
           <MyPassPage profile={profile} onProfile={setProfile} authUser={authUser} authReady={authReady} />
         ) : null}
@@ -6894,8 +6633,8 @@ export default function App() {
             <section className="hero-band cz-hero relative px-4">
               <HomePanels announcements={announcements} />
               <div className={`hero-col h-full w-full max-w-[1240px] mx-auto flex flex-col items-center text-center ${entered ? 'scene-in' : ''}`}>
-                <img src={BASE + 'assets/kpr-hd.webp'} alt="KPR Institute of Engineering and Technology" decoding="async"
-                  className="kpr-bold shrink-0 w-auto object-contain" style={{ height: 'clamp(3.1rem, 9vh, 6rem)' }} />
+                <img src={BASE + 'assets/kpr-name.webp'} alt="KPR Institute of Engineering and Technology" decoding="async"
+                  className="kpr-bold shrink-0 w-auto object-contain" style={{ height: 'clamp(2.45rem, 7.1vh, 4.75rem)' }} />
                 <p className="cz-dept shrink-0 m-0">
                   Department of Computer Science and Engineering
                 </p>
@@ -7265,9 +7004,10 @@ export default function App() {
             {regClosed && !registerSuccess ? (
               <div className="text-center space-y-5 py-4">
                 <HudLabel>Fest pass registration</HudLabel>
-                <h3 className="hud-title text-4xl sm:text-5xl">Registrations are closed</h3>
-                <p className="text-sm text-slate-300">Thank you for the response. Registration for COSMOS'27 has closed. If you already registered, your pass and QR are on My Pass.</p>
-                <button onClick={() => { setIsRegisterOpen(false); goMyPass(); }} className="tfb tfb-gold w-full py-4 text-xs tracking-[0.2em]">OPEN MY PASS</button>
+                <h3 className="hud-title text-4xl sm:text-5xl">{!otherOpen ? 'Registrations are closed' : regKindNow === 'hackathon' ? 'Hackathon registrations are closed' : 'Event registrations are closed'}</h3>
+                <p className="text-sm text-slate-300">Thank you for the response. {!otherOpen ? "Registration for COSMOS'27 has closed." : regKindNow === 'hackathon' ? 'You can still book a pass for the other events.' : 'You can still register a team for the hackathon.'} If you already registered, your pass and QR are on My Pass.</p>
+                {otherOpen && <button type="button" onClick={() => openRegister(regKindNow === 'hackathon' ? 'exclusive' : 'hackathon')} className="tfb tfb-gold w-full py-4 text-xs tracking-[0.2em]">SEE OPEN PASSES</button>}
+                <button onClick={() => { setIsRegisterOpen(false); goMyPass(); }} className={`tfb ${otherOpen ? 'tfb-blue' : 'tfb-gold'} w-full py-4 text-xs tracking-[0.2em]`}>OPEN MY PASS</button>
               </div>
             ) : !profile && !registerSuccess ? (
               // the same window as the pass form (band in the pass's colour), with a sample of the ID they are about to get
@@ -7312,12 +7052,13 @@ export default function App() {
                     <label className="reg-lbl">Choose your pass</label>
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                       {PASSES.map((p) => {
-                        const on = passPicked && p.id === formData.pass;
+                        const on = passPicked && p.id === formData.pass, shut = registrationsClosed(regKind(p.id));
                         return (
                           <button
                             key={p.id}
                             type="button"
                             aria-pressed={on}
+                            disabled={shut}
                             onClick={(e) => {
                               const box = e.currentTarget.closest('.reg-left');
                               if (!on) setFormData((f) => ({ ...f, pass: p.id }));
@@ -7332,6 +7073,7 @@ export default function App() {
                             <span className="reg-tile-n">{p.name.replace(' PASS', '')}</span>
                             <span className="reg-tile-p">{inr(PASS_BASE[p.id])}</span>
                             <span className="reg-tile-u">per {p.team ? 'member' : 'person'}</span>
+                            {shut && <span className="reg-shut">Registration closed</span>}
                           </button>
                         );
                       })}
@@ -7550,7 +7292,7 @@ export default function App() {
                   { label: 'PASSES & TICKETS', on: goPasses },
                   { label: 'REGISTER', on: () => openRegister() },
                   { label: 'MY PASS', on: goMyPass },
-                  { label: 'FOOD & STAY', on: goFood },
+                  { label: 'FOOD', on: goFood },
                   { label: 'CERTIFICATE', on: goCertificate }
                 ]
               }
@@ -7629,25 +7371,11 @@ export default function App() {
       </footer>
       )}
 
-      {/* ============ AUDIO PILL — bottom-right music toggle (phones use the action bar) ============ */}
-      {gate === 'gone' && (
-        // the music: a rainbow equalizer that moves with the real sound and sinks when muted
-        <button
-          onClick={toggleSound}
-          aria-label={soundEnabled ? 'Mute music' : 'Play music'}
-          aria-pressed={soundEnabled}
-          className={`snd-btn hidden lg:grid fixed right-5 bottom-5 z-50 ${soundEnabled ? 'is-on' : ''}`}
-        >
-          <Equalizer levels={audioFX.levels} on={soundEnabled} width={98} height={36} bars={20} />
-          <span className="snd-tip" aria-hidden="true">{soundEnabled ? 'Music on' : 'Music off'}</span>
-        </button>
-      )}
-
       {/* ============ PHONE ACTION BAR — thumb-reach navigation (hidden from the lg breakpoint up) ============ */}
       {gate === 'gone' && (
         <nav
           aria-label="Quick navigation"
-          className="lg:hidden fixed inset-x-0 bottom-0 z-40 border-t border-slate-700/70 bg-slate-950/95 px-2 pt-1.5 grid grid-cols-5 gap-1 items-center"
+          className="lg:hidden fixed inset-x-0 bottom-0 z-40 border-t border-slate-700/70 bg-slate-950/95 px-2 pt-1.5 grid grid-cols-4 gap-1 items-center"
           style={{ paddingBottom: 'max(0.375rem, env(safe-area-inset-bottom))' }}
         >
           {([
@@ -7670,14 +7398,6 @@ export default function App() {
               {b.label}
             </button>
           ))}
-          <button
-            onClick={toggleSound}
-            aria-label={soundEnabled ? 'Mute music' : 'Play music'}
-            className="flex flex-col items-center gap-0.5 py-1.5 rounded-lg text-[9px] font-mono font-bold tracking-widest text-slate-400 active:scale-95"
-          >
-            <Equalizer levels={audioFX.levels} on={soundEnabled} width={26} height={20} bars={7} mirror={false} />
-            {soundEnabled ? 'SOUND' : 'MUTED'}
-          </button>
           <button
             onClick={() => openRegister()}
             className={`key-white py-3 rounded-xl ${t.btn} text-[11px] font-black tracking-widest active:scale-95`}

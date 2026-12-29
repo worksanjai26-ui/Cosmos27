@@ -2,6 +2,8 @@ import React, { Suspense, lazy } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import App from './App';
 import Maintenance from './Maintenance';
+import LaptopOnly from './LaptopOnly';
+import { LAPTOP } from './phone';
 import { SKY_STILL } from './Space';
 import { BACKEND_ENABLED, fetchSiteStatus } from './backend';
 import { restoreReturnHash } from './supabase';
@@ -11,6 +13,7 @@ import './premium.css';
 import { cosmosCursorCss } from './cosmos';
 import { startOffscreenPause } from './offscreenPause';
 import { startLive } from './live';
+import { readRegistrations, startLiveStatus } from './liveStatus';
 
 startOffscreenPause();
 startLive();
@@ -22,7 +25,7 @@ try { sessionStorage.removeItem('optimus27.healed'); } catch { /* storage blocke
 restoreReturnHash();
 
 // The admin panel and the scanner are not linked from the site; open /admin or /scan (or /#admin and /#scan on
-// hosts without SPA rewrites, which is the reliable URL on GitHub Pages, served under a sub-path).
+// hosts without SPA rewrites, which is the reliable URL on GitHub Pages, served under a sub-path). Laptops only.
 const AdminPage = lazy(() => import('./AdminPage'));
 const ScanPage = lazy(() => import('./ScanPage'));
 // On this computer only (never in the published site): one-click practice sign-ins for the admin panel and the scanner.
@@ -47,7 +50,7 @@ const refreshStatus = async () => {
   if (!BACKEND_ENABLED) return;
   try {
     const s = await Promise.race([fetchSiteStatus(), new Promise<null>((r) => setTimeout(() => r(null), 3000))]);
-    if (s) { siteStatus.maintenance = !!s.maintenance; siteStatus.registrationsOpen = s.registrations_open !== false; siteStatus.payments = !!s.payments; }
+    if (s) { siteStatus.maintenance = !!s.maintenance; readRegistrations(s); siteStatus.payments = !!s.payments; }
   } catch { /* the switches stay as they were */ }
 };
 // Staff reminder while maintenance is on: they see the real site, visitors do not.
@@ -92,7 +95,8 @@ const show = async (page: Page) => {
     <React.StrictMode>
       {/* the pointer on every page (the site's own pages tint it to the arena) */}
       <style dangerouslySetInnerHTML={{ __html: cosmosCursorCss('#cfe0ff') }} />
-      {page === 'admin' ? <Suspense fallback={null}><AdminPage /></Suspense>
+      {page !== 'site' && !LAPTOP ? <LaptopOnly page={page} />
+        : page === 'admin' ? <Suspense fallback={null}><AdminPage /></Suspense>
         : page === 'scan' ? <Suspense fallback={null}><ScanPage /></Suspense>
         : maintenanceForVisitor ? <Maintenance />
         : <>{siteStatus.maintenance && <MaintenanceNote />}<App /></>}
@@ -106,3 +110,4 @@ window.addEventListener(SITE_EVENT, () => show('site'));
 window.addEventListener(PAGE_EVENT, () => show(pageOf()));
 window.addEventListener('popstate', () => show(pageOf()));
 show(pageOf());
+if (BACKEND_ENABLED) startLiveStatus(() => shown === 'site');
