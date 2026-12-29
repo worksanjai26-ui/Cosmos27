@@ -852,7 +852,7 @@ function EventBriefing({ ev, leader, btn, onRegister }: { ev: EventItem; leader:
             <div className="mt-2.5 flex flex-wrap gap-2">
               {passesFor(ev).map((p) => (
                 <span key={p.id} className="pass-key" style={{ ['--c' as string]: CURSOR_HEX[p.theme] }}>
-                  <i aria-hidden="true" />{p.name}<b>{inr(p.price)}</b>
+                  <i aria-hidden="true" />{p.name}<b>{inr(PASS_BASE[p.id])}</b>
                 </span>
               ))}
             </div>
@@ -3328,7 +3328,7 @@ const PassDeck = React.memo(function PassDeck({ onBook }: { onBook: (id: PassId)
                 ))}
               </ul>
               <div className="pid-pay">
-                <p className="pid-price"><b>{inr(p.price)}</b><span>{p.team ? 'per member' : 'per person'}{GST_PERCENT > 0 && <small>includes GST</small>}</span></p>
+                <p className="pid-price"><b>{inr(PASS_BASE[p.id])}</b><span>{p.team ? 'per member' : 'per person'}{GST_PERCENT > 0 && <small>+ {GST_PERCENT}% GST</small>}</span></p>
                 <button type="button" onClick={(e) => { e.stopPropagation(); onBook(p.id); }} className="pid-go" aria-label={`Book the ${p.name.toLowerCase()}`}>Book pass</button>
               </div>
             </div>

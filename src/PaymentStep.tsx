@@ -5,13 +5,24 @@
  * ------------------------------------------------------------------ */
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import QRCode from 'qrcode';
-import { Copy, ImageUp, Smartphone } from 'lucide-react';
+import { Copy, ImageUp } from 'lucide-react';
 import { PAYEE } from './schedule';
 
 export type PaymentDetails = { utr: string; payer: string; shot: string };
 
-const upiLink = (amount: number, note: string) =>
-  `upi://pay?pa=${PAYEE.upi}&pn=${encodeURIComponent(PAYEE.name)}${PAYEE.mc ? `&mc=${PAYEE.mc}` : ''}&am=${amount.toFixed(2)}&cu=INR&tn=${encodeURIComponent(note)}`;
+const upiQuery = (amount: number, note: string) =>
+  `pa=${PAYEE.upi}&pn=${encodeURIComponent(PAYEE.name)}${PAYEE.mc ? `&mc=${PAYEE.mc}` : ''}&am=${amount.toFixed(2)}&cu=INR&tn=${encodeURIComponent(note)}`;
+
+/* A plain upi:// link lets the phone choose the app: Android opens the one set as "Always", an iPhone picks one without
+   asking (often WhatsApp). So each button asks for its own app: by package on Android, by the app's own link on an iPhone. */
+const UPI_APPS = [
+  { name: 'Google Pay', pkg: 'com.google.android.apps.nbu.paisa.user', ios: 'gpay://upi/pay' },
+  { name: 'PhonePe', pkg: 'com.phonepe.app', ios: 'phonepe://pay' },
+  { name: 'Paytm', pkg: 'net.one97.paytm', ios: 'paytmmp://pay' }
+];
+const IPHONE = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+const appLink = (app: (typeof UPI_APPS)[number], query: string) =>
+  IPHONE ? `${app.ios}?${query}` : `intent://pay?${query}#Intent;scheme=upi;package=${app.pkg};end`;
 
 // The screenshot, made small in the browser: still easy to read, but a fraction of the phone's file.
 // The server takes at most 400,000 characters.
@@ -43,7 +54,7 @@ export default function PaymentStep({ amount, note, busy, onBack, onDone }: {
   const [shotError, setShotError] = useState(''), [reading, setReading] = useState(false);
   const [tried, setTried] = useState(false), [copied, setCopied] = useState(false);
   const form = useRef<HTMLFormElement>(null);
-  const link = upiLink(amount, note), price = '₹' + amount.toLocaleString('en-IN');
+  const query = upiQuery(amount, note), link = `upi://pay?${query}`, price = '₹' + amount.toLocaleString('en-IN');
   useEffect(() => {
     let on = true;
     QRCode.toDataURL(link, { width: 640, margin: 2, errorCorrectionLevel: 'M' }).then((u) => { if (on) setQr(u); }, () => {});
@@ -101,7 +112,11 @@ export default function PaymentStep({ amount, note, busy, onBack, onDone }: {
               <div><dt>Amount</dt><dd>{price}</dd></div>
               <div><dt>UPI ID</dt><dd><button type="button" className="ps-copy" onClick={copy} aria-label={`Copy UPI ID ${PAYEE.upi}`}>{copied ? 'Copied' : PAYEE.upi}<Copy aria-hidden="true" /></button></dd></div>
             </dl>
-            <a className="ps-app" href={link}><Smartphone aria-hidden="true" />Open UPI app</a>
+            <div className="ps-apps" role="group" aria-label="Pay with an app on this phone">
+              <p>Pay with an app on this phone</p>
+              {UPI_APPS.map((a) => <a key={a.name} className="ps-app" href={appLink(a, query)}>{a.name}</a>)}
+              <a className="ps-app ps-app-any" href={link}>Other UPI app</a>
+            </div>
           </div>
         </div>
         <div className="ps-form">
