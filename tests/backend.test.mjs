@@ -738,15 +738,18 @@ test('site switches: anyone reads them, only admins flip them; closed registrati
 });
 
 test('the hackathon and the other events close separately; the old single switch still counts for both', async () => {
+  const late = async () => { await db.exec('reset role'); await db.exec(`update public.settings set value = (now() - interval '16 minutes')::text where key like '%_closed_at'`); };
   const open = async () => { const s = await rpc(null, 'site_status'); return [s.hackathon_open, s.events_open, s.registrations_open]; };
   const event = () => rpc('cara', 'check_registration', 'oneday', 0, null, null, ['poster']);
   const hack = () => rpc('cara', 'check_registration', 'hackathon', null, 'T', '[]', null);   // open: refused only because she is in a team already
   await rpc('admin', 'admin_set_site_flag', 'hackathon_closed', true);
+  await late();   // past the time for bookings already started
   assert.deepEqual(await open(), [false, true, true]);
   await fails(hack(), /Hackathon registrations are closed/);
   await event().catch((e) => assert.doesNotMatch(e.message, /closed/));
   await rpc('admin', 'admin_set_site_flag', 'hackathon_closed', false);
   await rpc('admin', 'admin_set_site_flag', 'events_closed', true);
+  await late();   // past the time for bookings already started
   assert.deepEqual(await open(), [true, false, true]);
   await fails(event(), /Event registrations are closed/);
   await fails(hack(), /already in a team/);
@@ -761,16 +764,20 @@ test('the hackathon and the other events close separately; the old single switch
   assert.deepEqual(await open(), [true, true, true]);
 });
 
-test('someone already paying when registrations close has 15 minutes to send the details', async () => {
+test('a booking started before registrations close can be finished: 15 minutes for the form, 30 for the payment', async () => {
   await db.exec('reset role');
   await addUser('lena', 'lena@x.test');
   await rpc('lena', 'issue_optimus_id', 'LENA P', '9876543210', 'KPR');
   const pay = () => rpc('lena', 'submit_paid_registration', 'oneday', 0, null, null, null, '998877665544', 'LENA P', 'data:image/png;base64,AAAA');
   await rpc('admin', 'admin_set_site_flag', 'events_closed', true);
-  await fails(rpc('lena', 'check_registration', 'oneday', 0, null, null, null), /Event registrations are closed/);   // nobody new gets to pay
+  const check = () => rpc('lena', 'check_registration', 'oneday', 0, null, null, null);
+  await assert.rejects(check(), (e) => !/closed/.test(e.message));   // the form can still go on to the payment
   await assert.rejects(pay(), (e) => !/closed/.test(e.message));   // past the switch: refused only for the events it lacks
   await db.exec('reset role');
   await db.exec(`update public.settings set value = (now() - interval '16 minutes')::text where key = 'events_closed_at'`);
+  await fails(check(), /Event registrations are closed/);   // too late to go on to the payment
+  await assert.rejects(pay(), (e) => !/closed/.test(e.message));   // but not to send one already made
+  await db.exec(`update public.settings set value = (now() - interval '31 minutes')::text where key = 'events_closed_at'`);
   await fails(pay(), /Event registrations are closed/);
   await rpc('admin', 'admin_set_site_flag', 'events_closed', false);
 });

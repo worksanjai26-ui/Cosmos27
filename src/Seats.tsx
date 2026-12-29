@@ -7,9 +7,8 @@ import { siteStatus, onStatus, statusVersion } from './siteSwitch';
 export type RegKind = 'hackathon' | 'events';
 export const regKind = (id: string): RegKind => (id === 'hackathon' ? 'hackathon' : 'events');   // a pass or an event
 
-/** Closed from the admin panel's switches; without a kind: both are. An admin in this tab still sees the open site. */
+/** Closed from the admin panel's switches; without a kind: both are. The same for everyone, admins included. */
 export const registrationsClosed = (kind?: RegKind): boolean => {
-  if (siteStatus.staff) return false;
   if (!kind) return registrationsClosed('hackathon') && registrationsClosed('events');
   return kind === 'hackathon' ? !siteStatus.hackathonOpen : !siteStatus.eventsOpen;
 };

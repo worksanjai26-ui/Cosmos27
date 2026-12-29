@@ -377,10 +377,11 @@ declare
 begin
   if v_uid is null then raise exception 'Please sign in with Google first.'; end if;
   if public.reg_closed(p_pass = 'hackathon') and not public.is_admin() and not (
-    -- someone who was already paying when they closed has 15 minutes to send the payment details (submit_paid_registration)
-    coalesce(current_setting('cosmos.paying', true), '') = 'on'
+    -- a booking started before they closed can still be finished: 15 minutes to go on to the payment (check_registration),
+    -- 30 to send the payment details (submit_paid_registration), so nobody who was let through to pay is refused
+    coalesce(current_setting('cosmos.paying', true), '') in ('checking', 'on')
     and exists (select 1 from public.settings where key = case when p_pass = 'hackathon' then 'hackathon_closed_at' else 'events_closed_at' end
-      and value::timestamptz > now() - interval '15 minutes')
+      and value::timestamptz > now() - case when current_setting('cosmos.paying', true) = 'on' then interval '30 minutes' else interval '15 minutes' end)
   ) then
     raise exception '%', case when p_pass = 'hackathon' then 'Hackathon registrations are closed.' else 'Event registrations are closed.' end;
   end if;
@@ -490,11 +491,13 @@ create or replace function public.check_registration(p_pass text, p_day int, p_t
 returns jsonb language plpgsql security definer set search_path = public, extensions as $$
 declare v jsonb;
 begin
+  perform set_config('cosmos.paying', 'checking', true);
   begin
     v := public.submit_registration(p_pass, p_day, p_team_name, p_members, p_events);
     raise exception using errcode = 'CZ000', message = 'dry run';   -- takes the booking back
   exception when sqlstate 'CZ000' then null;
   end;
+  perform set_config('cosmos.paying', '', true);
   return jsonb_build_object('amount', v -> 'amount');
 end $$;
 

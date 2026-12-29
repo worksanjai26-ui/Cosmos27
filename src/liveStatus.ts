@@ -1,6 +1,6 @@
 /* Keeps an open page in step with the admin panel's registration switches: it asks the server every 15 seconds or so (and
    at once when the visitor comes back to the tab), and redraws only what changed. The page is not reloaded, so nobody
-   loses a form, least of all someone who has just paid. */
+   loses a form, least of all someone who has just paid. Someone filling in a booking keeps it (App.tsx, startedKinds). */
 import { fetchSiteStatus, type SiteStatus } from './backend';
 import { siteStatus, statusChanged } from './siteSwitch';
 import { registrationsClosed } from './Seats';
@@ -33,7 +33,7 @@ export function startLiveStatus(onSite: () => boolean) {
             const name = which.length === 2 ? 'Registrations' : which[0] === 0 ? 'Hackathon registrations' : 'Event registrations';
             return `${name} are ${closed ? 'now closed' : 'open again'}.`;
           };
-          tell({ ok: !changed.some((i) => now[i]), text: [say(true), say(false)].filter(Boolean).join(' ') });
+          if (!siteStatus.registering) tell({ ok: !changed.some((i) => now[i]), text: [say(true), say(false)].filter(Boolean).join(' ') });
         }
       } catch { /* no connection: asked again next time */ }
       asking = false;

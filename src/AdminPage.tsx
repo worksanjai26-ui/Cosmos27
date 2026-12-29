@@ -1911,7 +1911,7 @@ function SiteSwitches() {
         {/* registrations */}
         <div className={card}>
           <span className={label + ' !mb-0'}>REGISTRATIONS</span>
-          <p className="text-xs text-slate-400">Closing stops new registrations: pages that are open change by themselves within about 15 seconds, and the server refuses new ones. Passes already booked are not affected. Anyone already on the payment step has 15 minutes to finish.</p>
+          <p className="text-xs text-slate-400">Closing stops new registrations: pages that are open change by themselves within about 15 seconds, and the server refuses new ones. Passes already booked are not affected. Anyone already registering can finish: 15 minutes for the form, 30 for the payment.</p>
           {regs.map((r) => (
             <div key={r.flag} className="flex flex-col items-start gap-2.5 pt-3 border-t border-slate-800">
               <span className="flex items-center gap-3 text-sm font-bold text-slate-100">{r.name} {state(r.open ? 'Open' : 'Closed', r.open ? '#4fd68d' : '#ff8d9c')}</span>

@@ -12,7 +12,8 @@ export const SITE_EVENT = 'optimus27:site';
 // The admin panel's site switches, read when the site starts (main.tsx). staff: an admin opened the site in this tab,
 // so it shows the real site (with a reminder) even while maintenance mode is on.
 // payments: the database takes payment details, so a booking goes through the payment step.
-export const siteStatus = { maintenance: false, hackathonOpen: true, eventsOpen: true, staff: false, payments: false };
+// registering: this visitor has a booking form open, so a change of the switches is not announced over it.
+export const siteStatus = { maintenance: false, hackathonOpen: true, eventsOpen: true, staff: false, payments: false, registering: false };
 // Redraws whatever shows the switches (Seats.tsx) after they change on an open page.
 let version = 0;
 const watchers = new Set<() => void>();

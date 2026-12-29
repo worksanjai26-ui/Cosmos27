@@ -5869,11 +5869,18 @@ export default function App() {
   // home is built the first time it is shown and then kept while other pages are open
   const homeSeen = useRef(false);
   if (!active && !subPage) homeSeen.current = true;
-  // closed from the admin panel (site switches); an admin in this tab can still register people
-  // (the hackathon and the other events close separately). The payment step stays: that person may already have paid.
+  // closed from the admin panel (the hackathon and the other events separately). A booking that was started while they were
+  // open stays open until its window is closed: the database takes it for 15 minutes more, and its payment for 30.
   useSiteStatus();
   const regKindNow = regKind(pass.id);
-  const regClosed = !toPay && (registrationsClosed() || (passPicked && registrationsClosed(regKindNow)));
+  const startedKinds = useRef(new Set<string>());
+  const registering = isRegisterOpen && !!profile && passPicked && !registerSuccess;
+  if (!isRegisterOpen) startedKinds.current.clear();
+  else if (registering && !registrationsClosed(regKindNow)) startedKinds.current.add(regKindNow);
+  const kindShut = (k: 'hackathon' | 'events') => registrationsClosed(k) && !startedKinds.current.has(k);
+  const regClosed = !toPay && (passPicked ? kindShut(regKindNow) : registrationsClosed());
+  const finishing = registering && !regClosed && registrationsClosed(regKindNow);   // closed since this booking was started
+  useEffect(() => { siteStatus.registering = registering && !regClosed; return () => { siteStatus.registering = false; }; }, [registering, regClosed]);
   const otherOpen = !registrationsClosed();
   // Theme of the register popup's frame: the leader page's colours on the "get your ID first" screen.
   const introDelay = (extra: number) => `${0.05 + extra}s`;
@@ -7043,7 +7050,8 @@ export default function App() {
                   <p>Fest pass registration</p>
                   <h3>Get your fest pass</h3>
                   <span>Feb 11 – 12, 2027 · KPR Institute of Engineering and Technology</span>
-                  <SeatsBadge className="mt-2" />
+                  {finishing ? <span className="seats mt-2" role="status">Registrations have just closed. You can still finish this one: please continue within 15 minutes.</span>
+                    : <SeatsBadge className="mt-2" />}
                 </div>
 
                 <div className="reg-cols">
@@ -7052,7 +7060,7 @@ export default function App() {
                     <label className="reg-lbl">Choose your pass</label>
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                       {PASSES.map((p) => {
-                        const on = passPicked && p.id === formData.pass, shut = registrationsClosed(regKind(p.id));
+                        const on = passPicked && p.id === formData.pass, shut = kindShut(regKind(p.id));
                         return (
                           <button
                             key={p.id}

@@ -1908,6 +1908,7 @@ html body .reg-book .reg-tile { display: flex; flex-direction: column; align-ite
 html body .reg-book .reg-tile:disabled { position: relative; overflow: hidden; cursor: not-allowed; } .reg-tile:disabled > :not(.reg-shut) { opacity: .38; }
 .reg-shut { position: absolute; left: -12%; right: -12%; top: 50%; translate: 0 -50%; rotate: -9deg; padding: .5rem 0; text-align: center; white-space: nowrap; font: 800 clamp(10.5px, 1.05vw, 13px)/1.2 'Geist', var(--cz-body); letter-spacing: .06em; text-transform: uppercase;
   color: #fff; background: #d92f45; box-shadow: 0 6px 16px -4px rgba(0,0,0,.7), inset 0 2px 0 -.5px rgba(255,255,255,.45), inset 0 -2px 0 -.5px rgba(255,255,255,.45); }
+.reg-form:not(.is-first) .reg-shut { font-size: 10.5px; letter-spacing: 0; }   /* narrower passes beside the ticket */
 /* anything picked (a pass, a day, a team size, an event) turns solid in the pass's colour */
 html body .reg-book button[aria-pressed="true"] { background: linear-gradient(170deg, color-mix(in srgb, var(--pc) 66%, white), var(--pc) 62%) !important; box-shadow: none; }
 html body .reg-book button[aria-pressed="false"]:not(.reg-tile) { background: #1c1540; border-color: rgba(255,255,255,.14) !important; color: #d9d4ee; }
