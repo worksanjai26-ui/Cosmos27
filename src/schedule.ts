@@ -44,16 +44,21 @@ export const GST_PERCENT = 18;
 export const PASS_BASE = { hackathon: 499, exclusive: 499, twoday: 399, oneday: 299 } as const;
 export const finalPrice = (pass: keyof typeof PASS_BASE) => Math.ceil((PASS_BASE[pass] * (100 + GST_PERCENT)) / 100);
 
+/* Who the payment QR pays (PaymentStep.tsx). To collect into the college's account, use this line instead:
+   { upi: 'kprcharities.62765784@hdfcbank', name: 'K P R CHARITIES', mc: '8299' } */
+export const PAYEE: { upi: string; name: string; mc?: string } = { upi: 'sharvan1845-2@okaxis', name: 'Sharvan M' };
+export type PaymentState = 'pending' | 'verified' | 'rejected';   // absent: booked without payment details
+
 const PASS_NAME: Record<string, string> = {
   hackathon: 'Hackathon Pass', exclusive: 'Exclusive Pass', twoday: 'Two-Day Pass', oneday: 'One-Day Pass'
 };
 /** The pass type as people read it, for example "One-Day Pass (Feb 11)"; two passes are joined with "+". */
-export const passLabel = (passes: { pass: string; day: number | null }[]): string =>
-  passes.map((p) => (PASS_NAME[p.pass] ?? p.pass) + (p.pass === 'oneday' && p.day != null ? ` (Feb ${11 + p.day})` : '')).join(' + ');
+export const passLabel = (passes: { pass: string; day: number | null; payment?: PaymentState }[]): string =>
+  passes.map((p) => (PASS_NAME[p.pass] ?? p.pass) + (p.pass === 'oneday' && p.day != null ? ` (Feb ${11 + p.day})` : '') + (p.payment === 'rejected' ? ' (payment rejected)' : '')).join(' + ');
 
 export type Booking = { eventId: string; day: number; attended: boolean };
 export type MyPassData = {
   events: Booking[];
   entryDays: number[];          // days on which the gate scan was recorded
-  passes: { pass: string; day: number | null; teamName: string | null }[];
+  passes: { pass: string; day: number | null; teamName: string | null; payment?: PaymentState; paymentNote?: string | null }[];
 };

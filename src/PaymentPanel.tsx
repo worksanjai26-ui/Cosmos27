@@ -13,11 +13,12 @@ import type { ReactNode } from 'react';
 import { CircleCheck, CircleX, Clock, LoaderCircle, Lock } from 'lucide-react';
 
 export const PAYMENT_GATEWAY_OPEN = false;
-export type PaymentStatus = 'due' | 'processing' | 'paid' | 'failed';
+export type PaymentStatus = 'due' | 'processing' | 'checking' | 'paid' | 'failed';
 
 const LOOK: Record<PaymentStatus, { label: string; note: string; Icon: typeof Clock }> = {
   due: { label: 'Not paid yet', note: 'Online payment is not open yet. The organisers collect the fee separately.', Icon: Clock },
   processing: { label: 'Processing', note: 'Waiting for the payment to be confirmed. Do not pay again.', Icon: LoaderCircle },
+  checking: { label: 'Payment being checked', note: 'We have your payment details, so your pass works now. It is cancelled if the organisers cannot find the payment.', Icon: Clock },
   paid: { label: 'Paid', note: 'Your payment has been confirmed.', Icon: CircleCheck },
   failed: { label: 'Payment failed', note: 'Nothing was taken for this pass. Try the payment again.', Icon: CircleX }
 };

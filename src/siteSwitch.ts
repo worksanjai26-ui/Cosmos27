@@ -11,7 +11,8 @@ export const markEntered = () => { try { sessionStorage.setItem(ENTERED_KEY, '1'
 export const SITE_EVENT = 'optimus27:site';
 // The admin panel's site switches, read when the site starts (main.tsx). staff: an admin opened the site in this tab,
 // so it shows the real site (with a reminder) even while maintenance mode is on.
-export const siteStatus = { maintenance: false, registrationsOpen: true, staff: false };
+// payments: the database takes payment details, so a booking goes through the payment step.
+export const siteStatus = { maintenance: false, registrationsOpen: true, staff: false, payments: false };
 export const STAFF_VIEW_KEY = 'optimus27.staffView';
 export const markStaffView = () => { try { sessionStorage.setItem(STAFF_VIEW_KEY, '1'); } catch { /* storage blocked */ } };
 export const PAGE_EVENT = 'optimus27:page';

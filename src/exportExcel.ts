@@ -4,7 +4,8 @@
  * ------------------------------------------------------------------ */
 import type { Registration } from './adminData';
 import type { Profile } from './identity';
-import type { AttendanceRow } from './backend';
+import type { AttendanceRow, PaymentRow } from './backend';
+import { passLabel } from './schedule';
 import { HEROES } from './App';
 
 type Cell = string | number | { value: string | number; fontWeight?: 'bold' };
@@ -33,7 +34,7 @@ const sheetName = (wanted: string, used: string[]) => {
   return name;
 };
 
-export const buildSheets = (registrations: Registration[], profiles: Profile[], attendance: AttendanceRow[]): SheetSpec[] => {
+export const buildSheets = (registrations: Registration[], profiles: Profile[], attendance: AttendanceRow[], payments: PaymentRow[] = []): SheetSpec[] => {
   const sheets: SheetSpec[] = [{
     sheet: 'Participants',
     data: [
@@ -61,6 +62,20 @@ export const buildSheets = (registrations: Registration[], profiles: Profile[], 
     });
   }
 
+  // For the accounts office: each payment to look up in the bank's record. IDs stay text, so Excel does not round them.
+  if (payments.length) {
+    const state: Record<PaymentRow['status'], string> = { pending: 'To check', verified: 'Approved', rejected: 'Rejected', none: 'No payment details' };
+    sheets.push({
+      sheet: 'Payments',
+      data: [
+        head(['Registered', 'Cosmos ID', 'Name', 'Phone', 'Pass', 'Team name', 'Amount (INR)', 'Transaction ID (UTR)', 'Paid from (account name)', 'Status', 'Reason']),
+        ...payments.map((p): Cell[] => [when(p.registered_at), p.optimus_id, p.name, p.phone, passLabel([{ pass: p.pass, day: p.day }]), p.team_name ?? '', p.amount, p.utr ?? '', p.payer ?? '', state[p.status], p.note ?? ''])
+      ],
+      columns: [{ width: 20 }, { width: 14 }, { width: 26 }, { width: 16 }, { width: 24 }, { width: 22 }, { width: 14 }, { width: 22 }, { width: 28 }, { width: 18 }, { width: 34 }],
+      stickyRowsCount: 1
+    });
+  }
+
   // What the QR scanners recorded: who came through the gate each day, and who attended which event.
   const title = (id: string | null) => HEROES.flatMap((h) => h.events).find((e) => e.id === id)?.title ?? id ?? '';
   const scanCols = [{ width: 14 }, { width: 26 }, { width: 34 }, { width: 18 }, { width: 22 }, { width: 28 }, { width: 10 }];
@@ -84,8 +99,8 @@ export const buildSheets = (registrations: Registration[], profiles: Profile[], 
 };
 
 /** Builds the workbook and downloads it in the browser. */
-export const downloadWorkbook = async (registrations: Registration[], profiles: Profile[], attendance: AttendanceRow[]) => {
+export const downloadWorkbook = async (registrations: Registration[], profiles: Profile[], attendance: AttendanceRow[], payments: PaymentRow[] = []) => {
   const { default: writeXlsxFile } = await import('write-excel-file/browser');
   const stamp = new Date().toISOString().slice(0, 10);
-  await writeXlsxFile(buildSheets(registrations, profiles, attendance) as Parameters<typeof writeXlsxFile>[0]).toFile(`cosmos27-registrations-${stamp}.xlsx`);
+  await writeXlsxFile(buildSheets(registrations, profiles, attendance, payments) as Parameters<typeof writeXlsxFile>[0]).toFile(`cosmos27-registrations-${stamp}.xlsx`);
 };

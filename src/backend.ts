@@ -10,7 +10,7 @@
 import { BACKEND_ENABLED, getClient, rememberReturnHash, setRemember } from './supabase';
 import type { Profile, MemberCheck } from './identity';
 import type { Registration, Announcement, Overrides } from './adminData';
-import type { MyPassData } from './schedule';
+import type { MyPassData, PaymentState } from './schedule';
 import { isNetworkError } from './scanQueue';
 
 export { BACKEND_ENABLED };
@@ -126,23 +126,40 @@ export type MemberInput = { id: string; name: string };
 export const checkTeamMembers = (pass: string, members: MemberInput[]): Promise<MemberCheck[]> =>
   rpc<MemberCheck[]>('check_members', { p_pass: pass, p_members: members });
 
-export const submitRegistration = (data: { pass: string; day: number | null; teamName: string | null; members: MemberInput[]; events: string[] }) =>
-  rpc<{ id: string; amount: number }>('submit_registration', {
-    p_pass: data.pass, p_day: data.day, p_team_name: data.teamName, p_members: data.members, p_events: data.events
-  });
+export type BookingInput = { pass: string; day: number | null; teamName: string | null; members: MemberInput[]; events: string[] };
+const bookingArgs = (data: BookingInput) => ({
+  p_pass: data.pass, p_day: data.day, p_team_name: data.teamName, p_members: data.members, p_events: data.events
+});
+export const submitRegistration = (data: BookingInput) =>
+  rpc<{ id: string; amount: number }>('submit_registration', bookingArgs(data));
+/** All the checks of a booking, without making it: asked before anyone pays. */
+export const checkRegistration = (data: BookingInput) => rpc<{ amount: number }>('check_registration', bookingArgs(data));
+export const submitPaidRegistration = (data: BookingInput, pay: { utr: string; payer: string; shot: string }) =>
+  rpc<{ id: string; amount: number }>('submit_paid_registration', { ...bookingArgs(data), p_utr: pay.utr, p_payer: pay.payer, p_shot: pay.shot });
+
+/* ------------------------------ payments (admin) ----------------------- */
+export type PaymentRow = {
+  id: string; optimus_id: string; name: string; phone: string; college: string; pass: string; day: number | null; team_name: string | null;
+  amount: number; registered_at: string; utr: string | null; payer: string | null; status: PaymentState | 'none'; note: string | null;
+  reviewed_by: string | null; reviewed_at: string | null;
+};
+export const adminListPayments = () => rpc<PaymentRow[]>('admin_list_payments');
+export const adminPaymentShot = (id: string) => rpc<string | null>('admin_payment_shot', { p_id: id });
+export const adminReviewPayment = (id: string, status: PaymentState, note = '') =>
+  rpc<{ ok: true }>('admin_review_payment', { p_id: id, p_status: status, p_note: note });
 
 /* --------------------------- My Pass and the QR ------------------------- */
 type RemotePass = {
   events: { event_id: string; day: number; attended: boolean }[];
   entry_days: number[];
-  passes: { pass: string; day: number | null; team_name: string | null }[];
+  passes: { pass: string; day: number | null; team_name: string | null; payment?: PaymentState; payment_note?: string | null }[];
 };
 export const fetchMyPass = async (): Promise<MyPassData> => {
   const r = await rpc<RemotePass>('my_pass');
   return {
     events: r.events.map((e) => ({ eventId: e.event_id, day: e.day, attended: e.attended })),
     entryDays: r.entry_days,
-    passes: r.passes.map((p) => ({ pass: p.pass, day: p.day, teamName: p.team_name }))
+    passes: r.passes.map((p) => ({ pass: p.pass, day: p.day, teamName: p.team_name, payment: p.payment, paymentNote: p.payment_note }))
   };
 };
 
@@ -233,7 +250,7 @@ export const adminListFood = () => rpc<FoodRow[]>('admin_list_food');
 
 /* --------------------------- site switches ----------------------------- */
 // Maintenance mode and closing registrations, set by admins; everyone can read them.
-export type SiteStatus = { maintenance: boolean; registrations_open: boolean };
+export type SiteStatus = { maintenance: boolean; registrations_open: boolean; payments?: boolean };
 export const fetchSiteStatus = () => rpc<SiteStatus>('site_status');
 export const adminSetSiteFlag = (flag: 'maintenance' | 'registrations_closed', on: boolean) =>
   rpc<SiteStatus>('admin_set_site_flag', { p_flag: flag, p_on: on });
@@ -269,7 +286,7 @@ export const adminListAdmins = () => rpc<AdminEntry[]>('admin_list_admins');
 export const adminAddAdmin = (who: string) => rpc<{ email: string; optimus_id: string | null; name: string | null }>('admin_add_admin', { p_who: who });
 export const adminRemoveAdmin = (email: string) => rpc<{ ok: true }>('admin_remove_admin', { p_email: email });
 
-export type PassHeld = { pass: string; day: number | null };
+export type PassHeld = { pass: string; day: number | null; payment?: PaymentState };
 export type ScanResult = {
   status: 'marked' | 'already' | 'not-registered' | 'wrong-day' | 'no-gate-entry';
   optimus_id: string; name: string; college: string; manual: boolean; day: number; passes?: PassHeld[];

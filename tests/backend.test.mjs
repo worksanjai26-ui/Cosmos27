@@ -171,6 +171,11 @@ test('two-day pass: two of each kind; exclusive: everything but the hackathon', 
   // two-day: one of each kind per day (poster and presentation-4 are both on Feb 11; photography and quiz-fun too)
   await fails(rpc('eli', 'submit_registration', 'twoday', null, null, null, ['poster', 'presentation-4']), /one presentation event on each day/);
   await fails(rpc('eli', 'submit_registration', 'twoday', null, null, null, ['paper', 'photography', 'quiz-fun']), /one non-technical event on each day/);
+  // both days have to be booked, for every kind
+  await fails(rpc('eli', 'submit_registration', 'twoday', null, null, null, ['project', 'workshop-track-2', 'photography']), /Choose at least one presentation on Feb 11/);
+  await fails(rpc('eli', 'submit_registration', 'twoday', null, null, null, ['poster', 'workshop-core', 'quiz-fun']), /Choose at least one presentation on Feb 12/);
+  await fails(rpc('eli', 'submit_registration', 'twoday', null, null, null, ['poster', 'paper', 'workshop-core', 'quiz-fun', 'gaming']), /Choose at least one workshop on Feb 12/);
+  await fails(rpc('eli', 'submit_registration', 'twoday', null, null, null, ['poster', 'paper', 'workshop-core', 'workshop-track-2', 'gaming']), /Choose at least one non-technical event on Feb 11/);
   const two = await rpc('eli', 'submit_registration', 'twoday', null, null, null, ['poster', 'paper', 'gaming', 'quiz-fun', 'workshop-core', 'workshop-track-2']);
   assert.equal(two.amount, 471);
   await addUser('fay', 'fay@x.test');
@@ -718,7 +723,7 @@ test('food survey: ID and name checked, one answer per person that can change, a
 });
 
 test('site switches: anyone reads them, only admins flip them; closed registrations are refused', async () => {
-  assert.deepEqual(await rpc(null, 'site_status'), { maintenance: false, registrations_open: true });
+  assert.deepEqual(await rpc(null, 'site_status'), { payments: true, maintenance: false, registrations_open: true });
   await fails(rpc(null, 'admin_set_site_flag', 'maintenance', true), /permission denied/);
   await fails(rpc('asha', 'admin_set_site_flag', 'maintenance', true), /Not allowed/);
   await fails(rpc('admin', 'admin_set_site_flag', 'something_else', true), /Unknown setting/);
@@ -749,4 +754,59 @@ test('accounts with an old OPT27 ID get a new Cosmos ID when the schema runs aga
   assert.equal((await rpc('ben', 'issue_optimus_id', 'BEN K', '9876543210', 'KPR')).optimus_id, ben);
   await db.exec(sql);
   assert.equal(await idOf('ben'), ben);   // a second run changes nothing
+});
+
+test('payments: checked before paying, one use per transaction ID, reviewed by admins, rejected passes refused', async () => {
+  await db.exec('reset role');
+  await db.exec(`delete from public.settings where key in ('registrations_closed', 'require_gate')`);
+  for (const [k, name] of [['pia', 'PIA R'], ['raj', 'RAJ T']]) {
+    await addUser(k, `${k}@x.test`);
+    await rpc(k, 'issue_optimus_id', name, '9876543210', 'KPR');
+  }
+  const day0 = ['poster', 'workshop-core', 'quiz-fun'], shot = 'data:image/webp;base64,UklGRg==';
+  const pay = (who, utr, payer = 'R KUMAR', s = shot, ev = day0) => rpc(who, 'submit_paid_registration', 'oneday', 0, null, null, ev, utr, payer, s);
+  const count = async () => (await as('admin', 'select count(*)::int as n from public.registrations'))[0].n;
+  const n0 = await count();
+  assert.equal((await rpc('admin', 'site_status')).payments, true);
+
+  // the check says what it costs, refuses what the booking would refuse, and saves nothing
+  assert.deepEqual(await rpc('pia', 'check_registration', 'oneday', 0, null, null, day0), { amount: 353 });
+  await fails(rpc('pia', 'check_registration', 'oneday', 0, null, null, ['poster']), /Choose at least one workshop/);
+  assert.equal(await count(), n0);
+
+  await fails(pay('pia', '12345'), /12-digit/);
+  await fails(pay('pia', '123456789012', ' '), /name on the account/);
+  await fails(pay('pia', '123456789012', 'R KUMAR', 'https://x.test/a.png'), /screenshot/);
+  await fails(pay('pia', '123456789012', 'R KUMAR', 'data:image/webp;base64,' + 'A'.repeat(400001)), /too large/);
+  assert.equal(await count(), n0);
+  const reg = await pay('pia', '1234 5678 9012');
+  assert.equal(reg.amount, 353);
+  await fails(pay('raj', '123456789012'), /already been used/);
+  assert.equal(await count(), n0 + 1);   // raj's booking was not kept either
+
+  // only admins see and decide
+  await fails(as('pia', 'select * from public.payments'), /permission denied/);
+  for (const [f, ...a] of [['admin_list_payments'], ['admin_payment_shot', reg.id], ['admin_review_payment', reg.id, 'verified', null]]) await fails(rpc('pia', f, ...a), /Not allowed/);
+  await fails(as(null, `select public.check_registration('oneday', 0, null, null, '{}')`), /permission denied/);
+  const row = (await rpc('admin', 'admin_list_payments')).find((r) => r.id === reg.id);
+  assert.deepEqual([row.utr, row.payer, row.status, row.amount, 'shot' in row], ['123456789012', 'R KUMAR', 'pending', 353, false]);
+  assert.equal(await rpc('admin', 'admin_payment_shot', reg.id), shot);
+  const pass = async () => (await rpc('pia', 'my_pass')).passes[0];
+  assert.equal((await pass()).payment, 'pending');
+
+  // a pass works while its payment is unchecked, and stops when it is rejected
+  const id = await idOf('pia');
+  assert.equal((await rpc('admin', 'scan', id, 'entry', null, 0)).status, 'marked');
+  await fails(rpc('admin', 'admin_review_payment', reg.id, 'rejected', ''), /Say why/);
+  await rpc('admin', 'admin_review_payment', reg.id, 'rejected', 'Not in the bank record');
+  assert.deepEqual([(await pass()).payment, (await pass()).payment_note], ['rejected', 'Not in the bank record']);
+  await fails(rpc('admin', 'scan', id, 'entry', null, 0), /Payment rejected/);
+  await fails(rpc('admin', 'scan', id, 'event', 'poster', 0), /Payment rejected/);
+  assert.equal((await rpc('admin', 'lookup_participant', id)).passes[0].payment, 'rejected');
+  await rpc('admin', 'admin_review_payment', reg.id, 'verified', null);
+  assert.equal((await rpc('admin', 'scan', id, 'event', 'poster', 0)).status, 'marked');
+
+  // deleting the registration removes its payment, so the ID can be entered again
+  await rpc('admin', 'admin_delete_registration', reg.id);
+  assert.ok((await pay('raj', '123456789012')).id);
 });

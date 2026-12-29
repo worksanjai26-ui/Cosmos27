@@ -1934,6 +1934,8 @@ html body .reg-book button[aria-pressed]:focus-visible { outline: 2px solid #fff
 .reg-note { margin: 0; font-size: 12.5px; color: #aaa3c9; }
 html body .reg-book input { background: #1c1540 !important; border-color: rgba(255,255,255,.16) !important; border-radius: 10px !important; }
 html body .reg-book input:focus { border-color: var(--pc) !important; }
+html body .reg-book input[aria-invalid="true"] { border-color: #ff9aa6 !important; background: #2e1436 !important; }
+.reg-err { margin: .4rem 0 0; font-size: 13px; font-weight: 600; line-height: 1.35; color: #ffa3ae; }
 /* the ticket */
 .reg-tk { color: #17122e; }
 .reg-tk-top, .reg-tk-low { background: #f7f4ec; padding: 1.05rem 1.2rem; }
@@ -2132,13 +2134,27 @@ html .fs-stage { order: 0; height: clamp(15rem, 70vw, 22rem); margin: 1rem 0 0; 
 
 /* ---------------- payment (src/PaymentPanel.tsx) ---------------- */
 .pay { --p: #ffd98a; text-align: left; }
-.pay-paid { --p: #7ee2a8; } .pay-failed { --p: #ff9aa6; } .pay-processing { --p: #a9c2ff; }
+.pay-checking { --p: #a9c2ff; } .pay-paid { --p: #7ee2a8; } .pay-failed { --p: #ff9aa6; } .pay-processing { --p: #a9c2ff; }
 .pay-state { display: flex; align-items: center; gap: .45rem; margin: 0 0 .9rem; font: 700 14px/1.2 'Geist', var(--cz-body); color: var(--p); }
 .pay-state svg { width: 1.05rem; height: 1.05rem; }
 .pay-processing .pay-state svg { animation: spin 1s linear infinite; }
 .pay-note { margin: .9rem 0 0; font-size: 13px; line-height: 1.45; color: #b9b3d3; }
 .pay-go { display: flex; width: 100%; margin-top: .9rem; min-height: 44px; align-items: center; justify-content: center; gap: .5rem; border-radius: 12px; font: 800 .72rem var(--cz-head); letter-spacing: .14em; text-transform: uppercase; color: #04050b; background: linear-gradient(180deg, #eef2fa, #a6b2cf); }
 .pay-go svg { width: .95rem; height: .95rem; }
+/* the payment step (PaymentStep.tsx) */
+.ps-qr { text-align: center; } .ps-qr img, .ps-qr-wait { display: block; width: min(100%, 250px); aspect-ratio: 1; margin: .7rem auto 0; border-radius: 10px; background: #fff; }
+.ps-copy { display: inline-flex; align-items: center; gap: .4rem; font-weight: 700; color: #17122e; text-align: right; overflow-wrap: anywhere; } .ps-copy svg { flex: none; width: .9rem; height: .9rem; }
+.ps-app { display: none; align-items: center; justify-content: center; gap: .5rem; min-height: 46px; margin-top: .9rem; border-radius: 10px; font: 700 14px/1 'Geist', var(--cz-body); color: #f7f4ec; background: #17122e; } .ps-app svg { width: 1.1rem; height: 1.1rem; }
+@media (pointer: coarse) { .ps-app { display: flex; } }
+.ps-form { display: grid; gap: 1.05rem; align-content: start; min-width: 0; } .ps-form .reg-acts { margin-top: 0; }
+.ps-form .reg-lbl { display: block; }
+.ps-form input:not([type="file"]) { width: 100%; min-height: 46px; padding: 0 .9rem; border: 1px solid; color: #f1edff; font-size: 15px; } .ps-form input::placeholder { color: #a39bc4; }
+.ps-tip { margin: .4rem 0 0; font-size: 12.5px; line-height: 1.4; color: #b9b3d3; } .ps-form > .ps-tip { margin: 0; } .ps-tip.ps-same { font-weight: 600; color: #7ee2a8; }
+.ps-shot { position: relative; display: flex; align-items: center; gap: .8rem; min-height: 58px; padding: .5rem .9rem; border: 1.5px dashed rgba(255,255,255,.3); border-radius: 10px; background: #1c1540; color: #f1edff; font-size: 14px; font-weight: 600; cursor: pointer; }
+.ps-shot:hover { border-color: var(--pc); } .ps-shot:focus-within { outline: 2px solid #fff; outline-offset: 2px; } .ps-shot.is-bad { border-color: #ff9aa6; background: #2e1436; }
+.ps-shot input { position: absolute; inset: 0; opacity: 0; cursor: pointer; } .ps-shot img { width: 44px; height: 58px; object-fit: cover; border-radius: 6px; } .ps-shot svg { width: 1.3rem; height: 1.3rem; }
+.bk-pay { grid-column: 1 / -1; margin: 0 0 .8rem; padding: .6rem .8rem; border-radius: 10px; font-size: 13.5px; font-weight: 600; line-height: 1.4; color: #cfdcff; background: rgba(120,155,255,.16); }
+.bk-pay.is-verified { color: #a5f0c5; background: rgba(80,200,130,.15); } .bk-pay.is-rejected { color: #ffc2ca; background: rgba(230,70,95,.2); }
 .reg-tk-pay { margin: .5rem 0 0; font-size: .72rem; line-height: 1.4; opacity: .75; }
 @media (prefers-reduced-motion: reduce) { .pay-processing .pay-state svg { animation: none; } }
 

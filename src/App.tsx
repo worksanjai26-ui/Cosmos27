@@ -40,7 +40,7 @@ import {
   , UserRound
 } from 'lucide-react';
 import { Note } from './Note';
-import { notify, capsName, CollegeField, collegeError, CosmosIdField } from './formKit';
+import { notify, capsName, CollegeField, collegeError, CosmosIdField, idDigits } from './formKit';
 import { Choose } from './Choose';
 import { peekSkipGate, clearSkipGate, openStaffPage, markEntered, siteStatus } from './siteSwitch';
 import QRCode from 'qrcode';
@@ -52,7 +52,7 @@ import {
 } from './identity';
 import {
   BACKEND_ENABLED, AuthUser, watchUser, signInWithGoogle, signOutUser, fetchMyProfile, createMyProfile,
-  checkTeamMembers, submitRegistration, backendError, remoteOverrides, remoteAnnouncements, fetchMyPass, fetchQrToken,
+  checkTeamMembers, submitRegistration, checkRegistration, submitPaidRegistration, fetchSiteStatus, type BookingInput, backendError, remoteOverrides, remoteAnnouncements, fetchMyPass, fetchQrToken,
   cachedProfile, cacheProfile, cachedQr, cacheQr, cachedMyPass, cacheMyPass, clearLocalSession, fetchMyStaff, fetchMyAccess, type StaffInfo,
   claimCertificates, fetchCertificateTemplate, submitFeedback, type CertificateClaim, type FeedbackAnswers,
   fetchGallery, fetchGalleryPhoto, type GalleryItem,
@@ -64,6 +64,7 @@ import { Magnetic } from './magnetic';
 import { Equalizer } from './equalizer';
 import EventStage, { Stage3D, fetchStills } from './EventStage';
 import PaymentPanel from './PaymentPanel';
+import PaymentStep, { type PaymentDetails } from './PaymentStep';
 import { SeatsBadge, registrationsClosed } from './Seats';
 import { pageSwitched, spaceWarm, view } from './pageSwitch';
 import { COSMOS_LOGO, ARENA_COLORS, COSMOS_LOGO_SM, PillButton, Planet, WorldPlanet, warmPlanets, planetFlight, cosmosCursorCss, type ArenaKey } from './cosmos';
@@ -1192,9 +1193,17 @@ const PICK_KINDS = ['presentation', 'workshop', 'nontech'] as const;
 const KIND_PLURAL: Record<(typeof PICK_KINDS)[number], string> = { presentation: 'PRESENTATIONS', workshop: 'WORKSHOPS', nontech: 'NON-TECHNICAL' };
 
 const KIND_ONE: Record<(typeof PICK_KINDS)[number], string> = { presentation: 'presentation', workshop: 'workshop', nontech: 'non-technical event' };
-// At least one event of every kind has to be booked: the first kind still without one (null: nothing is missing).
-// The kinds after it stay shut until it has one. submit_registration in supabase/schema.sql checks the same.
-const missingKind = (ids: string[]) => PICK_KINDS.find((k) => !ids.some((id) => EVENT_SCHEDULE[id]?.kind === k)) ?? null;
+// Every place on the pass has to be booked: one event of every kind, and on the Two-Day pass one on each day.
+// This is the first kind still short, with the days it lacks (null: nothing is missing). The kinds after it stay
+// shut until it is complete. submit_registration in supabase/schema.sql checks the same.
+const missingPick = (pass: 'oneday' | 'twoday', day: number, ids: string[]) => {
+  const days = pass === 'twoday' ? [0, 1] : [day];
+  for (const kind of PICK_KINDS) {
+    const lacking = days.filter((d) => !ids.some((id) => EVENT_SCHEDULE[id]?.kind === kind && EVENT_SCHEDULE[id]?.day === d));
+    if (lacking.length) return { kind, days: lacking };
+  }
+  return null;
+};
 
 // What the pass allows: the One-Day and Two-Day passes need their events booked up front; the
 // Exclusive pass simply includes every event except the hackathon.
@@ -1202,7 +1211,11 @@ function EventPicker({ pass, day, selected, onChange, ring, text, flag }: {
   pass: 'oneday' | 'twoday'; day: number; selected: string[]; onChange: (ids: string[]) => void; ring: string; text: string;
   flag: boolean;   // the visitor tried to go on without choosing: point at what is missing
 }) {
-  const missing = missingKind(selected);
+  const lack = missingPick(pass, day, selected);
+  const missing = lack?.kind ?? null;
+  const ask = !lack ? '' : pass === 'oneday' ? 'Choose one to continue.'
+    : lack.days.length === 2 ? `Choose one on ${FEST_DAYS[0]} and one on ${FEST_DAYS[1]} to continue.`
+    : `Now choose one on ${FEST_DAYS[lack.days[0]]} to continue.`;
   const quota = PASS_QUOTA[pass];
   const count = (k: EventKind) => selected.filter((id) => EVENT_SCHEDULE[id]?.kind === k).length;
   const toggle = (id: string) => onChange(selected.includes(id) ? selected.filter((x) => x !== id) : [...selected, id]);
@@ -1210,21 +1223,24 @@ function EventPicker({ pass, day, selected, onChange, ring, text, flag }: {
     <div className="space-y-4 lg:space-y-2.5">
       <p className="text-[11px] text-slate-400">
         Book your events now: you can only attend the events you pick, and your QR shows them at the door.
-        {pass === 'oneday' ? ` Only events on ${FEST_DAYS[day]} are listed.` : ` One of each kind per day: one presentation and one non-technical event on ${FEST_DAYS[0]}, and one of each on ${FEST_DAYS[1]}.`}
+        {pass === 'oneday' ? ` Only events on ${FEST_DAYS[day]} are listed.` : ` Choose one presentation, one workshop and one non-technical event for each day, ${FEST_DAYS[0]} and ${FEST_DAYS[1]}.`}
       </p>
       {PICK_KINDS.map((kind) => {
         const full = count(kind) >= quota[kind];
         const shut = missing !== null && PICK_KINDS.indexOf(kind) > PICK_KINDS.indexOf(missing);
         const options = Object.entries(EVENT_SCHEDULE).filter(([, s]) => s.kind === kind && (pass === 'twoday' || s.day === day));
+        // one workshop a day: on the Two-Day pass they stand one under the other, day 1 then day 2
+        const byDay = pass === 'twoday' && kind === 'workshop';
+        if (byDay) options.sort(([, a], [, b]) => a.day - b.day);
         return (
           <div key={kind} className={`ev-kind ${shut ? 'is-shut' : ''} ${kind === missing && flag ? 'is-missing' : ''}`}>
             <div className="flex items-center justify-between mb-1.5">
               <span className="text-xs font-mono text-slate-400">{KIND_PLURAL[kind]}</span>
               <span className={`text-[10px] font-mono font-bold tracking-widest ${full ? text : 'text-slate-500'}`}>{count(kind)} / {quota[kind]} PICKED</span>
             </div>
-            {shut ? <p className="ev-ask">Choose a {KIND_ONE[missing!]} first.</p>
-              : kind === missing && <p className="ev-ask" role={flag ? 'alert' : undefined}>Choose at least one to continue.</p>}
-            <div className="grid gap-1.5 lg:grid-cols-2">
+            {shut ? <p className="ev-ask">{pass === 'twoday' ? `Choose a ${KIND_ONE[missing!]} for each day first.` : `Choose a ${KIND_ONE[missing!]} first.`}</p>
+              : kind === missing && <p className="ev-ask" role={flag ? 'alert' : undefined}>{ask}</p>}
+            <div className={`grid gap-1.5 ${byDay ? '' : 'lg:grid-cols-2'}`}>
               {options.map(([id, s]) => {
                 const on = selected.includes(id);
                 // two-day pass: one of each kind per day, so another event of this kind on the same day locks it
@@ -1245,7 +1261,7 @@ function EventPicker({ pass, day, selected, onChange, ring, text, flag }: {
                       </span>
                       <span className="text-xs font-bold tracking-wide text-slate-100 truncate">{eventTitle(id)}</span>
                     </span>
-                    <span className="shrink-0 text-[10px] font-mono tracking-widest text-slate-400">{FEST_DAYS[s.day]}</span>
+                    <span className="shrink-0 text-[10px] font-mono tracking-widest text-slate-400">{byDay && `DAY ${s.day + 1} · `}{FEST_DAYS[s.day]}</span>
                   </button>
                 );
               })}
@@ -3712,6 +3728,12 @@ function PassStatus({ data }: { data: MyPassData | null }) {
   const days = [...new Set(data.events.map((e) => e.day))].sort();
   return (
     <div className="bk">
+      {data.passes.filter((p) => p.payment).map((p) => (
+        <p key={p.pass} className={`bk-pay is-${p.payment}`}>
+          {passLabel([{ pass: p.pass, day: p.day }])}: {p.payment === 'verified' ? 'payment verified.' : p.payment === 'pending' ? 'payment being checked. Your pass works meanwhile.'
+            : `payment rejected, so this pass is not valid.${p.paymentNote ? ` Reason: ${p.paymentNote.replace(/[.\s]+$/, '')}.` : ''} Please contact the organisers.`}
+        </p>
+      ))}
       {days.map((day) => (
         <section key={day}>
           <h3>Day {day + 1}, {FEST_DAYS[day]}<span className={data.entryDays.includes(day) ? 'is-in' : ''}>{data.entryDays.includes(day) ? 'Checked in' : 'Not checked in'}</span></h3>
@@ -5987,6 +6009,11 @@ export default function App() {
   const [isRegisterOpen, setIsRegisterOpen] = useState(false);
   const [passPicked, setPassPicked] = useState(false);   // the booking window shows the rest once a pass is chosen
   const [registerSuccess, setRegisterSuccess] = useState(false);
+  // the booking that passed every check and now waits for its payment (null: the form is shown)
+  const [toPay, setToPay] = useState<{ booking: BookingInput; amount: number } | null>(null);
+  const toPayRef = useRef(toPay);
+  toPayRef.current = toPay;
+  const [paid, setPaid] = useState(false), [paying, setPaying] = useState(false);
 
   /* ---- content from the admin panel ---- */
   const [contentRev, setContentRev] = useState(0);   // bumped after admin event edits are applied, to re-render (memoised sections get it as a prop)
@@ -6032,12 +6059,15 @@ export default function App() {
   const [formData, setFormData] = useState({
     pass: 'hackathon' as PassId,
     day: 0,
-    events: [] as string[],   // booked up front on the One-Day and Two-Day passes
+    picks: {} as Record<string, string[]>,   // events booked up front, kept for each pass (and each day of the One-Day pass)
     teamSize: 3,
     teamName: '',
     // Members 2–4 of a hackathon team (3 or 4 in all), added by Cosmos ID + name. The leader is the signed-in user.
     members: [{ id: '', name: '' }, { id: '', name: '' }, { id: '', name: '' }]
   });
+  // Changing the pass or the day shows that choice's own events, so going back finds everything as it was left.
+  const pickKey = formData.pass === 'oneday' ? `oneday-${formData.day}` : formData.pass;
+  const pickedEvents = formData.picks[pickKey] ?? [];
   const teamMembers = formData.members.slice(0, formData.teamSize - 1);
   // Live check for each teammate row (ID format, exists, name matches, no repeats).
   // With the backend connected the server does the check (it alone knows who exists and who is already in a
@@ -6069,6 +6099,18 @@ export default function App() {
     if (BACKEND_ENABLED) return remoteChecks[i] ?? null;
     const others = [profile?.id ?? '', ...teamMembers.slice(0, i).map((o) => o.id.trim())];
     return checkMember(m.id.trim(), m.name, others);
+  });
+  // What is still missing in the team boxes, shown under each one after a try to go on (not the browser's popup)
+  const teamNameError = formData.teamName.trim() ? '' : 'Please enter your team name.';
+  const memberErrors = teamMembers.map((m, i) => {
+    const digits = idDigits(m.id).length, badId = digits < 4, badName = !m.name.trim();
+    const who = `member ${i + 2}`;
+    return {
+      badId, badName,
+      text: badId && badName ? `Please enter ${who}'s Cosmos ID and name.`
+        : badId ? (digits ? `Please enter all four numbers of ${who}'s Cosmos ID.` : `Please enter ${who}'s Cosmos ID.`)
+        : badName ? `Please enter ${who}'s name.` : ''
+    };
   });
   const pass = passById(formData.pass);
   const pt = THEME[pass.theme];
@@ -6536,10 +6578,12 @@ export default function App() {
 
   // picked: the visitor chose this very pass (its card). Otherwise the window first shows the passes and nothing else.
   const openRegister = (passId?: PassId, picked = false) => {
-    if (passId) setFormData((f) => ({ ...f, pass: passId, events: f.pass === passId ? f.events : [] }));
+    if (passId) setFormData((f) => ({ ...f, pass: passId }));
     setPassPicked(picked);
     setPickFlag(false);
     setRegisterSuccess(false);
+    setToPay(null);
+    setPaid(false);
     setIsRegisterOpen(true);
   };
 
@@ -6553,25 +6597,39 @@ export default function App() {
   const handleRegisterSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!profile) return;
-    if ((pass.id === 'oneday' || pass.id === 'twoday') && missingKind(formData.events)) {
+    if ((pass.id === 'oneday' || pass.id === 'twoday') && missingPick(pass.id, formData.day, pickedEvents)) {
       setPickFlag(true);
       requestAnimationFrame(() => document.querySelector('.ev-kind.is-missing')?.scrollIntoView({ behavior: 'smooth', block: 'center' }));
+      return;
+    }
+    if (pass.team && (teamNameError || memberErrors.some((m) => m.text))) {
+      setPickFlag(true);
+      requestAnimationFrame(() => {
+        const first = document.querySelector<HTMLElement>('.reg-form [aria-invalid="true"]');
+        first?.focus({ preventScroll: true });
+        first?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      });
       return;
     }
     if (BACKEND_ENABLED) {
       // The server re-checks every teammate, the team size, the event limits, the one-team-per-person rule and works out the price.
       if (submittingRef.current) return;
       submittingRef.current = true;
-      submitRegistration({
+      const booking: BookingInput = {
         pass: pass.id,
         day: pass.pickDay ? formData.day : null,
         teamName: pass.team ? formData.teamName.trim() : null,
         members: pass.team ? teamMembers.map((m) => ({ id: m.id.trim().toUpperCase(), name: normalizeName(m.name) })) : [],
-        events: pass.id === 'oneday' || pass.id === 'twoday' ? formData.events : []
-      }).then(
-        () => setRegisterSuccess(true),
-        (err) => notify(backendError(err))
-      ).finally(() => { submittingRef.current = false; });
+        events: pass.id === 'oneday' || pass.id === 'twoday' ? pickedEvents : []
+      };
+      // With payments on, the server checks the booking first and saves nothing: nobody pays for one it would refuse.
+      // (An older database has no payments yet: the booking is then made straight away, as before.)
+      const go = async () => {
+        if (!siteStatus.payments) siteStatus.payments = !!(await fetchSiteStatus()).payments;
+        if (siteStatus.payments) setToPay({ booking, amount: (await checkRegistration(booking)).amount });
+        else { await submitRegistration(booking); setRegisterSuccess(true); }
+      };
+      go().catch((err) => notify(backendError(err))).finally(() => { submittingRef.current = false; });
       return;
     }
     if (pass.team) {
@@ -6603,12 +6661,21 @@ export default function App() {
     setRegisterSuccess(true);
   };
 
+  const sendPayment = (d: PaymentDetails) => {
+    if (!toPay || submittingRef.current) return;
+    submittingRef.current = true; setPaying(true);
+    submitPaidRegistration(toPay.booking, d).then(
+      () => { setPaid(true); setToPay(null); setRegisterSuccess(true); },
+      (err) => notify(backendError(err))
+    ).finally(() => { submittingRef.current = false; setPaying(false); });
+  };
+
   /* ---- modal escape / scroll lock ---- */
   const anyModal = isRegisterOpen;
   useEffect(() => {
     if (!anyModal) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
+      if (e.key === 'Escape' && !toPayRef.current) {   // on the payment step only its own buttons leave: someone may have paid
         setIsRegisterOpen(false);
       }
     };
@@ -7181,13 +7248,13 @@ export default function App() {
       {/* ===================== REGISTER MODAL ===================== */}
       {/* The window takes the colour of the pass it was opened for, with or without a Cosmos ID. */}
       {isRegisterOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85" onClick={() => { setIsRegisterOpen(false); setRegisterSuccess(false); }}>
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85" onClick={() => { if (toPay) return; setIsRegisterOpen(false); setRegisterSuccess(false); }}>
           <div
             role="dialog"
             aria-modal="true"
             aria-label="Registration"
             onClick={(e) => e.stopPropagation()}
-            className={`reg-hud hud-box hud-box-xl w-full ${registerSuccess ? 'reg-book max-w-lg md:max-w-3xl' : regClosed ? 'max-w-lg' : profile ? 'reg-book max-w-lg lg:max-w-5xl' : 'reg-book max-w-xl'}`}
+            className={`reg-hud hud-box hud-box-xl w-full ${registerSuccess || toPay ? 'reg-book max-w-lg md:max-w-3xl' : regClosed ? 'max-w-lg' : profile ? 'reg-book max-w-lg lg:max-w-5xl' : 'reg-book max-w-xl'}`}
             style={{ ['--pc' as string]: profile && !passPicked && !registerSuccess && !regClosed ? '#b9c8ee' : CURSOR_HEX[pass.theme] } as React.CSSProperties}
           >
           <div className={`hud-box-in reg-scroll relative max-h-[92vh] overflow-y-auto ${regClosed && !registerSuccess ? 'p-6 sm:p-8 lg:px-9 lg:py-6 space-y-6 lg:space-y-4' : ''}`}>
@@ -7227,8 +7294,10 @@ export default function App() {
                   <button type="button" className="reg-cancel" onClick={() => { setIsRegisterOpen(false); setRegisterSuccess(false); }}>Cancel</button>
                 </div>
               </div>
+            ) : toPay ? (
+              <PaymentStep amount={toPay.amount} note={`COSMOS27 ${profile?.id ?? ''}`} busy={paying} onBack={() => setToPay(null)} onDone={sendPayment} />
             ) : !registerSuccess ? (
-              <form onSubmit={handleRegisterSubmit} onWheel={passWheel} className={`reg-form ${passPicked ? '' : 'is-first'}`}>
+              <form onSubmit={handleRegisterSubmit} noValidate onWheel={passWheel} className={`reg-form ${passPicked ? '' : 'is-first'}`}>
                 {/* the band across the top, in the chosen pass's colour, as on the printed passes */}
                 <div className="reg-band">
                   <p>Fest pass registration</p>
@@ -7251,7 +7320,7 @@ export default function App() {
                             aria-pressed={on}
                             onClick={(e) => {
                               const box = e.currentTarget.closest('.reg-left');
-                              if (!on) setFormData((f) => ({ ...f, pass: p.id, events: [] }));
+                              if (!on) setFormData((f) => ({ ...f, pass: p.id }));
                               setPassPicked(true);
                               setPickFlag(false);
                               // on a phone the next choices are below the passes: bring them up
@@ -7283,7 +7352,7 @@ export default function App() {
                             key={d}
                             type="button"
                             aria-pressed={formData.day === i}
-                            onClick={() => setFormData((f) => ({ ...f, day: i, events: f.events.filter((id) => EVENT_SCHEDULE[id]?.day === i) }))}
+                            onClick={() => { setPickFlag(false); setFormData((f) => ({ ...f, day: i })); }}
                             className={`px-4 py-3 rounded-xl border text-xs font-mono font-bold tracking-widest transition-colors ${formData.day === i ? `${pt.ring} ${pt.text} bg-slate-950` : 'border-slate-800 bg-slate-950/80 text-slate-400 hover:border-slate-600'}`}
                           >
                             DAY {i + 1} · {d}
@@ -7297,8 +7366,8 @@ export default function App() {
                     <EventPicker
                       pass={pass.id}
                       day={formData.day}
-                      selected={formData.events}
-                      onChange={(events) => { setPickFlag(false); setFormData((f) => ({ ...f, events })); }}
+                      selected={pickedEvents}
+                      onChange={(events) => { setPickFlag(false); setFormData((f) => ({ ...f, picks: { ...f.picks, [pickKey]: events } })); }}
                       flag={pickFlag}
                       ring={pt.ring}
                       text={pt.text}
@@ -7308,13 +7377,15 @@ export default function App() {
                   {pass.team && (
                     <div className="grid lg:grid-cols-2 gap-3">
                     <div>
-                      <label className="reg-lbl">Team name</label>
+                      <label className="reg-lbl" htmlFor="reg-team">Team name</label>
                       <input
-                        type="text" required placeholder="e.g., Cyber Knights"
+                        id="reg-team" type="text" required placeholder="e.g., Cyber Knights"
+                        aria-invalid={pickFlag && !!teamNameError} aria-describedby={pickFlag && teamNameError ? 'reg-team-err' : undefined}
                         value={formData.teamName}
                         onChange={(e) => { const v = e.target.value; setFormData((f) => ({ ...f, teamName: v })); }}
                         className="w-full px-4 py-3 rounded-xl bg-slate-950 border border-slate-800 text-slate-200 text-sm focus:outline-none focus:border-slate-500"
                       />
+                      {pickFlag && teamNameError && <p id="reg-team-err" className="reg-err" role="alert">{teamNameError}</p>}
                     </div>
                     <div>
                       <label className="reg-lbl">Team size</label>
@@ -7324,7 +7395,7 @@ export default function App() {
                             key={n}
                             type="button"
                             aria-pressed={formData.teamSize === n}
-                            onClick={() => setFormData((f) => ({ ...f, teamSize: n }))}
+                            onClick={() => { setPickFlag(false); setFormData((f) => ({ ...f, teamSize: n })); }}
                             className={`px-3 py-3 rounded-xl border text-xs font-mono font-bold tracking-widest transition-colors ${formData.teamSize === n ? `${pt.ring} ${pt.text} bg-slate-950` : 'border-slate-800 bg-slate-950/80 text-slate-400 hover:border-slate-600'}`}
                           >
                             {n} MEMBERS
@@ -7336,7 +7407,8 @@ export default function App() {
                   )}
 
                   {pass.team && teamMembers.map((m, i) => {
-                    const check = memberChecks[i];
+                    const wrong = pickFlag && memberErrors[i].text ? memberErrors[i] : null;
+                    const check = wrong ? null : memberChecks[i];   // one message at a time
                     const status: Record<MemberCheck, [string, string]> = {
                       'ok': ['text-emerald-400', 'VERIFIED'],
                       'bad-format': ['text-slate-500', 'TYPE THE LAST 4 NUMBERS'],
@@ -7361,6 +7433,7 @@ export default function App() {
                         <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] gap-2 lg:contents">
                           <CosmosIdField
                             required
+                            aria-invalid={!!wrong?.badId} aria-describedby={wrong?.badId ? `reg-m${i}-err` : undefined}
                             aria-label={`Member ${i + 2}, last four numbers of the Cosmos ID`}
                             value={m.id}
                             onChange={(id) => setMember({ id })}
@@ -7368,6 +7441,7 @@ export default function App() {
                           />
                           <input
                             type="text" required placeholder="FULL NAME" autoCapitalize="characters"
+                            aria-invalid={!!wrong?.badName} aria-describedby={wrong?.badName ? `reg-m${i}-err` : undefined}
                             aria-label={`Member ${i + 2} name`}
                             value={m.name}
                             onChange={(e) => setMember({ name: capsName(e) })}
@@ -7375,6 +7449,7 @@ export default function App() {
                           />
                         </div>
                         </div>
+                        {wrong && <p id={`reg-m${i}-err`} className="reg-err lg:pl-[6.8rem]" role="alert">{wrong.text}</p>}
                         {check && <p className={`hidden lg:block text-right text-[10px] font-mono font-bold tracking-widest ${status[check][0]}`}>{status[check][1]}</p>}
                       </div>
                     );
@@ -7400,11 +7475,11 @@ export default function App() {
                           <div><dt>Valid</dt><dd>{passValid}</dd></div>
                           </dl>
                         <PriceLines pass={pass} qty={passQty} />
-                        <p className="reg-tk-pay">No online payment yet: the fee is collected separately.</p>
+                        <p className="reg-tk-pay">{siteStatus.payments ? 'You pay by UPI in the next step.' : 'No online payment yet: the fee is collected separately.'}</p>
                       </div>
                     </div>
                     <div className="reg-acts">
-                      <button type="submit" className="tfb tfb-gold reg-go">Generate pass · {inr(passTotal)}</button>
+                      <button type="submit" className="tfb tfb-gold reg-go">{siteStatus.payments ? 'Continue to pay' : 'Generate pass'} · {inr(passTotal)}</button>
                       <button type="button" className="reg-cancel" onClick={() => { setIsRegisterOpen(false); setRegisterSuccess(false); }}>Cancel</button>
                     </div>
                   </div>}
@@ -7435,12 +7510,12 @@ export default function App() {
                       )}
                       <dl>
                         <div><dt>Valid</dt><dd>{passValid}</dd></div>
-                        {(pass.id === 'oneday' || pass.id === 'twoday') && <div><dt>Events</dt><dd>{formData.events.map(eventTitle).join(', ')}</dd></div>}
+                        {(pass.id === 'oneday' || pass.id === 'twoday') && <div><dt>Events</dt><dd>{pickedEvents.map(eventTitle).join(', ')}</dd></div>}
                       </dl>
                     </div>
                   </div>
                   <div className="rd-side">
-                    <PaymentPanel><PriceLines pass={pass} qty={passQty} /></PaymentPanel>
+                    <PaymentPanel status={paid ? 'checking' : 'due'}><PriceLines pass={pass} qty={passQty} /></PaymentPanel>
                     <div className="reg-acts">
                       <button type="button" className="tfb tfb-gold reg-go" onClick={() => { setIsRegisterOpen(false); setRegisterSuccess(false); goMyPass(); }}>Open My Pass</button>
                       <button type="button" className="reg-cancel" onClick={() => { setIsRegisterOpen(false); setRegisterSuccess(false); }}>Done</button>

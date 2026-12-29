@@ -5,9 +5,10 @@ import { Note } from './Note';
 import React, { useState, useEffect, useRef } from 'react';
 import {
   Shield, LogOut, Users, Calendar, Megaphone, Download, Trash2, Search, RotateCcw, Save, Eye, UserCheck, KeyRound, Upload, Award, MessageSquare,
-  Star, Plus, ArrowUp, ArrowDown, ImagePlus, Images, BedDouble, ArrowLeft, X
+  Star, Plus, ArrowUp, ArrowDown, ImagePlus, Images, BedDouble, ArrowLeft, X, IndianRupee
 } from 'lucide-react';
 import Maintenance from './Maintenance';
+import PaymentsTab from './PaymentsTab';
 import { Registration, Announcement, Overrides, VisitStats, getVisitStats } from './adminData';
 import {
   BACKEND_ENABLED, AuthUser, watchUser, signInWithGoogle, signOutUser, backendError,
@@ -19,7 +20,7 @@ import {
   fetchCertificateTemplate, adminSaveCertificateTemplate, adminDeleteCertificateTemplate, adminCertificateTemplates,
   adminListFeedback, FeedbackRow,
   fetchGallery, adminGalleryAdd, adminGalleryUpdate, adminGalleryReorder, adminGalleryDelete, GalleryItem,
-  adminListStay, StayRow, adminListFood, FoodRow, fetchSiteStatus, adminSetSiteFlag, SiteStatus, markPresent, markAbsent
+  adminListStay, StayRow, adminListFood, FoodRow, fetchSiteStatus, adminSetSiteFlag, SiteStatus, markPresent, markAbsent, adminListPayments
 } from './backend';
 import type { Profile } from './identity';
 import { openSite, openStaffPage, markEntered, markStaffView } from './siteSwitch';
@@ -185,8 +186,9 @@ function RegistrationsTab() {
   const exportExcel = async () => {
     setExporting(true);
     try {
-      const [profiles, attendance] = await Promise.all([adminListProfiles(), adminListAttendance()]);
-      await downloadWorkbook(rows, profiles, attendance);
+      // no Payments sheet while the database has no payments yet
+      const [profiles, attendance, payments] = await Promise.all([adminListProfiles(), adminListAttendance(), adminListPayments().catch(() => [])]);
+      await downloadWorkbook(rows, profiles, attendance, payments);
     } catch (e) {
       tell({ ok: false, text: backendError(e) });
     } finally {
@@ -951,6 +953,7 @@ function AnnouncementsTab() {
 
   const post = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!message.trim()) { tell({ ok: false, text: 'Please write the announcement first.' }); return; }
     remoteAddAnnouncement(message.trim()).then(() => { setMessage(''); tell({ ok: true, text: 'Announcement posted.' }); reload(); }, () => tell({ ok: false, text: 'Could not post the announcement.' }));
   };
   const remove = async (a: Announcement) => {
@@ -960,7 +963,7 @@ function AnnouncementsTab() {
 
   return (
     <div className="space-y-5 max-w-3xl">
-      <form onSubmit={post} className="p-4 rounded-xl bg-slate-900 border border-slate-800 space-y-3">
+      <form onSubmit={post} noValidate className="p-4 rounded-xl bg-slate-900 border border-slate-800 space-y-3">
         <label className={label}>NEW ANNOUNCEMENT · SHOWN IN THE SITE'S ANNOUNCEMENTS SECTION</label>
         <textarea required maxLength={300} rows={2} value={message} onChange={(e) => setMessage(e.target.value)} placeholder="e.g. Registrations are open. Book your pass today." className={input} />
         <div className="flex items-center justify-between">
@@ -2024,6 +2027,7 @@ function SiteSwitches() {
 
 const TABS = [
   { id: 'registrations', label: 'REGISTRATIONS', icon: Users },
+  { id: 'payments', label: 'PAYMENTS', icon: IndianRupee },
   { id: 'attendance', label: 'ATTENDANCE', icon: UserCheck },
   { id: 'permissions', label: 'PERMISSIONS', icon: KeyRound },
   { id: 'events', label: 'EVENTS', icon: Calendar },
@@ -2122,6 +2126,7 @@ export default function AdminPage() {
         ))}
       </nav>
       {tab === 'registrations' && <RegistrationsTab />}
+      {tab === 'payments' && <PaymentsTab />}
       {tab === 'attendance' && <AttendanceTab />}
       {tab === 'permissions' && <PermissionsTab />}
       {tab === 'events' && <EventsTab superAdmin={superAdmin} />}

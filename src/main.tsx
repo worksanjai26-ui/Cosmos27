@@ -47,7 +47,7 @@ const refreshStatus = async () => {
   if (!BACKEND_ENABLED) return;
   try {
     const s = await Promise.race([fetchSiteStatus(), new Promise<null>((r) => setTimeout(() => r(null), 3000))]);
-    if (s) { siteStatus.maintenance = !!s.maintenance; siteStatus.registrationsOpen = s.registrations_open !== false; }
+    if (s) { siteStatus.maintenance = !!s.maintenance; siteStatus.registrationsOpen = s.registrations_open !== false; siteStatus.payments = !!s.payments; }
   } catch { /* the switches stay as they were */ }
 };
 // Staff reminder while maintenance is on: they see the real site, visitors do not.

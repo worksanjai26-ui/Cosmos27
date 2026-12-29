@@ -99,6 +99,24 @@ create table if not exists public.bookings (
   primary key (user_id, event_id)
 );
 
+-- How a registration was paid: the UPI transaction ID, the name on the paying account and a screenshot (a small
+-- data: picture), typed in by the participant. None of it proves a payment, so an admin compares it with the bank's
+-- record and marks it verified or rejected. Read and written only by the functions below.
+create table if not exists public.payments (
+  registration_id uuid primary key references public.registrations (id) on delete cascade,
+  utr         text not null unique check (utr ~ '^[0-9]{12}$'),
+  payer       text not null,
+  amount      int not null,
+  shot        text not null,
+  status      text not null default 'pending' check (status in ('pending', 'verified', 'rejected')),
+  note        text,
+  created_at  timestamptz not null default now(),
+  reviewed_by text,
+  reviewed_at timestamptz
+);
+alter table public.payments enable row level security;
+revoke all on public.payments from anon, authenticated;
+
 /* ----------------------------- attendance -------------------------- */
 create table if not exists public.attendance (
   id         uuid primary key default gen_random_uuid(),
@@ -426,11 +444,17 @@ begin
           raise exception 'The two-day pass allows one % event on each day.', case v_bad when 'nontech' then 'non-technical' else v_bad end;
         end if;
       end if;
-      -- at least one event of every kind (the booking form asks for the same, missingKind in src/App.tsx)
-      select k into v_bad from unnest(array['presentation', 'workshop', 'nontech']) with ordinality t(k, n)
-        where not exists (select 1 from public.events where id = any (v_events) and kind = k) order by n limit 1;
+      -- every place on the pass is booked: one event of every kind, and on the two-day pass one on each day
+      -- (the booking form asks for the same, missingPick in src/App.tsx)
+      select case k when 'nontech' then 'non-technical event' else k end
+             || case when p_pass = 'twoday' then ' on Feb ' || (11 + d) else '' end
+        into v_bad
+        from unnest(array['presentation', 'workshop', 'nontech']) with ordinality t(k, n)
+        cross join unnest(case when p_pass = 'twoday' then array[0, 1] else array[p_day::int] end) d
+        where not exists (select 1 from public.events x where x.id = any (v_events) and x.kind = k and x.day = d)
+        order by n, d limit 1;
       if found then
-        raise exception 'Choose at least one %.', case v_bad when 'nontech' then 'non-technical event' else v_bad end;
+        raise exception 'Choose at least one %.', v_bad;
       end if;
     end if;
   end if;
@@ -445,6 +469,74 @@ begin
     raise exception 'Someone in this registration is already booked for one of these events.';
   end;
   return jsonb_build_object('id', v_reg, 'amount', v_amount);
+end $$;
+
+-- Would this booking be accepted? Runs all the checks of submit_registration and keeps nothing, so nobody is asked to
+-- pay for a booking that would then be refused.
+create or replace function public.check_registration(p_pass text, p_day int, p_team_name text, p_members jsonb, p_events text[])
+returns jsonb language plpgsql security definer set search_path = public, extensions as $$
+declare v jsonb;
+begin
+  begin
+    v := public.submit_registration(p_pass, p_day, p_team_name, p_members, p_events);
+    raise exception using errcode = 'CZ000', message = 'dry run';   -- takes the booking back
+  exception when sqlstate 'CZ000' then null;
+  end;
+  return jsonb_build_object('amount', v -> 'amount');
+end $$;
+
+-- The booking together with its payment details: both are saved, or neither.
+create or replace function public.submit_paid_registration(p_pass text, p_day int, p_team_name text, p_members jsonb, p_events text[],
+  p_utr text, p_payer text, p_shot text)
+returns jsonb language plpgsql security definer set search_path = public, extensions as $$
+declare v jsonb; v_utr text := regexp_replace(coalesce(p_utr, ''), '\s', '', 'g'); v_payer text := btrim(regexp_replace(coalesce(p_payer, ''), '\s+', ' ', 'g'));
+begin
+  if v_utr !~ '^[0-9]{12}$' then raise exception 'Enter the 12-digit UPI transaction ID.'; end if;
+  if length(v_payer) < 2 or length(v_payer) > 80 then raise exception 'Enter the name on the account that paid.'; end if;
+  if coalesce(p_shot, '') !~ '^data:image/(webp|jpeg|png);base64,[A-Za-z0-9+/]+=*$' then raise exception 'Add the screenshot of the payment.'; end if;
+  if length(p_shot) > 400000 then raise exception 'That screenshot is too large.'; end if;
+  v := public.submit_registration(p_pass, p_day, p_team_name, p_members, p_events);
+  begin
+    insert into public.payments (registration_id, utr, payer, amount, shot)
+    values ((v ->> 'id')::uuid, v_utr, v_payer, (v ->> 'amount')::int, p_shot);
+  exception when unique_violation then
+    raise exception 'This transaction ID has already been used for another pass.';
+  end;
+  return v;
+end $$;
+
+-- Every registration with its payment, for the admin panel. The screenshots are fetched one at a time.
+create or replace function public.admin_list_payments() returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if not public.is_admin() then raise exception 'Not allowed.'; end if;
+  return coalesce((
+    select jsonb_agg(jsonb_build_object('id', r.id, 'optimus_id', p.optimus_id, 'name', p.name, 'phone', p.phone, 'college', p.college,
+        'pass', r.pass, 'day', r.day, 'team_name', r.team_name, 'amount', r.amount, 'registered_at', r.created_at,
+        'utr', y.utr, 'payer', y.payer, 'status', coalesce(y.status, 'none'), 'note', y.note,
+        'reviewed_by', y.reviewed_by, 'reviewed_at', y.reviewed_at) order by r.created_at desc)
+    from public.registrations r join public.profiles p on p.user_id = r.leader_id
+      left join public.payments y on y.registration_id = r.id), '[]'::jsonb);
+end $$;
+
+create or replace function public.admin_payment_shot(p_id uuid) returns text
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if not public.is_admin() then raise exception 'Not allowed.'; end if;
+  return (select shot from public.payments where registration_id = p_id);
+end $$;
+
+create or replace function public.admin_review_payment(p_id uuid, p_status text, p_note text) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare v_note text := nullif(left(btrim(coalesce(p_note, '')), 200), '');
+begin
+  if not public.is_admin() then raise exception 'Not allowed.'; end if;
+  if coalesce(p_status, '') not in ('pending', 'verified', 'rejected') then raise exception 'Unknown payment status.'; end if;
+  if p_status = 'rejected' and v_note is null then raise exception 'Say why the payment is rejected.'; end if;
+  update public.payments set status = p_status, note = case when p_status = 'rejected' then v_note end,
+    reviewed_by = public.jwt_email(), reviewed_at = now() where registration_id = p_id;
+  if not found then raise exception 'This registration has no payment details.'; end if;
+  return jsonb_build_object('ok', true);
 end $$;
 
 create or replace function public.admin_delete_registration(p_id uuid)
@@ -696,8 +788,10 @@ $$;
 -- The passes a person holds, for the scanner: [{"pass": "oneday", "day": 0}].
 create or replace function public.pass_list(p_user uuid) returns jsonb
 language sql stable security definer set search_path = public as $$
-  select coalesce(jsonb_agg(jsonb_build_object('pass', r.pass, 'day', r.day) order by r.pass), '[]'::jsonb)
-  from public.registration_members m join public.registrations r on r.id = m.registration_id where m.user_id = p_user
+  select coalesce(jsonb_agg(jsonb_build_object('pass', r.pass, 'day', r.day)
+      || case when y.status is null then '{}'::jsonb else jsonb_build_object('payment', y.status) end order by r.pass), '[]'::jsonb)
+  from public.registration_members m join public.registrations r on r.id = m.registration_id
+    left join public.payments y on y.registration_id = r.id where m.user_id = p_user
 $$;
 
 /* ------------------------------ feedback ---------------------------- */
@@ -910,6 +1004,16 @@ begin
   v_base := jsonb_build_object('optimus_id', v_prof.optimus_id, 'name', v_prof.name, 'college', v_prof.college,
                                'manual', v_manual, 'day', p_day, 'passes', public.pass_list(v_prof.user_id));
 
+  -- A pass whose payment was rejected does not open the gate (unless the person also holds another pass) or its events.
+  if (p_mode = 'entry' and exists (select 1 from public.registration_members m join public.payments y on y.registration_id = m.registration_id
+        where m.user_id = v_prof.user_id and y.status = 'rejected')
+      and not exists (select 1 from public.registration_members m left join public.payments y on y.registration_id = m.registration_id
+        where m.user_id = v_prof.user_id and coalesce(y.status, '') <> 'rejected'))
+    or (p_mode = 'event' and exists (select 1 from public.bookings b join public.payments y on y.registration_id = b.registration_id
+        where b.user_id = v_prof.user_id and b.event_id = v_ev.id and y.status = 'rejected')) then
+    raise exception 'Payment rejected: this pass is not valid. Send % to the help desk.', v_prof.name;
+  end if;
+
   if p_mode = 'entry' then
     select id, scanned_at, scanned_by into v_id, v_at, v_by from public.attendance
       where user_id = v_prof.user_id and kind = 'entry' and day = p_day and voided_at is null;
@@ -1036,8 +1140,10 @@ begin
     'entry_days', coalesce((
       select jsonb_agg(day order by day) from public.attendance where user_id = v_uid and kind = 'entry' and voided_at is null), '[]'::jsonb),
     'passes', coalesce((
-      select jsonb_agg(jsonb_build_object('pass', r.pass, 'day', r.day, 'team_name', r.team_name))
-      from public.registration_members m join public.registrations r on r.id = m.registration_id where m.user_id = v_uid), '[]'::jsonb)
+      select jsonb_agg(jsonb_build_object('pass', r.pass, 'day', r.day, 'team_name', r.team_name)
+        || case when y.status is null then '{}'::jsonb else jsonb_build_object('payment', y.status, 'payment_note', y.note) end)
+      from public.registration_members m join public.registrations r on r.id = m.registration_id
+        left join public.payments y on y.registration_id = r.id where m.user_id = v_uid), '[]'::jsonb)
   );
 end $$;
 
@@ -1225,6 +1331,7 @@ end $$;
 create or replace function public.site_status() returns jsonb
 language sql stable security definer set search_path = public as $$
   select jsonb_build_object(
+    'payments', true,   -- this database takes payment details (submit_paid_registration), so the site may show the QR
     'maintenance', coalesce((select value = 'on' from public.settings where key = 'maintenance'), false),
     'registrations_open', not coalesce((select value = 'on' from public.settings where key = 'registrations_closed'), false))
 $$;
@@ -1245,6 +1352,11 @@ grant execute on function
   public.issue_optimus_id(text, text, text),
   public.check_members(text, jsonb),
   public.submit_registration(text, int, text, jsonb, text[]),
+  public.check_registration(text, int, text, jsonb, text[]),
+  public.submit_paid_registration(text, int, text, jsonb, text[], text, text, text),
+  public.admin_list_payments(),
+  public.admin_payment_shot(uuid),
+  public.admin_review_payment(uuid, text, text),
   public.admin_delete_registration(uuid),
   public.qr_token(),
   public.scan(text, text, text, int, boolean),

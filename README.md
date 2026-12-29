@@ -7,7 +7,7 @@ The site is themed around the Transformers: a live 3D stage of four leaders, eac
 commanding one arena of events. Visitors enter through an animated gate, explore
 the arenas, pick a fest pass and register.
 
-**Live site:** https://worksanjai26-ui.github.io/cosmos27/
+**Live site:** https://worksanjai26-ui.github.io/Cosmos27/
 
 ## Features
 
@@ -182,7 +182,8 @@ With the Supabase backend configured:
 
 Without the `VITE_SUPABASE_*` values the site falls back to a browser-only **demo**: `src/identity.ts` runs on
 localStorage, IDs are issued locally, the scanner and admin panel are unavailable and pages show a *demo* note.
-Payments are not wired up yet. Setup, staff roles and the full flow are in **[README-SUPABASE.md](README-SUPABASE.md)**.
+Payment is by UPI: a QR for the exact amount, then the transaction ID (typed twice), the payer's name and a screenshot. An admin checks
+each one against the bank record in the **Payments** tab. Setup, staff roles and the full flow are in **[README-SUPABASE.md](README-SUPABASE.md)**.
 
 ## Deployment
 

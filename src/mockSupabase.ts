@@ -10,7 +10,7 @@ type Ev = { event_id: string; day: number; attended: boolean };
 type State = {
   user: { id: string; email: string } | null;
   profile: Record<string, string> | null;
-  passes: { pass: string; day: number | null; team_name: string | null }[];
+  passes: { id?: string; pass: string; day: number | null; team_name: string | null; payment?: string; payment_note?: string | null }[];
   events: Ev[];
   entry: number[];
   marks: Record<string, { by: string; manual: boolean }>;   // who marked what: 'entry:0', 'event:paper'
@@ -47,6 +47,7 @@ const TPL_KEY = 'optimus27.mock.certTemplates';
 const FB_KEY = 'optimus27.mock.feedback';
 const GAL_KEY = 'optimus27.mock.gallery';
 const STAY_KEY = 'optimus27.mock.stay';
+const PAY_KEY = 'optimus27.mock.payments';
 const FOOD_KEY = 'optimus27.mock.food';
 const readJson = <T,>(k: string, d: T): T => { try { return JSON.parse(localStorage.getItem(k) ?? 'null') ?? d; } catch { return d; } };
 const titleOf = (id: string) => (id === 'quiz-fun' ? 'IPL Auction' : id.replace(/-/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()));
@@ -113,7 +114,7 @@ export const createMock = (practice = false) => {
     const t = id === 'COS27-1001' ? undefined : TESTERS.find((x) => x.profile.optimus_id === id);
     if (!t && id !== 'COS27-1001') return null;
     if (t && !testerDays.has(id)) testerDays.set(id, []);
-    return { id, name: t?.profile.name ?? s.profile?.name ?? 'ASHA RAMAN', college: t?.profile.college ?? s.profile?.college ?? 'KPR INSTITUTE', passes: (t?.passes ?? s.passes).map(({ pass, day }) => ({ pass, day })), events: t?.events ?? s.events, entry: t ? testerDays.get(id)! : s.entry };
+    return { id, name: t?.profile.name ?? s.profile?.name ?? 'ASHA RAMAN', college: t?.profile.college ?? s.profile?.college ?? 'KPR INSTITUTE', passes: (t?.passes ?? s.passes).map(({ pass, day, payment }) => ({ pass, day, ...(payment ? { payment } : {}) })), events: t?.events ?? s.events, entry: t ? testerDays.get(id)! : s.entry };
   };
 
   const rpc = async (fn: string, a: Record<string, unknown> = {}) => {
@@ -127,12 +128,36 @@ export const createMock = (practice = false) => {
         return ok(s.profile);
       case 'check_members':
         return ok((a.p_members as unknown[]).map(() => 'ok'));
+      case 'check_registration':
+        return ok({ amount: finalPrice(a.p_pass as keyof typeof PASS_BASE) * (a.p_pass === 'hackathon' ? 1 + (a.p_members as unknown[]).length : 1) });
+      case 'admin_list_payments':
+        return isAdmin() ? ok(readJson<Record<string, unknown>[]>(PAY_KEY, []).map(({ shot: _shot, ...r }) => r)) : fail('Not allowed.');
+      case 'admin_payment_shot':
+        return isAdmin() ? ok(readJson<Record<string, unknown>[]>(PAY_KEY, []).find((r) => r.id === a.p_id)?.shot ?? null) : fail('Not allowed.');
+      case 'admin_review_payment': {
+        if (!isAdmin()) return fail('Not allowed.');
+        const note = a.p_status === 'rejected' ? a.p_note : null;
+        if (a.p_status === 'rejected' && !note) return fail('Say why the payment is rejected.');
+        localStorage.setItem(PAY_KEY, JSON.stringify(readJson<Record<string, unknown>[]>(PAY_KEY, []).map((r) => (r.id === a.p_id ? { ...r, status: a.p_status, note, reviewed_by: s.user!.email, reviewed_at: new Date().toISOString() } : r))));
+        s.passes.forEach((p) => { if (p.id === a.p_id) { p.payment = a.p_status as string; p.payment_note = note as string | null; } });
+        save();
+        return ok({ ok: true });
+      }
+      case 'submit_paid_registration':
       case 'submit_registration': {
         const pass = a.p_pass as string;
         const ids = pass === 'hackathon' ? ['hackathon']
           : pass === 'exclusive' ? Object.keys(EVENT_SCHEDULE).filter((id) => id !== 'hackathon')
           : (a.p_events as string[]);
-        s.passes.push({ pass, day: (a.p_day as number | null) ?? null, team_name: (a.p_team_name as string | null) ?? null });
+        const id = crypto.randomUUID(), paidFor = fn === 'submit_paid_registration';
+        if (paidFor) {
+          const all = readJson<Record<string, unknown>[]>(PAY_KEY, []);
+          if (all.some((r) => r.utr === a.p_utr)) return fail('This transaction ID has already been used for another pass.');
+          localStorage.setItem(PAY_KEY, JSON.stringify([{ id, optimus_id: s.profile?.optimus_id, name: s.profile?.name, phone: s.profile?.phone, college: s.profile?.college, pass, day: a.p_day ?? null,
+            team_name: a.p_team_name ?? null, amount: finalPrice(pass as keyof typeof PASS_BASE) * (pass === 'hackathon' ? 1 + (a.p_members as unknown[]).length : 1), registered_at: new Date().toISOString(),
+            utr: a.p_utr, payer: a.p_payer, shot: a.p_shot, status: 'pending', note: null, reviewed_by: null, reviewed_at: null }, ...all]));
+        }
+        s.passes.push({ id, pass, day: (a.p_day as number | null) ?? null, team_name: (a.p_team_name as string | null) ?? null, ...(paidFor ? { payment: 'pending', payment_note: null } : {}) });
         ids.forEach((id) => { if (!s.events.some((e) => e.event_id === id)) s.events.push({ event_id: id, day: EVENT_SCHEDULE[id].day, attended: false }); });
         save();
         return ok({ id: 'mock-registration', amount: finalPrice(pass as keyof typeof PASS_BASE) * (pass === 'hackathon' ? 1 + (a.p_members as unknown[]).length : 1) });
@@ -302,7 +327,7 @@ export const createMock = (practice = false) => {
           else return fail('Unknown setting.');
           localStorage.setItem('optimus27.mock.site', JSON.stringify(cur));
         }
-        return ok(cur);
+        return ok({ ...cur, payments: true });
       }
       case 'admin_list_food':
         return ok(readJson(FOOD_KEY, []));
