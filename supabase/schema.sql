@@ -1348,10 +1348,11 @@ end $$;
 
 /* ------------------------------ permissions ------------------------- */
 revoke execute on all functions in schema public from public, anon, authenticated;
+-- submit_registration is left out on purpose: it books without payment details, so only submit_paid_registration and
+-- check_registration may call it. No payment details, no booking.
 grant execute on function
   public.issue_optimus_id(text, text, text),
   public.check_members(text, jsonb),
-  public.submit_registration(text, int, text, jsonb, text[]),
   public.check_registration(text, int, text, jsonb, text[]),
   public.submit_paid_registration(text, int, text, jsonb, text[], text, text, text),
   public.admin_list_payments(),

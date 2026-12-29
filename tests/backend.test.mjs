@@ -31,12 +31,12 @@ const addUser = async (key, email) => {
 };
 
 // Runs a query as a signed-in Supabase user (or as nobody when `who` is null).
-const as = async (who, sql, params = []) => {
+const as = async (who, sql, params = [], asOwner = false) => {
   await db.exec('reset role');
   if (who) {
     const u = users[who];
     await db.query(`select set_config('request.jwt.claims', $1, false)`, [JSON.stringify({ sub: u.id, email: u.email, role: 'authenticated' })]);
-    await db.exec('set role authenticated');
+    if (!asOwner) await db.exec('set role authenticated');
   } else {
     await db.exec(`select set_config('request.jwt.claims', '', false)`);
     await db.exec('set role anon');
@@ -49,7 +49,8 @@ const as = async (who, sql, params = []) => {
 };
 const rpc = async (who, fn, ...args) => {
   const ph = args.map((_, i) => `$${i + 1}`).join(', ');
-  const rows = await as(who, `select public.${fn}(${ph}) as r`, args);
+  // nobody may call submit_registration directly, so its rules are tested as the paid booking runs it: with the owner's rights
+  const rows = await as(who, `select public.${fn}(${ph}) as r`, args, fn === 'submit_registration');
   return rows[0].r;
 };
 const fails = (promise, re) => assert.rejects(promise, re);
@@ -788,6 +789,10 @@ test('payments: checked before paying, one use per transaction ID, reviewed by a
   await fails(as('pia', 'select * from public.payments'), /permission denied/);
   for (const [f, ...a] of [['admin_list_payments'], ['admin_payment_shot', reg.id], ['admin_review_payment', reg.id, 'verified', null]]) await fails(rpc('pia', f, ...a), /Not allowed/);
   await fails(as(null, `select public.check_registration('oneday', 0, null, null, '{}')`), /permission denied/);
+  // no payment details, no booking: the function without them is closed to everyone, signed in or not
+  for (const who of ['pia', 'admin', null]) {
+    await fails(as(who, `select public.submit_registration('oneday', 0, null, null, '{poster,workshop-core,quiz-fun}')`), /permission denied/);
+  }
   const row = (await rpc('admin', 'admin_list_payments')).find((r) => r.id === reg.id);
   assert.deepEqual([row.utr, row.payer, row.status, row.amount, 'shot' in row], ['123456789012', 'R KUMAR', 'pending', 353, false]);
   assert.equal(await rpc('admin', 'admin_payment_shot', reg.id), shot);
