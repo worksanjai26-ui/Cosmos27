@@ -28,7 +28,7 @@ export const buildEmail = (c: Confirmation, p: Person, site: string) => {
   const events = [...p.events].sort((a, b) => a.day - b.day || ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind));
   const facts: [string, string][] = [['Name', p.name], ['Cosmos ID', p.optimus_id], ['Pass', pass]];
   if (c.team_name) facts.push(['Team', c.team_name]);
-  if (p.leader) facts.push(['Amount paid', `₹${c.amount.toLocaleString('en-IN')}`], ['UPI transaction ID', c.utr]);
+  if (p.leader) facts.push(['Amount paid', `₹${c.amount.toLocaleString('en-IN')}`], ['UPI reference number', c.utr]);
   const days = [0, 1].filter((d) => events.some((e) => e.day === d));
   const cell = 'padding:7px 0;border-bottom:1px solid #e6e8f2;font-size:15px;';
   const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="margin:0;padding:0;background:#eef0f7;">

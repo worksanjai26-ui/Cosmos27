@@ -68,7 +68,7 @@ export const buildSheets = (registrations: Registration[], profiles: Profile[], 
     sheets.push({
       sheet: 'Payments',
       data: [
-        head(['Registered', 'Cosmos ID', 'Name', 'Phone', 'Pass', 'Team name', 'Amount (INR)', 'Transaction ID (UTR)', 'Paid from (account name)', 'Status', 'Reason']),
+        head(['Registered', 'Cosmos ID', 'Name', 'Phone', 'Pass', 'Team name', 'Amount (INR)', 'UPI reference number (UTR)', 'Paid from (account name)', 'Status', 'Reason']),
         ...payments.map((p): Cell[] => [when(p.registered_at), p.optimus_id, p.name, p.phone, passLabel([{ pass: p.pass, day: p.day }]), p.team_name ?? '', p.amount, p.utr ?? '', p.payer ?? '', state[p.status], p.note ?? ''])
       ],
       columns: [{ width: 20 }, { width: 14 }, { width: 26 }, { width: 16 }, { width: 24 }, { width: 22 }, { width: 14 }, { width: 22 }, { width: 28 }, { width: 18 }, { width: 34 }],

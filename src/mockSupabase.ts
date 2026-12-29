@@ -151,7 +151,7 @@ export const createMock = (practice = false) => {
         const id = crypto.randomUUID(), paidFor = fn === 'submit_paid_registration';
         if (paidFor) {
           const all = readJson<Record<string, unknown>[]>(PAY_KEY, []);
-          if (all.some((r) => r.utr === a.p_utr)) return fail('This transaction ID has already been used for another pass.');
+          if (all.some((r) => r.utr === a.p_utr)) return fail('This UPI reference number has already been used for another pass.');
           localStorage.setItem(PAY_KEY, JSON.stringify([{ id, optimus_id: s.profile?.optimus_id, name: s.profile?.name, phone: s.profile?.phone, college: s.profile?.college, pass, day: a.p_day ?? null,
             team_name: a.p_team_name ?? null, amount: finalPrice(pass as keyof typeof PASS_BASE) * (pass === 'hackathon' ? 1 + (a.p_members as unknown[]).length : 1), registered_at: new Date().toISOString(),
             utr: a.p_utr, payer: a.p_payer, shot: a.p_shot, status: 'pending', note: null, reviewed_by: null, reviewed_at: null }, ...all]));

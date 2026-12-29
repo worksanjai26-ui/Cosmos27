@@ -44,8 +44,10 @@ export const GST_PERCENT = 18;
 export const PASS_BASE = { hackathon: 499, exclusive: 499, twoday: 399, oneday: 299 } as const;
 export const finalPrice = (pass: keyof typeof PASS_BASE) => Math.ceil((PASS_BASE[pass] * (100 + GST_PERCENT)) / 100);
 
-/* Who the payment QR pays (PaymentStep.tsx). To collect into the college's account, use this line instead:
-   { upi: 'kprcharities.62765784@hdfcbank', name: 'K P R CHARITIES', mc: '8299' } */
+/* Who the payment QR pays (PaymentStep.tsx). This is a personal account, for testing: money paid to the college by mistake
+   would not come back. To collect into the college's account, use this line instead:
+   { upi: 'kprcharities.62765784@hdfcbank', name: 'K P R CHARITIES', mc: '8299' }
+   mc is the business category. Without one, phones get steps to pay by UPI ID instead of the payment app buttons. */
 export const PAYEE: { upi: string; name: string; mc?: string } = { upi: 'sharvan1845-2@okaxis', name: 'Sharvan M' };
 export type PaymentState = 'pending' | 'verified' | 'rejected';   // absent: booked without payment details
 

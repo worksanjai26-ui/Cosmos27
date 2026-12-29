@@ -1,11 +1,11 @@
 /* ------------------------------------------------------------------ *
- *  The payment step of a booking: a UPI QR for the exact amount, then the transaction ID, the name on the
+ *  The payment step of a booking: a UPI QR for the exact amount, then the UPI reference number, the name on the
  *  paying account and a screenshot. Nothing here proves a payment; an admin checks it against the bank's
  *  record (admin panel, Payments). Who is paid: PAYEE in schedule.ts.
  * ------------------------------------------------------------------ */
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import QRCode from 'qrcode';
-import { Copy, ImageUp } from 'lucide-react';
+import { Copy, Download, ImageUp } from 'lucide-react';
 import { PAYEE } from './schedule';
 
 export type PaymentDetails = { utr: string; payer: string; shot: string };
@@ -13,7 +13,10 @@ export type PaymentDetails = { utr: string; payer: string; shot: string };
 const upiQuery = (amount: number, note: string) =>
   `pa=${PAYEE.upi}&pn=${encodeURIComponent(PAYEE.name)}${PAYEE.mc ? `&mc=${PAYEE.mc}` : ''}&am=${amount.toFixed(2)}&cu=INR&tn=${encodeURIComponent(note)}`;
 
-/* A plain upi:// link lets the phone choose the app: Android opens the one set as "Always", an iPhone picks one without
+/* These buttons are shown only for a business UPI ID (PAYEE.mc). Payment apps refuse a payment that a website's link
+   starts to a personal UPI ID ("You've exceeded the bank limit"), while the same payment scanned or typed in the app goes
+   through: for a personal ID, phones get steps to pay from inside the app instead.
+   A plain upi:// link lets the phone choose the app: Android opens the one set as "Always", an iPhone picks one without
    asking (often WhatsApp). So each button asks for its own app: by package on Android, by the app's own link on an iPhone. */
 const UPI_APPS = [
   { name: 'Google Pay', pkg: 'com.google.android.apps.nbu.paisa.user', ios: 'gpay://upi/pay' },
@@ -66,8 +69,8 @@ export default function PaymentStep({ amount, note, busy, onBack, onDone }: {
 
   // our own messages, under the box they belong to; each leaves as soon as its box is right
   const errors = {
-    utr: !utr ? 'Please enter the UPI transaction ID.' : utr.length !== 12 ? `The transaction ID has 12 digits. You entered ${utr.length}.` : '',
-    utr2: !utr2 ? 'Please enter the transaction ID again.' : utr2 !== utr ? 'The two transaction IDs do not match. Please check them.' : '',
+    utr: !utr ? 'Please enter the UPI reference number.' : utr.length !== 12 ? `The UPI reference number has 12 digits. You entered ${utr.length}.` : '',
+    utr2: !utr2 ? 'Please enter the UPI reference number again.' : utr2 !== utr ? 'The two UPI reference numbers do not match. Please check them.' : '',
     payer: payer.trim().length < 2 ? 'Please enter the name on the account that paid.' : '',
     shot: shotError || (shot ? '' : 'Please add the screenshot of your payment.')
   };
@@ -112,29 +115,39 @@ export default function PaymentStep({ amount, note, busy, onBack, onDone }: {
               <div><dt>Amount</dt><dd>{price}</dd></div>
               <div><dt>UPI ID</dt><dd><button type="button" className="ps-copy" onClick={copy} aria-label={`Copy UPI ID ${PAYEE.upi}`}>{copied ? 'Copied' : PAYEE.upi}<Copy aria-hidden="true" /></button></dd></div>
             </dl>
-            <div className="ps-apps" role="group" aria-label="Pay with an app on this phone">
+            {PAYEE.mc ? <div className="ps-apps" role="group" aria-label="Pay with an app on this phone">
               <p>Pay with an app on this phone</p>
               {UPI_APPS.map((a) => <a key={a.name} className="ps-app" href={appLink(a, query)}>{a.name}</a>)}
               <a className="ps-app ps-app-any" href={link}>Other UPI app</a>
-            </div>
+            </div> : <div className="ps-apps ps-steps">
+              <p>Paying on this phone?</p>
+              <ol>
+                <li>Copy the UPI ID.</li>
+                <li>Open Google Pay, PhonePe or any UPI app and choose to pay a UPI ID.</li>
+                <li>Paste it, check the name <b>{PAYEE.name}</b> and pay exactly <b>{price}</b>.</li>
+                <li>Come back here and fill in the details below.</li>
+              </ol>
+              <button type="button" className="ps-app" onClick={copy}><Copy aria-hidden="true" />{copied ? 'UPI ID copied' : 'Copy UPI ID'}</button>
+              {qr && <a className="ps-app ps-app-any" href={qr} download="cosmos27-payment-qr.png"><Download aria-hidden="true" />Save QR</a>}
+            </div>}
           </div>
         </div>
         <div className="ps-form">
           <div>
-            <label className="reg-lbl" htmlFor="ps-utr">UPI transaction ID (UTR)</label>
+            <label className="reg-lbl" htmlFor="ps-utr">UPI reference number (UTR)</label>
             <input id="ps-utr" inputMode="numeric" autoComplete="off" placeholder="12 digits" value={utr}
               onChange={(e) => setUtr(e.target.value.replace(/\D/g, '').slice(0, 12))}
               aria-invalid={!!show('utr')} aria-describedby={show('utr') ? 'ps-utr-err' : 'ps-utr-tip'} />
             {show('utr') ? <p id="ps-utr-err" className="reg-err" role="alert">{show('utr')}</p>
-              : <p id="ps-utr-tip" className="ps-tip">In your UPI app, open the payment and look for UTR or UPI transaction ID.</p>}
+              : <p id="ps-utr-tip" className="ps-tip">In your UPI app, open the payment and look for UPI Ref No, UTR or UPI transaction ID.</p>}
           </div>
           <div>
-            <label className="reg-lbl" htmlFor="ps-utr2">Confirm transaction ID (UTR)</label>
+            <label className="reg-lbl" htmlFor="ps-utr2">Confirm UPI reference number (UTR)</label>
             <input id="ps-utr2" inputMode="numeric" autoComplete="off" placeholder="Enter the 12 digits again" value={utr2}
               onChange={(e) => setUtr2(e.target.value.replace(/\D/g, '').slice(0, 12))}
               aria-invalid={!!show('utr2')} aria-describedby={show('utr2') ? 'ps-utr2-err' : same ? 'ps-utr2-ok' : undefined} />
             {show('utr2') ? <p id="ps-utr2-err" className="reg-err" role="alert">{show('utr2')}</p>
-              : same && <p id="ps-utr2-ok" className="ps-tip ps-same" role="status">Both transaction IDs match.</p>}
+              : same && <p id="ps-utr2-ok" className="ps-tip ps-same" role="status">Both UPI reference numbers match.</p>}
           </div>
           <div>
             <label className="reg-lbl" htmlFor="ps-payer">Name on the account that paid</label>

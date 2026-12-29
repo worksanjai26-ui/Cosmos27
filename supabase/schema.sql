@@ -99,7 +99,7 @@ create table if not exists public.bookings (
   primary key (user_id, event_id)
 );
 
--- How a registration was paid: the UPI transaction ID, the name on the paying account and a screenshot (a small
+-- How a registration was paid: the UPI reference number, the name on the paying account and a screenshot (a small
 -- data: picture), typed in by the participant. None of it proves a payment, so an admin compares it with the bank's
 -- record and marks it verified or rejected. Read and written only by the functions below.
 create table if not exists public.payments (
@@ -509,7 +509,7 @@ create or replace function public.submit_paid_registration(p_pass text, p_day in
 returns jsonb language plpgsql security definer set search_path = public, extensions as $$
 declare v jsonb; v_utr text := regexp_replace(coalesce(p_utr, ''), '\s', '', 'g'); v_payer text := btrim(regexp_replace(coalesce(p_payer, ''), '\s+', ' ', 'g'));
 begin
-  if v_utr !~ '^[0-9]{12}$' then raise exception 'Enter the 12-digit UPI transaction ID.'; end if;
+  if v_utr !~ '^[0-9]{12}$' then raise exception 'Enter the 12-digit UPI reference number.'; end if;
   if length(v_payer) < 2 or length(v_payer) > 80 then raise exception 'Enter the name on the account that paid.'; end if;
   if coalesce(p_shot, '') !~ '^data:image/(webp|jpeg|png);base64,[A-Za-z0-9+/]+=*$' then raise exception 'Add the screenshot of the payment.'; end if;
   if length(p_shot) > 400000 then raise exception 'That screenshot is too large.'; end if;
@@ -520,7 +520,7 @@ begin
     insert into public.payments (registration_id, utr, payer, amount, shot)
     values ((v ->> 'id')::uuid, v_utr, v_payer, (v ->> 'amount')::int, p_shot);
   exception when unique_violation then
-    raise exception 'This transaction ID has already been used for another pass.';
+    raise exception 'This UPI reference number has already been used for another pass.';
   end;
   return v;
 end $$;

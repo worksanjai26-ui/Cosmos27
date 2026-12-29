@@ -802,7 +802,7 @@ test('accounts with an old OPT27 ID get a new Cosmos ID when the schema runs aga
   assert.equal(await idOf('ben'), ben);   // a second run changes nothing
 });
 
-test('payments: checked before paying, one use per transaction ID, reviewed by admins, rejected passes refused', async () => {
+test('payments: checked before paying, one use per UPI reference number, reviewed by admins, rejected passes refused', async () => {
   await db.exec('reset role');
   await db.exec(`delete from public.settings where key in ('registrations_closed', 'require_gate')`);
   for (const [k, name] of [['pia', 'PIA R'], ['raj', 'RAJ T']]) {
