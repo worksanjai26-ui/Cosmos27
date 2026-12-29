@@ -5366,7 +5366,7 @@ function PrizePoolSection() {
           <SectionLabel>Rewards</SectionLabel>
           <h2 className="sec-title">Prize pool</h2>
         </div>
-        <img src={BASE + 'stages/trophy.webp'} alt="A gold trophy with a star above it" width={302} height={584} decoding="async" draggable={false} className="pz-cup" />
+        <img src={BASE + 'stages/trophy.webp'} alt="A gold trophy with a star above it" width={436} height={584} decoding="async" draggable={false} className="pz-cup" />
 
         <p className="prize-rise prize-eyebrow mt-3 text-xs sm:text-sm font-mono font-bold tracking-[0.5em] text-amber-300/90 uppercase" style={{ animationDelay: '.1s' }}>
           Reach for the stars
@@ -7388,7 +7388,7 @@ export default function App() {
         >
           {([
             { label: 'HOME', icon: <Home className="w-5 h-5" />, on: goHome, current: !active && !subPage && (navSection === 'home' || navSection === 'contact'), tone: 'text-amber-400' },
-            { label: 'LEADERS', icon: <Users className="w-5 h-5" />, on: goRoster, current: !!active || (!subPage && navSection === 'leaders'), tone: active ? t.text : 'text-cyan-400' },
+            { label: 'ARENAS', icon: <Users className="w-5 h-5" />, on: goRoster, current: !!active || (!subPage && navSection === 'leaders'), tone: active ? t.text : 'text-cyan-400' },
             { label: 'PASSES', icon: <Ticket className="w-5 h-5" />, on: goPasses, current: !active && !subPage && navSection === 'passes', tone: 'text-fuchsia-400' }
           ] as const).map((b) => (
             <button
