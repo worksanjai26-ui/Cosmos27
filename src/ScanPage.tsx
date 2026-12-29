@@ -628,7 +628,8 @@ export default function ScanPage() {
             >
               <ArrowLeft aria-hidden="true" /> Site
             </a>
-            {user && (
+            {/* only for an account that cannot open the portal, so it can switch to another; staff sign out in My Pass */}
+            {user && !staff && (staff === null || accessError) && (
               <button
                 onClick={() => {
                   const n = pendingCount();

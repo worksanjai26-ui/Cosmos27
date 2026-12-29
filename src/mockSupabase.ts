@@ -130,14 +130,14 @@ export const createMock = (practice = false) => {
       case 'check_registration':
         return ok({ amount: finalPrice(a.p_pass as keyof typeof PASS_BASE) * (a.p_pass === 'hackathon' ? 1 + (a.p_members as unknown[]).length : 1) });
       case 'admin_list_payments':
-        return isAdmin() ? ok(readJson<Record<string, unknown>[]>(PAY_KEY, []).map(({ shot: _shot, ...r }) => r)) : fail('Not allowed.');
+        return isAdmin() ? ok(readJson<Record<string, unknown>[]>(PAY_KEY, []).map(({ shot: _shot, ...r }) => ({ people: 1, mailed: 0, ...r }))) : fail('Not allowed.');
       case 'admin_payment_shot':
         return isAdmin() ? ok(readJson<Record<string, unknown>[]>(PAY_KEY, []).find((r) => r.id === a.p_id)?.shot ?? null) : fail('Not allowed.');
       case 'admin_review_payment': {
         if (!isAdmin()) return fail('Not allowed.');
         const note = a.p_status === 'rejected' ? a.p_note : null;
         if (a.p_status === 'rejected' && !note) return fail('Say why the payment is rejected.');
-        localStorage.setItem(PAY_KEY, JSON.stringify(readJson<Record<string, unknown>[]>(PAY_KEY, []).map((r) => (r.id === a.p_id ? { ...r, status: a.p_status, note, reviewed_by: s.user!.email, reviewed_at: new Date().toISOString() } : r))));
+        localStorage.setItem(PAY_KEY, JSON.stringify(readJson<Record<string, unknown>[]>(PAY_KEY, []).map((r) => (r.id === a.p_id ? { ...r, status: a.p_status, note, mailed: a.p_status === 'verified' ? r.mailed ?? 0 : 0, reviewed_by: s.user!.email, reviewed_at: new Date().toISOString() } : r))));
         s.passes.forEach((p) => { if (p.id === a.p_id) { p.payment = a.p_status as string; p.payment_note = note as string | null; } });
         save();
         return ok({ ok: true });
@@ -475,5 +475,11 @@ export const createMock = (practice = false) => {
     signOut: async () => { s = { user: null, profile: s.profile, passes: s.passes, events: s.events, entry: s.entry, marks: s.marks }; save(); emit(); return { error: null }; }
   };
 
-  return { rpc, from, auth } as never;
+  // the confirmation e-mail: nothing is sent, the payment is only marked as e-mailed
+  const functions = { invoke: async (_name: string, o: { body: { id: string } }) => {
+    const rows = readJson<Record<string, unknown>[]>(PAY_KEY, []);
+    localStorage.setItem(PAY_KEY, JSON.stringify(rows.map((r) => (r.id === o.body.id ? { ...r, mailed: 1 } : r))));
+    return { data: { sent: [`${s.user?.email} (practice, nothing was sent)`], failed: [] }, error: null };
+  } };
+  return { functions, rpc, from, auth } as never;
 };

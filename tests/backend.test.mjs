@@ -856,6 +856,22 @@ test('payments: checked before paying, one use per transaction ID, reviewed by a
   await rpc('admin', 'admin_review_payment', reg.id, 'verified', null);
   assert.equal((await rpc('admin', 'scan', id, 'event', 'poster', 0)).status, 'marked');
 
+  // the confirmation e-mail: admins only, approved payments only, with the same QR the person sees in My Pass
+  for (const [f, ...a] of [['admin_confirmation', reg.id], ['admin_confirmation_sent', reg.id, users.pia.id]]) await fails(rpc('pia', f, ...a), /Not allowed/);
+  for (const who of ['pia', 'admin', null]) await fails(as(who, 'select public._qr_of($1)', [users.pia.id]), /permission denied/);
+  const mail = await rpc('admin', 'admin_confirmation', reg.id);
+  assert.deepEqual([mail.pass, mail.day, mail.amount, mail.utr, mail.people.length], ['oneday', 0, 353, '123456789012', 1]);
+  const [to] = mail.people;
+  assert.deepEqual([to.name, to.email, to.optimus_id, to.leader, to.sent, to.token], ['PIA R', 'pia@x.test', id, true, false, await rpc('pia', 'qr_token')]);
+  assert.deepEqual(to.events.map((e) => e.title).sort(), ['CyberMotion Workshop', 'IPL Auction', 'Poster Presentation']);
+  const mailed = async () => { const r = (await rpc('admin', 'admin_list_payments')).find((x) => x.id === reg.id); return [r.mailed, r.people]; };
+  assert.deepEqual(await mailed(), [0, 1]);
+  await rpc('admin', 'admin_confirmation_sent', reg.id, users.pia.id);
+  assert.deepEqual(await mailed(), [1, 1]);
+  await rpc('admin', 'admin_review_payment', reg.id, 'rejected', 'Refunded');   // approved again later: it is sent again
+  await fails(rpc('admin', 'admin_confirmation', reg.id), /Approve the payment first/);
+  assert.deepEqual(await mailed(), [0, 1]);
+
   // deleting the registration removes its payment, so the ID can be entered again
   await rpc('admin', 'admin_delete_registration', reg.id);
   assert.ok((await pay('raj', '123456789012')).id);

@@ -142,11 +142,22 @@ export type PaymentRow = {
   id: string; optimus_id: string; name: string; phone: string; college: string; pass: string; day: number | null; team_name: string | null;
   amount: number; registered_at: string; utr: string | null; payer: string | null; status: PaymentState | 'none'; note: string | null;
   reviewed_by: string | null; reviewed_at: string | null;
+  people?: number; mailed?: number;   // how many are on it, and how many have had the confirmation e-mail
 };
 export const adminListPayments = () => rpc<PaymentRow[]>('admin_list_payments');
 export const adminPaymentShot = (id: string) => rpc<string | null>('admin_payment_shot', { p_id: id });
 export const adminReviewPayment = (id: string, status: PaymentState, note = '') =>
   rpc<{ ok: true }>('admin_review_payment', { p_id: id, p_status: status, p_note: note });
+/** E-mails the pass, events and QR to everyone on an approved registration (supabase/functions/send-confirmation). Those
+ *  already e-mailed are skipped unless `again`. Never throws: the approval stands whatever happens to the e-mail. */
+export const adminSendConfirmation = async (id: string, again = false): Promise<{ sent: string[]; failed: string[]; error?: string }> => {
+  try {
+    const sb = await getClient();
+    const { data, error } = await sb.functions.invoke('send-confirmation', { body: { id, again } });
+    if (error) return { sent: [], failed: [], error: 'The email sender did not answer. It may not be set up in Supabase yet.' };
+    return { sent: data?.sent ?? [], failed: data?.failed ?? [], error: data?.error };
+  } catch { return { sent: [], failed: [], error: 'The email sender could not be reached.' }; }
+};
 
 /* --------------------------- My Pass and the QR ------------------------- */
 type RemotePass = {

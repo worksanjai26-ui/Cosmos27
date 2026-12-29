@@ -114,6 +114,8 @@ create table if not exists public.payments (
   reviewed_by text,
   reviewed_at timestamptz
 );
+-- when this person was e-mailed the confirmation of this registration (supabase/functions/send-confirmation)
+alter table public.registration_members add column if not exists mailed_at timestamptz;
 alter table public.payments enable row level security;
 revoke all on public.payments from anon, authenticated;
 
@@ -532,7 +534,9 @@ begin
     select jsonb_agg(jsonb_build_object('id', r.id, 'optimus_id', p.optimus_id, 'name', p.name, 'phone', p.phone, 'college', p.college,
         'pass', r.pass, 'day', r.day, 'team_name', r.team_name, 'amount', r.amount, 'registered_at', r.created_at,
         'utr', y.utr, 'payer', y.payer, 'status', coalesce(y.status, 'none'), 'note', y.note,
-        'reviewed_by', y.reviewed_by, 'reviewed_at', y.reviewed_at) order by r.created_at desc)
+        'reviewed_by', y.reviewed_by, 'reviewed_at', y.reviewed_at,
+        'people', (select count(*) from public.registration_members m where m.registration_id = r.id),
+        'mailed', (select count(m.mailed_at) from public.registration_members m where m.registration_id = r.id)) order by r.created_at desc)
     from public.registrations r join public.profiles p on p.user_id = r.leader_id
       left join public.payments y on y.registration_id = r.id), '[]'::jsonb);
 end $$;
@@ -554,6 +558,8 @@ begin
   update public.payments set status = p_status, note = case when p_status = 'rejected' then v_note end,
     reviewed_by = public.jwt_email(), reviewed_at = now() where registration_id = p_id;
   if not found then raise exception 'This registration has no payment details.'; end if;
+  -- approved again later: the confirmation goes out again
+  if p_status <> 'verified' then update public.registration_members set mailed_at = null where registration_id = p_id; end if;
   return jsonb_build_object('ok', true);
 end $$;
 
@@ -920,19 +926,50 @@ end $$;
 -- person's account id encrypted with a key that never leaves the database, so another scanner app shows nothing about
 -- them, and the signature stops anyone making one up. Name, pass and events are looked up here, for staff only.
 -- QRs issued earlier (the readable 'COSMOS'27 PASS' text, and 'OPTIMUS27|id|expiry|codes|signature') still scan.
-create or replace function public.qr_token() returns text
+-- Internal: the QR text of one person.
+create or replace function public._qr_of(v_uid uuid) returns text
 language plpgsql security definer set search_path = public, extensions as $$
 declare
-  v_uid uuid;
   v_key text;
   v_code text;
 begin
-  select user_id into v_uid from public.profiles where user_id = auth.uid();
-  if v_uid is null then raise exception 'Get your Cosmos ID first.'; end if;
   select value into v_key from public.app_secrets where name = 'qr_key';
   -- one 16-byte block, encrypted with a key derived from qr_key (the signature uses qr_key itself)
   v_code := upper(encode(extensions.encrypt(uuid_send(v_uid), extensions.hmac('qr-code', v_key, 'sha256'), 'aes-ecb/pad:none'), 'hex'));
   return 'COSMOS27-' || v_code || '-' || upper(substr(encode(extensions.hmac('COSMOS27-' || v_code, v_key, 'sha256'), 'hex'), 1, 20));
+end $$;
+
+create or replace function public.qr_token() returns text
+language plpgsql security definer set search_path = public as $$
+begin
+  if not exists (select 1 from public.profiles where user_id = auth.uid()) then raise exception 'Get your Cosmos ID first.'; end if;
+  return public._qr_of(auth.uid());
+end $$;
+
+-- What the confirmation e-mail of an approved registration says, for each person on it (a team: every member).
+create or replace function public.admin_confirmation(p_id uuid) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare v jsonb;
+begin
+  if not public.is_admin() then raise exception 'Not allowed.'; end if;
+  select jsonb_build_object('pass', r.pass, 'day', r.day, 'team_name', r.team_name, 'amount', y.amount, 'utr', y.utr, 'people', (
+      select jsonb_agg(jsonb_build_object('user_id', p.user_id, 'name', p.name, 'email', p.email, 'optimus_id', p.optimus_id,
+          'token', public._qr_of(p.user_id), 'leader', p.user_id = r.leader_id, 'sent', m.mailed_at is not null,
+          'events', coalesce((select jsonb_agg(jsonb_build_object('title', e.title, 'kind', e.kind, 'day', e.day) order by e.day, e.id)
+            from public.bookings b join public.events e on e.id = b.event_id where b.registration_id = r.id and b.user_id = p.user_id), '[]'::jsonb))
+        order by p.user_id <> r.leader_id, p.name)
+      from public.registration_members m join public.profiles p on p.user_id = m.user_id where m.registration_id = r.id))
+    into v from public.registrations r join public.payments y on y.registration_id = r.id where r.id = p_id and y.status = 'verified';
+  if v is null then raise exception 'Approve the payment first.'; end if;
+  return v;
+end $$;
+
+create or replace function public.admin_confirmation_sent(p_id uuid, p_user uuid) returns jsonb
+language plpgsql security definer set search_path = public as $$
+begin
+  if not public.is_admin() then raise exception 'Not allowed.'; end if;
+  update public.registration_members set mailed_at = now() where registration_id = p_id and user_id = p_user;
+  return jsonb_build_object('ok', true);
 end $$;
 
 -- Internal: turns a scanned QR (or a typed ID, the manual fallback) into a profile.
@@ -1391,6 +1428,8 @@ grant execute on function
   public.admin_list_payments(),
   public.admin_payment_shot(uuid),
   public.admin_review_payment(uuid, text, text),
+  public.admin_confirmation(uuid),
+  public.admin_confirmation_sent(uuid, uuid),
   public.admin_delete_registration(uuid),
   public.qr_token(),
   public.scan(text, text, text, int, boolean),

@@ -1,8 +1,9 @@
 /* Admin panel, Payments: every registration with what the participant entered about the payment (UPI transaction ID, name on
-   the account, screenshot). Compare them with the bank's own record, then approve or reject. A rejected pass stops working. */
+   the account, screenshot). Compare them with the bank's own record, then approve or reject. A rejected pass stops working.
+   Approving also e-mails everyone on the registration their pass, events and QR. */
 import { useEffect, useState } from 'react';
-import { Check, Image as ImageIcon, RotateCcw, Search, X } from 'lucide-react';
-import { adminListPayments, adminPaymentShot, adminReviewPayment, backendError, type PaymentRow } from './backend';
+import { Check, Image as ImageIcon, Mail, RotateCcw, Search, X } from 'lucide-react';
+import { adminListPayments, adminPaymentShot, adminReviewPayment, adminSendConfirmation, backendError, type PaymentRow } from './backend';
 import { tell } from './formKit';
 import { Choose } from './Choose';
 import { Note } from './Note';
@@ -26,10 +27,23 @@ function PaymentCard({ r, onChanged }: { r: PaymentRow; onChanged: () => void })
     setBusy(true);
     adminPaymentShot(r.id).then((s) => { if (s) setShot(s); else tell({ ok: false, text: 'There is no screenshot for this payment.' }); }, (e) => tell({ ok: false, text: backendError(e) })).finally(() => setBusy(false));
   };
+  // the text of the message after an e-mail; `lead` says what else was done
+  const email = async (lead: string, again = false) => {
+    const { sent, failed, error } = await adminSendConfirmation(r.id, again);
+    const to = sent.length === 1 ? sent[0] : `${sent.length} people`;
+    if (error || failed.length) tell({ ok: false, text: `${lead}${sent.length ? `Email sent to ${to}. ` : ''}${failed.length ? `Not sent to ${failed.join(', ')}. ` : 'The email was not sent. '}${error ?? 'Press Send email to try again.'}` });
+    else tell({ ok: true, text: `${lead}${sent.length ? `Email sent to ${to}.` : 'Everyone has already been emailed.'}` });
+    onChanged();
+  };
   const decide = (status: PaymentState, note = '') => {
     setBusy(true);
     adminReviewPayment(r.id, status, note).then(
-      () => { tell({ ok: true, text: `${r.name}: payment ${status === 'verified' ? 'approved' : 'rejected'}.` }); setWhy(null); onChanged(); },
+      () => {
+        setWhy(null);
+        if (status === 'verified') return email(`${r.name}: payment approved. `);
+        tell({ ok: true, text: `${r.name}: payment rejected.` });
+        onChanged();
+      },
       (e) => tell({ ok: false, text: backendError(e) })
     ).finally(() => setBusy(false));
   };
@@ -51,11 +65,13 @@ function PaymentCard({ r, onChanged }: { r: PaymentRow; onChanged: () => void })
           <div><dt className="inline text-slate-400">Paid from: </dt><dd className="inline font-bold">{r.payer}</dd></div>
           <div><dt className="inline text-slate-400">Entered: </dt><dd className="inline">{new Date(r.registered_at).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}</dd></div>
           {r.reviewed_by && <div><dt className="inline text-slate-400">Checked by: </dt><dd className="inline break-all">{r.reviewed_by}</dd></div>}
+          {r.status === 'verified' && r.people != null && <div><dt className="inline text-slate-400">Confirmation email: </dt><dd className="inline font-bold">{r.mailed === r.people ? 'Sent' : r.mailed ? `Sent to ${r.mailed} of ${r.people}` : 'Not sent'}</dd></div>}
           {r.note && <div className="sm:col-span-2"><dt className="inline text-slate-400">Reason: </dt><dd className="inline">{r.note}</dd></div>}
         </dl>
         <div className="flex flex-wrap gap-2">
           <button type="button" onClick={view} disabled={busy} aria-expanded={!!shot} className={`${key} bg-slate-800 text-slate-200 hover:text-white`}><ImageIcon className="w-4 h-4" />{shot ? 'Hide screenshot' : 'View screenshot'}</button>
-          {r.status !== 'verified' && <button type="button" onClick={() => decide('verified')} disabled={busy} className={`${key} bg-emerald-400 text-black`}><Check className="w-4 h-4" />Approve</button>}
+          {r.status !== 'verified' && <button type="button" onClick={() => decide('verified')} disabled={busy} className={`${key} bg-emerald-400 text-black`}><Check className="w-4 h-4" />{busy ? 'Please wait…' : 'Approve'}</button>}
+          {r.status === 'verified' && r.people != null && <button type="button" onClick={() => { setBusy(true); email(`${r.name}: `, r.mailed === r.people).finally(() => setBusy(false)); }} disabled={busy} className={`${key} bg-slate-800 text-slate-200 hover:text-white`}><Mail className="w-4 h-4" />{r.mailed === r.people ? 'Send email again' : 'Send email'}</button>}
           {r.status !== 'rejected' && why === null && <button type="button" onClick={() => { setWhy(''); setBad(false); }} disabled={busy} className={`${key} bg-slate-800 text-rose-300 hover:text-rose-200`}><X className="w-4 h-4" />Reject</button>}
         </div>
         {why !== null && (
@@ -89,7 +105,7 @@ export default function PaymentsTab() {
   const of = (s: PaymentRow['status']) => rows.filter((r) => r.status === s);
   return (
     <div className="space-y-5 max-w-4xl">
-      <p className="text-sm text-slate-300">Compare each transaction ID and amount with the bank's own record before approving: a screenshot can be faked. The Excel file in Registrations has a Payments sheet to send to the accounts office.</p>
+      <p className="text-sm text-slate-300">Compare each transaction ID and amount with the bank's own record before approving: a screenshot can be faked. Approving emails the participant (every member, for a team) their pass, events and QR. The Excel file in Registrations has a Payments sheet to send to the accounts office.</p>
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         {(['pending', 'verified', 'rejected', 'none'] as const).map((s) => (
           <div key={s} className="p-4 rounded-xl bg-slate-900 border border-slate-800">

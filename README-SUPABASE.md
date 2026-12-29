@@ -97,6 +97,23 @@ Event ids: `hackathon`, `paper`, `project`, `poster`, `presentation-4`, `worksho
   Pictures are shrunk in the browser before saving. They are stored in the `event_overrides` table
   (`site:guests`, `site:sponsors`), so no extra setup is needed.
 
+## Confirmation e-mails
+
+Approving a payment (admin panel, **Payments**) e-mails everyone on the registration their pass, events and entry QR.
+The sender is the Edge Function in `supabase/functions/send-confirmation/index.ts`. Set it up once:
+
+1. Run `supabase/schema.sql` in the SQL Editor.
+2. In the Google account that will send the e-mails, turn on 2-Step Verification and create an app password at
+   <https://myaccount.google.com/apppasswords>.
+3. Supabase > **Edge Functions** > **Secrets**: add `GMAIL_USER` (the address) and `GMAIL_APP_PASSWORD` (the 16 letters).
+   Never put them in the website, in GitHub or in a chat.
+4. Supabase > **Edge Functions** > **Deploy a new function** > **Via Editor**: name it exactly `send-confirmation`, replace
+   the sample with the whole `index.ts` file and deploy. In its settings turn **Verify JWT** off: the function asks the
+   database with the caller's own sign-in, which answers admins only.
+
+Gmail limits a normal account to about 500 e-mails a day. A failed e-mail never undoes an approval: the payment shows
+"Not sent" with a **Send email** button.
+
 ## Settings you may want to change
 
 - **Make the gate scan compulsory for events.** By default an event scan without a gate check-in is accepted with
