@@ -3,19 +3,24 @@
  *  paying account and a screenshot. Nothing here proves a payment; an admin checks it against the bank's
  *  record (admin panel, Payments). Who is paid: PAYEE in schedule.ts.
  * ------------------------------------------------------------------ */
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type MouseEvent } from 'react';
 import QRCode from 'qrcode';
-import { Copy, Download, ImageUp } from 'lucide-react';
+import { Download, ImageUp } from 'lucide-react';
 import { PAYEE } from './schedule';
 
 export type PaymentDetails = { utr: string; payer: string; shot: string };
+
+// How long the QR can be seen, once per booking window: the time (`ends`) is kept by App.tsx, so going back or changing
+// the pass does not restart it. The form below stays open after that: someone who paid in the last seconds must still be
+// able to send their details. A QR that was saved or already opened in an app cannot be switched off from here.
+export const QR_MS = 7 * 60 * 1000;
 
 const upiQuery = (amount: number, note: string) =>
   `pa=${PAYEE.upi}&pn=${encodeURIComponent(PAYEE.name)}${PAYEE.mc ? `&mc=${PAYEE.mc}` : ''}&am=${amount.toFixed(2)}&cu=INR&tn=${encodeURIComponent(note)}`;
 
 /* These buttons are shown only for a business UPI ID (PAYEE.mc). Payment apps refuse a payment that a website's link
-   starts to a personal UPI ID ("You've exceeded the bank limit"), while the same payment scanned or typed in the app goes
-   through: for a personal ID, phones get steps to pay from inside the app instead.
+   starts to a personal UPI ID ("You've exceeded the bank limit"), while the same payment scanned in the app goes through:
+   for a personal ID, phones save the QR and open it from the app's scanner instead. The page never shows the ID itself.
    A plain upi:// link lets the phone choose the app: Android opens the one set as "Always", an iPhone picks one without
    asking (often WhatsApp). So each button asks for its own app: by package on Android, by the app's own link on an iPhone. */
 const UPI_APPS = [
@@ -26,6 +31,17 @@ const UPI_APPS = [
 const IPHONE = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
 const appLink = (app: (typeof UPI_APPS)[number], query: string) =>
   IPHONE ? `${app.ios}?${query}` : `intent://pay?${query}#Intent;scheme=upi;package=${app.pkg};end`;
+
+/* An iPhone puts a downloaded picture in Files, where payment apps do not look. Its share sheet has "Save Image", which
+   puts it in Photos. Everywhere else the plain download is enough (Android's gallery shows it). */
+const QR_FILE = 'cosmos27-payment-qr.png';
+const saveQr = (e: MouseEvent, qr: string) => {
+  if (!IPHONE || !navigator.canShare) return;
+  const file = new File([Uint8Array.from(atob(qr.split(',')[1]), (c) => c.charCodeAt(0))], QR_FILE, { type: 'image/png' });
+  if (!navigator.canShare({ files: [file] })) return;
+  e.preventDefault();
+  navigator.share({ files: [file] }).catch(() => {});   // closing the sheet is not an error
+};
 
 // The screenshot, made small in the browser: still easy to read, but a fraction of the phone's file.
 // The server takes at most 400,000 characters.
@@ -49,14 +65,24 @@ const shrinkShot = async (file: File): Promise<string> => {
   throw new Error('This picture could not be made small enough. Please try another screenshot.');
 };
 
-export default function PaymentStep({ amount, note, busy, onBack, onDone }: {
-  amount: number; note: string; busy: boolean; onBack: () => void; onDone: (d: PaymentDetails) => void;
+export default function PaymentStep({ amount, note, ends, busy, onBack, onDone }: {
+  amount: number; note: string; ends: number; busy: boolean; onBack: () => void; onDone: (d: PaymentDetails) => void;
 }) {
   const [qr, setQr] = useState('');
   const [utr, setUtr] = useState(''), [utr2, setUtr2] = useState(''), [payer, setPayer] = useState(''), [shot, setShot] = useState('');
   const [shotError, setShotError] = useState(''), [reading, setReading] = useState(false);
-  const [tried, setTried] = useState(false), [copied, setCopied] = useState(false);
+  const [tried, setTried] = useState(false);
   const form = useRef<HTMLFormElement>(null);
+  // counted from the clock, not by ticks: phones pause this page while the payment app is open
+  const [left, setLeft] = useState(() => Math.max(0, ends - Date.now()));
+  useEffect(() => {
+    const tick = () => setLeft(Math.min(QR_MS, Math.max(0, ends - Date.now())));
+    tick();
+    const t = window.setInterval(tick, 500);
+    document.addEventListener('visibilitychange', tick);
+    return () => { window.clearInterval(t); document.removeEventListener('visibilitychange', tick); };
+  }, [ends]);
+  const over = left <= 0, secs = Math.ceil(left / 1000), clock = `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`;
   const query = upiQuery(amount, note), link = `upi://pay?${query}`, price = '₹' + amount.toLocaleString('en-IN');
   useEffect(() => {
     let on = true;
@@ -94,41 +120,44 @@ export default function PaymentStep({ amount, note, busy, onBack, onDone }: {
     try { setShot(await shrinkShot(file)); } catch (e) { setShot(''); setShotError((e as Error).message); }
     setReading(false);
   };
-  const copy = () => navigator.clipboard?.writeText(PAYEE.upi).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1800); }, () => {});
 
   return (
     <form ref={form} className="ps" onSubmit={submit} noValidate>
       <div className="reg-band">
         <p>Payment</p>
         <h3>Pay {price}</h3>
-        <span>Pay with any UPI app, then fill in the details below to get your pass.</span>
+        <span>{over ? 'The time to pay has ended.' : 'Pay with any UPI app, then fill in the details below to get your pass.'}</span>
       </div>
       <div className="rd-cols">
         <div className="reg-tk">
           <div className="reg-tk-top ps-qr">
-            <small>Scan to pay</small>
+            <small>{over ? 'Payment time ended' : 'Scan to pay'}</small>
             <b>{PAYEE.name}</b>
-            {qr ? <img src={qr} alt={`UPI QR code to pay ${price} to ${PAYEE.name}`} /> : <div className="ps-qr-wait" />}
+            {over ? <div className="ps-qr-wait ps-over">
+              <p role="alert"><b>7 minutes are over</b>Not paid yet? Close this window, click Register again and fill in your details again.</p>
+              <p><strong>Already paid?</strong> Do not pay again. Fill in the payment details below.</p>
+            </div> : <>
+              {qr ? <img src={qr} alt={`UPI QR code to pay ${price} to ${PAYEE.name}`} /> : <div className="ps-qr-wait" />}
+              <p className={`ps-clock ${secs <= 60 ? 'is-low' : ''}`}>Pay within <b role="timer">{clock}</b></p>
+            </>}
           </div>
           <div className="reg-tk-low ps-how">
             <dl>
               <div><dt>Amount</dt><dd>{price}</dd></div>
-              <div><dt>UPI ID</dt><dd><button type="button" className="ps-copy" onClick={copy} aria-label={`Copy UPI ID ${PAYEE.upi}`}>{copied ? 'Copied' : PAYEE.upi}<Copy aria-hidden="true" /></button></dd></div>
             </dl>
-            {PAYEE.mc ? <div className="ps-apps" role="group" aria-label="Pay with an app on this phone">
+            {over ? null : PAYEE.mc ? <div className="ps-apps" role="group" aria-label="Pay with an app on this phone">
               <p>Pay with an app on this phone</p>
               {UPI_APPS.map((a) => <a key={a.name} className="ps-app" href={appLink(a, query)}>{a.name}</a>)}
               <a className="ps-app ps-app-any" href={link}>Other UPI app</a>
             </div> : <div className="ps-apps ps-steps">
               <p>Paying on this phone?</p>
               <ol>
-                <li>Copy the UPI ID.</li>
-                <li>Open Google Pay, PhonePe or any UPI app and choose to pay a UPI ID.</li>
-                <li>Paste it, check the name <b>{PAYEE.name}</b> and pay exactly <b>{price}</b>.</li>
+                <li>Save the QR to your phone{IPHONE && <>: tap <b>Save QR</b>, then <b>Save Image</b></>}.</li>
+                <li>Open Google Pay, PhonePe or any UPI app, open its scanner and choose the saved QR from your photos.</li>
+                <li>Check the name <b>{PAYEE.name}</b> and the amount <b>{price}</b>, then pay.</li>
                 <li>Come back here and fill in the details below.</li>
               </ol>
-              <button type="button" className="ps-app" onClick={copy}><Copy aria-hidden="true" />{copied ? 'UPI ID copied' : 'Copy UPI ID'}</button>
-              {qr && <a className="ps-app ps-app-any" href={qr} download="cosmos27-payment-qr.png"><Download aria-hidden="true" />Save QR</a>}
+              {qr && <a className="ps-app ps-save" href={qr} download={QR_FILE} onClick={(e) => saveQr(e, qr)}><Download aria-hidden="true" />Save QR</a>}
             </div>}
           </div>
         </div>

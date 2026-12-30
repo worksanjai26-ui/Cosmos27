@@ -62,7 +62,7 @@ import { EVENT_SCHEDULE, KIND_LABEL, PASS_QUOTA, passLabel, type EventKind, type
 import { Magnetic } from './magnetic';
 import EventStage, { Stage3D, fetchStills } from './EventStage';
 import PaymentPanel from './PaymentPanel';
-import PaymentStep, { type PaymentDetails } from './PaymentStep';
+import PaymentStep, { QR_MS, type PaymentDetails } from './PaymentStep';
 import { SeatsBadge, registrationsClosed, regKind, useSiteStatus } from './Seats';
 import { pageSwitched, spaceWarm, view } from './pageSwitch';
 import { COSMOS_LOGO, ARENA_COLORS, COSMOS_LOGO_SM, PillButton, Planet, WorldPlanet, warmPlanets, planetFlight, cosmosCursorCss, type ArenaKey } from './cosmos';
@@ -5760,6 +5760,8 @@ export default function App() {
   const [toPay, setToPay] = useState<{ booking: BookingInput; amount: number } | null>(null);
   const toPayRef = useRef(toPay);
   toPayRef.current = toPay;
+  // when the payment QR goes away: set the first time it is shown, and only closing the booking window clears it
+  const payEnds = useRef(0);
   const [paid, setPaid] = useState(false), [paying, setPaying] = useState(false);
 
   /* ---- content from the admin panel ---- */
@@ -5803,7 +5805,7 @@ export default function App() {
     remoteAnnouncements().then((a) => setAnnouncements(a.filter((x) => x.active)), () => {});
   }, [backendOn]);
 
-  const [formData, setFormData] = useState({
+  const blankForm = {
     pass: 'hackathon' as PassId,
     day: 0,
     picks: {} as Record<string, string[]>,   // events booked up front, kept for each pass (and each day of the One-Day pass)
@@ -5811,7 +5813,13 @@ export default function App() {
     teamName: '',
     // Members 2–4 of a hackathon team (3 or 4 in all), added by Cosmos ID + name. The leader is the signed-in user.
     members: [{ id: '', name: '' }, { id: '', name: '' }, { id: '', name: '' }]
-  });
+  };
+  const [formData, setFormData] = useState(blankForm);
+  // closing the window ends its payment time; when that had run out, the next booking starts from an empty form
+  useEffect(() => {
+    if (!isRegisterOpen && payEnds.current && Date.now() >= payEnds.current) setFormData(blankForm);
+    payEnds.current = 0;
+  }, [isRegisterOpen]);   // eslint-disable-line react-hooks/exhaustive-deps
   // Changing the pass or the day shows that choice's own events, so going back finds everything as it was left.
   const pickKey = formData.pass === 'oneday' ? `oneday-${formData.day}` : formData.pass;
   const pickedEvents = formData.picks[pickKey] ?? [];
@@ -6373,7 +6381,11 @@ export default function App() {
       // (An older database has no payments yet: the booking is then made straight away, as before.)
       const go = async () => {
         if (!siteStatus.payments) siteStatus.payments = !!(await fetchSiteStatus()).payments;
-        if (siteStatus.payments) setToPay({ booking, amount: (await checkRegistration(booking)).amount });
+        if (siteStatus.payments) {
+          const { amount } = await checkRegistration(booking);
+          payEnds.current ||= Date.now() + QR_MS;
+          setToPay({ booking, amount });
+        }
         else { await submitRegistration(booking); setRegisterSuccess(true); }
       };
       go().catch((err) => notify(backendError(err))).finally(() => { submittingRef.current = false; });
@@ -7042,7 +7054,7 @@ export default function App() {
                 </div>
               </div>
             ) : toPay ? (
-              <PaymentStep amount={toPay.amount} note={`COSMOS27 ${profile?.id ?? ''}`} busy={paying} onBack={() => setToPay(null)} onDone={sendPayment} />
+              <PaymentStep amount={toPay.amount} note={`COSMOS27 ${profile?.id ?? ''}`} ends={payEnds.current} busy={paying} onBack={() => setToPay(null)} onDone={sendPayment} />
             ) : !registerSuccess ? (
               <form onSubmit={handleRegisterSubmit} noValidate onWheel={passWheel} className={`reg-form ${passPicked ? '' : 'is-first'}`}>
                 {/* the band across the top, in the chosen pass's colour, as on the printed passes */}
