@@ -64,6 +64,17 @@ sent again until the server has it, even after a reload. If the server refuses i
    - Live: on GitHub, *Settings > Secrets and variables > Actions > Variables > New repository variable* for
      `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`, then run the *Deploy to GitHub Pages* workflow.
 
+## Hide the Supabase address on Google's sign-in page
+
+Without this, Google's page says "to continue to `<project-ref>.supabase.co`". With it, people go straight to Google and
+come back to this site, so Google names the site's address instead. Do the steps in this order:
+
+1. Google Cloud > *APIs & Services > Credentials* > the OAuth client used in Supabase. Under *Authorized redirect URIs*
+   **add** (keep the Supabase one) `https://cosmos27.vercel.app/`, `https://worksanjai26-ui.github.io/Cosmos27/` and
+   `http://localhost:5178/`. They must match exactly, with the last slash and the capital C.
+2. Set `VITE_GOOGLE_CLIENT_ID` to that client's ID: a GitHub repository variable, a Vercel environment variable, and
+   `.env.local` for this computer. Then deploy again. Leave it empty to go back to signing in through Supabase.
+
 ## Staff: admins, coordinators, gate desk
 
 Access is by verified Google e-mail, kept in the `staff` table. The two admins

@@ -7,7 +7,8 @@
  *  The admin list below is just a hint for the UI: the database checks the signed-in Google
  *  account again on every request.
  * ------------------------------------------------------------------ */
-import { BACKEND_ENABLED, getClient, rememberReturnHash, setRemember } from './supabase';
+import { BACKEND_ENABLED, MOCK, getClient, rememberReturnHash, setRemember } from './supabase';
+import { directSignInReady, startDirectSignIn } from './googleDirect';
 import type { Profile, MemberCheck } from './identity';
 import type { Registration, Announcement, Overrides } from './adminData';
 import type { MyPassData, PaymentState } from './schedule';
@@ -40,7 +41,9 @@ export const signInWithGoogle = async (remember = true) => {
   const sb = await getClient();
   setRemember(remember);
   rememberReturnHash();
-  // A full-page sign-in works on every phone browser (popups are often blocked). Google returns to the site root.
+  // Straight to Google, so its page names this site and not the Supabase address (src/googleDirect.ts).
+  if (!MOCK && directSignInReady()) return startDirectSignIn();
+  // Otherwise through Supabase. A full-page sign-in works on every phone browser (popups are often blocked). Google returns to the site root.
   const { error } = await sb.auth.signInWithOAuth({
     provider: 'google',
     options: { redirectTo: window.location.origin + window.location.pathname, queryParams: { prompt: 'select_account' } }

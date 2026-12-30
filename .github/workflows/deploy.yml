@@ -31,6 +31,8 @@ jobs:
           # by row-level security (supabase/schema.sql). Leave them unset and the site runs in demo mode.
           VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
           VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
+          # Optional: sign in with Google directly (README-SUPABASE.md, "Hide the Supabase address").
+          VITE_GOOGLE_CLIENT_ID: ${{ vars.VITE_GOOGLE_CLIENT_ID }}
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist

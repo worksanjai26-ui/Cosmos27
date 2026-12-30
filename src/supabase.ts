@@ -11,6 +11,7 @@
  *  download it and the entry screen is not slowed down.
  * ------------------------------------------------------------------ */
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { backFromGoogle, finishDirectSignIn } from './googleDirect';
 
 const env = import.meta.env;
 const URL_ = env.VITE_SUPABASE_URL as string | undefined;
@@ -19,7 +20,7 @@ const KEY = env.VITE_SUPABASE_ANON_KEY as string | undefined;
 // On the dev server with no Supabase keys, a fake backend (src/mockSupabase.ts) stands in so every screen can be
 // tried without a project. `?nomock` turns it off (plain browser-only demo). It is never part of a production build.
 // `?mock` asks for it even when there are keys, so the test bar never touches the real data.
-const MOCK = import.meta.env.DEV && (!(URL_ && KEY) || new URLSearchParams(window.location.search).has('mock')) && !new URLSearchParams(window.location.search).has('nomock');
+export const MOCK = import.meta.env.DEV && (!(URL_ && KEY) || new URLSearchParams(window.location.search).has('mock')) && !new URLSearchParams(window.location.search).has('nomock');
 
 // The practice accounts are only offered when they are asked for with `?mock`: otherwise SIGN IN WITH GOOGLE means Google.
 const PRACTICE = MOCK && new URLSearchParams(window.location.search).has('mock');
@@ -51,17 +52,22 @@ let clientPromise: Promise<SupabaseClient> | null = null;
 export const getClient = (): Promise<SupabaseClient> => {
   if (!BACKEND_ENABLED) return Promise.reject(new Error('The backend is not configured'));
   if (MOCK) return (clientPromise ??= import('./mockSupabase').then((m) => m.createMock(PRACTICE)));
-  clientPromise ??= import('@supabase/supabase-js').catch((e) => { clientPromise = null; throw e; }).then(({ createClient }) =>
+  clientPromise ??= import('@supabase/supabase-js').catch((e) => { clientPromise = null; throw e; }).then(async ({ createClient }) => {
     // PKCE returns "?code=" instead of putting tokens in the URL hash, which this site uses for its pages.
-    createClient(URL_!, KEY!, { auth: { flowType: 'pkce', persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, storage } })
-  );
+    const sb = createClient(URL_!, KEY!, { auth: { flowType: 'pkce', persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, storage } });
+    // Just back from Google: finish the sign-in first, so no page sees the visitor as signed out for a moment.
+    await finishDirectSignIn(sb);
+    return sb;
+  });
   return clientPromise;
 };
 
 /* Google sends the visitor back to the site root; this remembers which page (#mypass, #admin, #scan) they came from. */
 const RETURN_KEY = 'optimus27.returnHash';
 export const rememberReturnHash = () => {
-  try { sessionStorage.setItem(RETURN_KEY, window.location.hash); } catch { /* storage blocked */ }
+  try { // /admin and /scan opened by path: Google returns to the site root, so note them as their # page
+    const path = /\/(admin|scan)\/*$/.exec(window.location.pathname);
+    sessionStorage.setItem(RETURN_KEY, window.location.hash || (path ? '#' + path[1] : '')); } catch { /* storage blocked */ }
 };
 /** Call before the app renders: puts the page hash back after the Google round trip. */
 export const restoreReturnHash = () => {
@@ -69,7 +75,7 @@ export const restoreReturnHash = () => {
     const back = sessionStorage.getItem(RETURN_KEY);
     if (!back) return;
     sessionStorage.removeItem(RETURN_KEY);
-    if (/[?&](code|error)=/.test(window.location.search) && !window.location.hash) {
+    if ((backFromGoogle() || /[?&](code|error)=/.test(window.location.search)) && !window.location.hash) {
       history.replaceState(null, '', window.location.pathname + window.location.search + back);
     }
   } catch { /* storage blocked */ }

@@ -8,9 +8,15 @@
       if (window.matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 900) document.documentElement.classList.add('phone');
       // Straight onto the site, without the launch page: back from Google sign-in, or already in (this tab). Everyone else
       // gets the full loading screen, signed in or not (src/siteSwitch.ts, peekSkipGate, reads it)
+      // Back from Google's own sign-in: its answer comes in the address after "#". Take it out of the address at once
+      // (it must not stay in the history or be read as a page name); src/googleDirect.ts uses it.
+      if (/[#&](id_token|error)=/.test(location.hash) && /[#&]state=/.test(location.hash)) {
+        window.__googleReturn = location.hash.slice(1);
+        history.replaceState(null, '', location.pathname + location.search);
+      }
       window.__straightIn = (function () {
         try {
-          return /[?&](code|error)=/.test(location.search) || sessionStorage.getItem('optimus27.entered') === '1';
+          return !!window.__googleReturn || /[?&](code|error)=/.test(location.search) || sessionStorage.getItem('optimus27.entered') === '1';
         } catch (e) { return false; }
       })();
     </script>
