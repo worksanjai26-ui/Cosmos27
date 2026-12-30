@@ -155,7 +155,8 @@ Drop glTF models into `public/models/` as `supernova-car.glb`, `nebula-car.glb` 
 
 ## Admin panel
 
-Open `/#admin` (or `/admin` on the dev server) and **sign in with Google**. Only accounts in the `staff` table with
+Sign in with Google on **My Pass** on a laptop, then open **Admin panel** there (or `/#admin`). For anyone else that
+address opens the home page. In maintenance mode sign in at `/#scan` first, then open `/#admin`. Only accounts in the `staff` table with
 the `admin` role get in (the two organisers are added by `supabase/schema.sql`), and the database checks that again
 on every request; there is no password in the site. It lists registrations (search, filter, delete), announcements
 and event edits, and exports everything to **Excel (.xlsx)**: participants, a sheet per pass, gate entry and event

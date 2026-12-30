@@ -5,7 +5,7 @@ import Maintenance from './Maintenance';
 import LaptopOnly from './LaptopOnly';
 import { LAPTOP } from './phone';
 import { SKY_STILL } from './Space';
-import { BACKEND_ENABLED, fetchSiteStatus } from './backend';
+import { BACKEND_ENABLED, adminSignedIn, fetchSiteStatus } from './backend';
 import { restoreReturnHash } from './supabase';
 import { SITE_EVENT, PAGE_EVENT, SKIP_GATE_KEY, siteStatus, STAFF_VIEW_KEY } from './siteSwitch';
 import './index.css';
@@ -26,6 +26,8 @@ restoreReturnHash();
 
 // The admin panel and the scanner are not linked from the site; open /admin or /scan (or /#admin and /#scan on
 // hosts without SPA rewrites, which is the reliable URL on GitHub Pages, served under a sub-path). Laptops only.
+// The admin address opens the site unless an admin is already signed in (mayOpenAdmin): they sign in on My Pass, or on
+// the scanner page while maintenance mode hides My Pass.
 const AdminPage = lazy(() => import('./AdminPage'));
 const ScanPage = lazy(() => import('./ScanPage'));
 // On this computer only (never in the published site): one-click practice sign-ins for the admin panel and the scanner.
@@ -70,11 +72,27 @@ const Cover = () => (
   </div>
 );
 
+// With no answer from the server, only a tab where an admin was already in goes on (the panel then says what is wrong).
+const mayOpenAdmin = async () => {
+  if (!LAPTOP || !BACKEND_ENABLED) return false;
+  try { return await Promise.race([adminSignedIn(), new Promise<never>((_, no) => setTimeout(no, 8000))]); }
+  catch { try { return sessionStorage.getItem(STAFF_VIEW_KEY) === '1'; } catch { return false; } }
+};
+
 let shown: Page | null = null;
 let showSeq = 0;
 const show = async (page: Page) => {
   if (page === shown) return;
   const seq = ++showSeq;
+  if (page === 'admin') {
+    const allowed = await mayOpenAdmin();
+    if (seq !== showSeq || pageOf() !== 'admin') return;   // left again meanwhile
+    if (!allowed) {
+      history.replaceState(null, '', base + '/' + window.location.search);
+      page = 'site';
+      if (shown === 'site') return;
+    }
+  }
   // coming back to the site from the scanner or the admin panel: straight in, no loading or ENTER screen
   if (shown && page === 'site') {
     try { sessionStorage.setItem(SKIP_GATE_KEY, '1'); } catch { /* storage blocked */ }

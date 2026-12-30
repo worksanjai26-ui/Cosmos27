@@ -100,7 +100,8 @@ Event ids: `hackathon`, `paper`, `project`, `poster`, `presentation-4`, `worksho
 
 - **Scanner:** `https://worksanjai26-ui.github.io/cosmos27/#scan`. Open it on a laptop (it does not open on phones), sign in with the staff Google
   account, choose *Gate entry* or *Event* (and the event), pick the day, and press *Start scanning*.
-- **Admin panel:** `https://worksanjai26-ui.github.io/cosmos27/#admin`. The **EXCEL** button downloads one workbook:
+- **Admin panel:** `https://worksanjai26-ui.github.io/cosmos27/#admin`, once signed in as an admin on
+  **My Pass** (or on the scanner page in maintenance mode); for anyone else it opens the home page. The **EXCEL** button downloads one workbook:
   Participants, a sheet per pass, **Gate Entry** and one sheet per event.
 - **Chief guests and sponsors:** the **GUESTS & SPONSORS** tab of the admin panel. Add each guest (photo, name,
   designation, label such as Chief Guest) and each sponsor (logo, name, tier, optional website), reorder them and

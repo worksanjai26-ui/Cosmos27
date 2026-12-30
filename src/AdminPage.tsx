@@ -11,7 +11,7 @@ import Maintenance from './Maintenance';
 import PaymentsTab from './PaymentsTab';
 import { Registration, Announcement, Overrides, VisitStats, getVisitStats } from './adminData';
 import {
-  BACKEND_ENABLED, AuthUser, watchUser, signInWithGoogle, signOutUser, backendError,
+  BACKEND_ENABLED, AuthUser, watchUser, signOutUser, backendError,
   adminListRegistrations, adminListProfiles, adminListAttendance, adminDeleteRegistration,
   AttendanceRow, remoteOverrides, remoteSaveOverride, remoteDeleteOverride,
   remoteAnnouncements, remoteAddAnnouncement, remoteSetAnnouncementActive, remoteDeleteAnnouncement,
@@ -92,31 +92,6 @@ function Shell({ children, onSignOut }: { children: React.ReactNode; onSignOut?:
       </header>
       <main className="max-w-7xl mx-auto px-4 py-8">{children}</main>
       <GoTop />
-    </div>
-  );
-}
-
-/* ============================== LOGIN ============================= */
-// There is no password anywhere in this site. Admins sign in with their Google account; whether that
-// account may see anything is decided by the server (row-level security in supabase/schema.sql).
-function Login() {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  const go = () => {
-    setBusy(true);
-    setError('');
-    signInWithGoogle().catch((e) => setError(backendError(e))).finally(() => setBusy(false));
-  };
-  return (
-    <div className="max-w-sm mx-auto mt-16 p-6 rounded-2xl bg-slate-900 border border-amber-500/50 shadow-[0_0_45px_rgba(200,215,255,0.15)] space-y-4">
-      <div className="space-y-1">
-        <h1 className="text-xl font-black tracking-wide uppercase">Admin sign in</h1>
-        <p className="text-xs text-slate-400">Restricted to COSMOS'27 organisers.</p>
-      </div>
-      {error && <Note>{error}</Note>}
-      <button onClick={go} disabled={busy} className="w-full py-3 rounded-xl bg-white text-slate-900 text-xs font-black tracking-widest disabled:opacity-60 flex items-center justify-center gap-2">
-        <span className="text-base leading-none">G</span> {busy ? 'OPENING GOOGLE…' : 'SIGN IN WITH GOOGLE'}
-      </button>
     </div>
   );
 }
@@ -1966,6 +1941,9 @@ export default function AdminPage() {
     markEntered();   // later loads in this tab show the short loading cover
   }, []);
   useEffect(() => watchUser((u) => { setUser(u); setReady(true); }), []);
+  // There is no sign-in here: signed out, the address opens the site (main.tsx), and signing out goes there too.
+  // Admins sign in on My Pass; what an account may see is decided by the server (row-level security, supabase/schema.sql).
+  useEffect(() => { if (BACKEND_ENABLED && ready && !user) openSite(); }, [ready, user]);
   // The server's answer: attendance-portal accounts are never admins, whatever their e-mail.
   const [access, setAccess] = useState<'checking' | 'admin' | 'scanner' | 'no' | 'error'>('checking');
   const [superAdmin, setSuperAdmin] = useState(false);
@@ -1996,7 +1974,7 @@ export default function AdminPage() {
     );
   }
   if (!ready) return <Shell><p className="text-center mt-16 text-sm font-mono text-slate-500">Checking sign-in…</p></Shell>;
-  if (!user) return <Shell><Login /></Shell>;
+  if (!user) return null;   // on the way to the site (the effect above)
   if (access === 'checking') {
     return <Shell><p className="text-center mt-16 text-sm font-mono text-slate-500">Checking your access…</p></Shell>;
   }

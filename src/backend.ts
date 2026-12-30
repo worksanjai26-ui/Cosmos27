@@ -201,6 +201,14 @@ export const fetchMyAccess = async (): Promise<MyAccess> => {
     return { admin: row?.role === 'admin', superAdmin: false, scanner: false, staff: row ? { role: row.role, eventIds: row.event_ids } : null };
   }
 };
+/** May this browser see the admin panel at all? Only with an admin already signed in: for everyone else its address
+ *  opens the site (main.tsx). Throws when the server cannot be asked. */
+export const adminSignedIn = async (): Promise<boolean> => {
+  const { data } = await (await getClient()).auth.getSession();
+  if (!data.session?.user) return false;
+  const a = await fetchMyAccess();
+  return a.admin && !a.scanner;
+};
 /** The signed-in person's scanning role, or null if they may not use the attendance portal. */
 export const fetchMyStaff = async (): Promise<StaffInfo | null> => (await fetchMyAccess()).staff;
 

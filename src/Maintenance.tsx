@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react';
  *  Shown to visitors instead of the site while an admin has maintenance
  *  mode on (admin panel → Site switches). The admin panel (/#admin) and
  *  the scanner (/#scan) keep working; admins still see the site itself.
+ *  A signed-out admin signs in on the scanner page, then opens /#admin.
  *  It always fits one screen: nothing here scrolls. The picture: an
  *  astronaut hammers a loose panel of the site back into place while a
  *  wrench turns the two gears on its side, tooth in tooth.
