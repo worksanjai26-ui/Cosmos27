@@ -5,7 +5,7 @@ import Pointer from './Pointer';
 import { createPortal } from 'react-dom';
 import WorldStage from './WorldStage';
 import { LAPTOP, PHONE } from './phone';
-import {
+import { Mail,
   Globe,
   Shield,
   Users,
@@ -83,6 +83,7 @@ const ADMIN_HOP_KEY = 'optimus27.adminHop';
 // >>> Update this to the real fest start date/time when confirmed.
 const EVENT_DATE = new Date('2027-02-11T09:00:00');
 // Venue links used by the phone quick-info card and the footer.
+const SUPPORT_EMAIL = 'support.cosmos27@gmail.com';
 const VENUE_MAP = 'https://www.google.com/maps/search/?api=1&query=11.0782,77.1386';
 const FEST_ICS = 'data:text/calendar;charset=utf-8,' + encodeURIComponent(
   'BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//COSMOS27//EN\r\nBEGIN:VEVENT\r\nUID:optimus27-fest@kpriet\r\nDTSTAMP:20270101T000000Z\r\nDTSTART;VALUE=DATE:20270211\r\nDTEND;VALUE=DATE:20270213\r\nSUMMARY:COSMOS\'27 - National Level Techno Fest\r\nLOCATION:KPR Institute of Engineering and Technology\\, Coimbatore\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n'
@@ -5151,7 +5152,8 @@ function ContactSection() {
         <div className="text-center">
           <SectionLabel n="07">Contact</SectionLabel>
           <h2 id="contact-title" className="sec-title">Contact the organisers</h2>
-          <p className="ct-sub">{cards.some((x) => x.c.phone) ? 'Questions? Call any of us.' : 'Names and numbers will be posted here soon.'}</p>
+          <p className="ct-sub">{cards.some((x) => x.c.phone) ? 'Questions? Call any of us, or email' : 'Questions? Email'}</p>
+          <a href={`mailto:${SUPPORT_EMAIL}`} className="ct-mail"><Mail className="w-5 h-5" aria-hidden="true" /> {SUPPORT_EMAIL}</a>
         </div>
         {cards.length > 0 && <ul className="crew-row" style={{ ['--n' as string]: Math.min(cards.length, 5) }}>
           {cards.map(({ c, g, key }) => <CrewCard key={key} c={c} role={g.role} color={g.c} />)}
@@ -7349,7 +7351,7 @@ export default function App() {
               </div>
             ))}
             {/* Social keys: the link an admin set in the panel (Events tab), else KPRIET's own page */}
-            <div className="space-y-4">
+            <div className="col-span-2 lg:col-span-1 space-y-4">
               <p className="ft-head">FOLLOW</p>
               <div className="flex items-center gap-3">
                 {(['youtube', 'instagram', 'linkedin'] as SocialId[]).map((id) => {
@@ -7367,6 +7369,7 @@ export default function App() {
                   <Globe className="w-[18px] h-[18px]" />
                 </a>
               </div>
+              <a href={`mailto:${SUPPORT_EMAIL}`} className="ft-mail"><Mail className="w-4 h-4" aria-hidden="true" /> {SUPPORT_EMAIL}</a>
             </div>
           </div>
 
