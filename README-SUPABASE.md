@@ -23,7 +23,7 @@ public identifiers, not passwords.
 1. **Register.** A participant signs in with Google, gets an Cosmos ID, and registers for a pass.
    Hackathon: team of 3-4. One-Day pass: pick one presentation, one workshop and one non-technical event on your
    day. Two-Day pass: pick two of each. Exclusive: everything except the hackathon, booked automatically.
-2. **Gate.** On arrival the gate desk scans the QR on **My Pass**. That records "at the fest" for that day.
+2. **Gate.** On arrival the gate desk scans the QR on **My Pass**. That records "at the fest" for that day at once (no YES): green APPROVED, or red ALREADY IN, NO PASS or WRONG DAY.
 3. **Events.** Each event's coordinator scans the QR. It only counts if the person booked that event and the
    scan is on that event's day. A scan before the gate check-in is accepted with a warning (see below).
    The hackathon is scanned once, at the start, for every member.

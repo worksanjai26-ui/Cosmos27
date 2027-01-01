@@ -608,6 +608,14 @@ html body .tf-win .tf-pl-k { width: 100%; justify-content: space-between; flex-d
 html body .tf-win .tf-pl-k b { padding: .3rem .5rem; border-radius: 8px; line-height: 1; background: color-mix(in srgb, var(--c) 28%, transparent); }
 html body .tf-win .tf-pl-s { color: #c2c9da !important; }
 
+/* the gate's answer: fills the camera's place, readable from a few steps away */
+.scan-view { container-type: size; }
+.scan-gate { position: absolute; inset: 0; z-index: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .3rem; padding: 1rem; text-align: center; color: #fff; animation: cztIn .15s ease-out; }
+.scan-gate.is-ok { background: #0b7a3b; } .scan-gate.is-no { background: #c01730; }
+.scan-gate svg { flex: none; width: clamp(44px, 24cqmin, 150px); height: clamp(44px, 24cqmin, 150px); }
+.scan-gate b { font-size: clamp(34px, min(13cqw, 24cqh), 120px); font-weight: 900; line-height: 1.02; letter-spacing: -.01em; }
+.scan-gate strong { font-size: clamp(18px, 5cqmin, 34px); font-weight: 800; line-height: 1.2; overflow-wrap: anywhere; } .scan-gate span { font-size: clamp(14px, 3.4cqmin, 21px); font-weight: 600; line-height: 1.35; }
+
 /* the sky's still picture: there from the first moment, until the live sky is drawn over it (Space.tsx) */
 .cz-sky-still { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 

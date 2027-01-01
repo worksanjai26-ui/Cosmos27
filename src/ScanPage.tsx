@@ -44,7 +44,9 @@ type Logged = {
 };
 // typed: the answer to a typed ID is shown under the ID box, the answer to a scan over the camera; undo: the keys of the log rows
 type Flash = { tone: 'ok' | 'warn' | 'bad'; title: string; text: string; typed?: boolean; undo?: number[] };
-// One thing YES records: the gate, or one of the ticked events.
+// The gate's answer, filling the camera's place for a moment: green APPROVED, red for everything else
+type Gate = { ok: boolean; title: string; name: string; text: string; key: number };
+// One thing that is recorded: the gate, or one of the ticked events.
 type Place = { mode: Mode; eventId: string | null; wasMarked: boolean };
 const canUndo = (x: Logged) => x.present && !x.undoing && ((x.outcome === 'present' && !!x.mark) || x.outcome === 'waiting');
 const RETRY_MS = 4000;
@@ -104,6 +106,8 @@ function Scanner({ user, staff }: { user: AuthUser; staff: StaffInfo }) {
   const [review, setReview] = useState<Lookup | null>(null);   // the participant on screen, waiting for YES / NO
   const [ticks, setTicks] = useState<Record<string, boolean>>({});   // events ticked or unticked by hand on the card; the event being marked starts ticked
   const [flash, setFlash] = useState<Flash | null>(null);
+  const [gate, setGate] = useState<Gate | null>(null);
+  const gateTimer = useRef(0);
   // who was entered in this browser tab (kept through a refresh)
   const logKey = `cosmos27.scanlog2.${user.uid}`;
   const [log, setLog] = useState<Logged[]>(() => { try { return JSON.parse(sessionStorage.getItem(logKey) ?? '[]'); } catch { return []; } });
@@ -147,17 +151,59 @@ function Scanner({ user, staff }: { user: AuthUser; staff: StaffInfo }) {
     if (f) flashTimer.current = window.setTimeout(() => setFlash(null), f.undo ? 10000 : 8000);
   };
 
-  // Step one: look the QR (or typed ID) up. Nothing is recorded yet. With no connection it keeps trying.
+  const showGate = (g: Omit<Gate, 'key'> | null) => {
+    clearTimeout(gateTimer.current);
+    setGate(g && { ...g, key: Date.now() });
+    if (g) { gateTimer.current = window.setTimeout(() => setGate(null), 4000); navigator.vibrate?.(g.ok ? 80 : [120, 60, 120]); }
+  };
+
+  // Gate entry: recorded by the scan itself, nobody presses anything. Without a pass for today the gate stays shut.
+  const enterGate = async (person: Lookup, code: string) => {
+    const d = cfg.current.day, place: Place = { mode: 'entry', eventId: null, wasMarked: person.entry_days.includes(d) };
+    const no = (title: string, text: string) => showGate({ ok: false, title, name: person.name, text: `${person.optimus_id} · ${text}` });
+    const held = person.passes;
+    if (held && !place.wasMarked) {
+      if (!held.length) { no('NO PASS', 'No pass registered.'); return; }
+      if (held.every((x) => x.pass === 'oneday' && x.day !== d)) { no('WRONG DAY', `This pass is for ${FEST_DAYS[1 - d]}.`); return; }
+    }
+    const pass = held?.length ? passLabel(held) : person.college;
+    try {
+      const r = await withTimeout(markPresent(code, 'entry', null, d));
+      if (r.status === 'already') { no('ALREADY IN', pass); return; }
+      record(person, [{ place, outcome: 'present', present: true, mark: r.attendance_id ?? undefined }]);
+      showGate({ ok: true, title: 'APPROVED', name: person.name, text: `${person.optimus_id} · ${pass}` });
+    } catch (e) {
+      if (!offline(e)) { no('NOT APPROVED', backendError(e)); return; }
+      if (place.wasMarked) { no('ALREADY IN', pass); return; }
+      // kept on this phone and sent again until it is saved, so the queue at the gate can move on
+      queue({ code, id: person.optimus_id, name: person.name, mode: 'entry', eventId: null, day: d, present: true, wasMarked: false });
+      record(person, [{ place, outcome: 'waiting', present: true }]);
+      showGate({ ok: true, title: 'APPROVED', name: person.name, text: `${person.optimus_id} · No connection: saved on this device, sending again.` });
+    }
+  };
+  const enter = useRef(enterGate);
+  enter.current = enterGate;
+
+  // Step one: look the QR (or typed ID) up. At an event nothing is recorded yet; at the gate the person goes straight in. With no connection it keeps trying.
   const lookup = useCallback(async (code: string, typed = false) => {
     if (hold.current) return;
     hold.current = true;
     const mine = ++attempt.current;
     setBusy(true);
     say(null);
+    showGate(null);
+    const gateScan = cfg.current.mode === 'entry';
     while (mine === attempt.current) {
       try {
         const found = await withTimeout(lookupParticipant(code));
         if (mine !== attempt.current) return;
+        if (gateScan) {
+          setRetrying(false);
+          await enter.current(found, code);
+          lastSeen.current.at = performance.now();
+          hold.current = false;
+          break;
+        }
         scanned.current = code;
         setTicks({});
         setReview(found);
@@ -171,6 +217,7 @@ function Scanner({ user, staff }: { user: AuthUser; staff: StaffInfo }) {
           continue;
         }
         hold.current = false;
+        if (gateScan) { showGate({ ok: false, title: 'NOT APPROVED', name: typed ? code : '', text: backendError(e) }); break; }
         say({ tone: 'bad', title: 'Not entered', text: `${typed ? `${code}: ` : ''}${backendError(e)}`, typed });
         navigator.vibrate?.([120, 60, 120]);
         break;
@@ -179,7 +226,7 @@ function Scanner({ user, staff }: { user: AuthUser; staff: StaffInfo }) {
     if (mine === attempt.current) { setRetrying(false); setBusy(false); }
   }, []);
   const cancelLookup = () => { attempt.current++; hold.current = false; setRetrying(false); setBusy(false); };
-  useEffect(() => () => { attempt.current++; clearTimeout(flashTimer.current); }, []);
+  useEffect(() => () => { attempt.current++; clearTimeout(flashTimer.current); clearTimeout(gateTimer.current); }, []);
 
   // Answers the server does not have yet are sent again every few seconds, and at once when the connection is back.
   const sending = useRef(false);
@@ -298,8 +345,7 @@ function Scanner({ user, staff }: { user: AuthUser; staff: StaffInfo }) {
     const undoable = undoKeys.length ? undoKeys : undefined;
     if (failed.length) {   // the card stays, with what was saved shown as attended
       const ok = new Set(rows.map((x) => x.place.eventId));
-      const gate = rows.some((x) => x.place.mode === 'entry');
-      setReview({ ...person, events: person.events.map((e) => (ok.has(e.event_id) ? { ...e, attended: true } : e)), entry_days: gate && !person.entry_days.includes(d) ? [...person.entry_days, d] : person.entry_days });
+      setReview({ ...person, events: person.events.map((e) => (ok.has(e.event_id) ? { ...e, attended: true } : e)) });
       const whys = [...new Set(failed.map((x) => x.why))];
       say({ tone: 'bad', title: rows.length ? 'Some are not entered' : 'Not entered', typed: person.manual, undo: undoable,
         text: many ? `${whys.length === 1 ? `${names(failed)}: ${whys[0]}` : failed.map((x) => `${placeName(x.place)}: ${x.why}`).join(' ')}${rows.length ? ` Entered: ${names(rows)}.` : ''}` : failed[0].why });
@@ -312,15 +358,15 @@ function Scanner({ user, staff }: { user: AuthUser; staff: StaffInfo }) {
     if (!fresh.length) { finish(person, { tone: 'warn', title: 'Already entered', text: `${person.optimus_id} · ${person.name} was entered before.` }); return; }
     navigator.vibrate?.(60);
     finish(person, {
-      tone: noGate ? 'warn' : 'ok', title: many ? `Entered: ${fresh.length} ${fresh.every((x) => x.place.mode === 'event') ? (fresh.length === 1 ? 'event' : 'events') : 'places'}` : 'Entered', undo: undoable,
+      tone: noGate ? 'warn' : 'ok', title: many ? `Entered: ${fresh.length} ${fresh.length === 1 ? 'event' : 'events'}` : 'Entered', undo: undoable,
       text: `${person.optimus_id} · ${person.name}.${many ? ` ${names(fresh)}.` : person.passes?.length ? ` ${passLabel(person.passes)}.` : ''}${noGate ? ' Not checked in at the gate on this day, please send them to the gate desk.' : ''}`
     });
   };
 
-  // NO: absent, at the gate or the event being marked (the ticks are only for YES).
+  // NO: absent at the event being marked (the ticks are only for YES).
   const markNo = async () => {
     if (!review || busy) return;
-    const person = review, { mode: m, eventId: ev, day: d } = cfg.current, place: Place = { mode: m, eventId: m === 'event' ? ev : null, wasMarked: already };
+    const person = review, { mode: m, eventId: ev, day: d } = cfg.current, place: Place = { mode: m, eventId: ev, wasMarked: already };
     setBusy(true);
     try {
       await withTimeout(markAbsent(person.optimus_id, m, place.eventId, d));
@@ -375,7 +421,10 @@ function Scanner({ user, staff }: { user: AuthUser; staff: StaffInfo }) {
             g.drawImage(v, 0, 0, w, h);
             const q = jsQR(g.getImageData(0, 0, w, h).data, w, h, { inversionAttempts: 'dontInvert' });
             // The same QR stays in view for a moment after an answer; ignore repeats of it.
-            if (q?.data && !(q.data === lastSeen.current.code && now - lastSeen.current.at < 5000)) {
+            const same = !!q?.data && q.data === lastSeen.current.code;
+            // at the gate it has to leave the camera first: held there, it must not turn from APPROVED into ALREADY IN
+            if (same && cfg.current.mode === 'entry' && now - lastSeen.current.at < 3000) lastSeen.current.at = now;
+            else if (q?.data && !(same && now - lastSeen.current.at < 5000)) {
               lastSeen.current = { code: q.data, at: now };
               lookup(q.data);
             }
@@ -403,24 +452,29 @@ function Scanner({ user, staff }: { user: AuthUser; staff: StaffInfo }) {
   const booked = review?.events.find((e) => e.event_id === eventId);
   const atGate = !!review?.entry_days.includes(day);
   let blocker = '';
-  if (review && mode === 'event') {
+  if (review) {
     if (!booked) blocker = 'Not registered for this event.';
     else if (booked.day !== day) blocker = `This event is on ${FEST_DAYS[booked.day]}, not ${FEST_DAYS[day]}.`;
   }
-  const already = review ? (mode === 'entry' ? atGate : !!booked?.attended) : false;
+  const already = !!booked?.attended;
   // The events on the card that can be ticked: today's, not attended yet, and ones this account may mark.
   type Booked = Lookup['events'][number];
   const canTick = (e: Booked) => e.day === day && !e.attended && eventOptions.includes(e.event_id);
-  const isTicked = (e: Booked) => canTick(e) && (ticks[e.event_id] ?? (mode === 'event' && e.event_id === eventId));
+  const isTicked = (e: Booked) => canTick(e) && (ticks[e.event_id] ?? e.event_id === eventId);
   const tickable = review?.events.filter(canTick) ?? [], ticked = tickable.filter(isTicked);
   const allTicked = tickable.length > 0 && ticked.length === tickable.length;
   // What YES will record. With nothing ticked and the person already in, YES just says so, as before.
   const places: Place[] = !review ? [] : [
-    ...(mode === 'entry' ? [{ mode: 'entry' as const, eventId: null, wasMarked: atGate }] : []),
     ...ticked.map((e) => ({ mode: 'event' as const, eventId: e.event_id, wasMarked: false })),
-    ...(mode === 'event' && !ticked.length && booked?.attended && !blocker ? [{ mode: 'event' as const, eventId, wasMarked: true }] : [])
+    ...(!ticked.length && booked?.attended && !blocker ? [{ mode: 'event' as const, eventId, wasMarked: true }] : [])
   ];
-  const yesText = !ticked.length ? 'YES' : mode === 'entry' ? `YES · GATE + ${ticked.length} EVENT${ticked.length > 1 ? 'S' : ''}` : ticked.length > 1 ? `YES · ${ticked.length} EVENTS` : 'YES';
+  const yesText = ticked.length > 1 ? `YES · ${ticked.length} EVENTS` : 'YES';
+  // Changing what is marked puts an open card or a look-up away first; an answer being saved is waited for.
+  const pick = (m: Mode) => {
+    if (m === mode || (busy && !retrying)) return;
+    if (retrying) cancelLookup(); else if (review) cancelReview();
+    say(null); showGate(null); setMode(m);
+  };
   const undoKeys = flash?.undo?.filter((k) => log.some((x) => x.key === k && canUndo(x))) ?? [];
   const result = flash && <Result f={flash} onUndo={!undoing && undoKeys.length ? () => undoAll(undoKeys) : undefined} />;
 
@@ -449,6 +503,14 @@ function Scanner({ user, staff }: { user: AuthUser; staff: StaffInfo }) {
         </div>
       ))}
           </div>
+          {gate && (
+            <div key={gate.key} role={gate.ok ? 'status' : 'alert'} className={`scan-gate ${gate.ok ? 'is-ok' : 'is-no'}`}>
+              {gate.ok ? <CircleCheck aria-hidden="true" /> : <CircleX aria-hidden="true" />}
+              <b>{gate.title}</b>
+              {gate.name && <strong>{gate.name}</strong>}
+              <span>{gate.text}</span>
+            </div>
+          )}
           <video ref={videoRef} playsInline muted className={`absolute inset-0 w-full h-full object-cover ${camOn ? '' : 'hidden'}`} />
           <canvas ref={canvasRef} className="hidden" />
           {camOn ? (
@@ -494,7 +556,7 @@ function Scanner({ user, staff }: { user: AuthUser; staff: StaffInfo }) {
               {review.events.length === 0 && <p className="px-4 py-3 text-sm text-slate-400">No events booked.</p>}
               <ul className="divide-y divide-slate-800/80">
                 {review.events.map((e) => {
-                  const here = mode === 'event' && e.event_id === eventId;
+                  const here = e.event_id === eventId;
                   return (
                     <li key={e.event_id} className={here ? 'bg-amber-500/10' : ''}>
                       <label className={`scan-tick ${canTick(e) ? '' : 'is-off'}`}>
@@ -513,11 +575,11 @@ function Scanner({ user, staff }: { user: AuthUser; staff: StaffInfo }) {
               </ul>
             </div>
 
-            {mode === 'event' && !atGate && (ticked.length > 0 || !blocker) && (
+            {!atGate && (ticked.length > 0 || !blocker) && (
               <Note tone="warn">Not checked in at the gate on this day. You can still mark them present; please send them to the gate desk.</Note>
             )}
             {blocker && !ticked.length && <Note>{blocker}</Note>}
-            {already && !blocker && !ticked.length && <Note tone="info">Already marked present for this {mode === 'entry' ? 'day' : 'event'}.</Note>}
+            {already && !blocker && !ticked.length && <Note tone="info">Already marked present for this event.</Note>}
           </div>
 
           {flash && <div className="scan-foot-msg">{result}</div>}
@@ -557,8 +619,8 @@ function Scanner({ user, staff }: { user: AuthUser; staff: StaffInfo }) {
         <div>
           <span className={lbl}>WHAT ARE YOU MARKING</span>
           <div className="grid grid-cols-2 gap-2">
-            <button onClick={() => setMode('entry')} aria-pressed={mode === 'entry'} className={seg(mode === 'entry')}>GATE ENTRY</button>
-            <button onClick={() => canEvents && setMode('event')} aria-pressed={mode === 'event'} disabled={!canEvents} className={`${seg(mode === 'event')} disabled:opacity-40`}>EVENT</button>
+            <button onClick={() => pick('entry')} aria-pressed={mode === 'entry'} className={seg(mode === 'entry')}>GATE ENTRY</button>
+            <button onClick={() => canEvents && pick('event')} aria-pressed={mode === 'event'} disabled={!canEvents} className={`${seg(mode === 'event')} disabled:opacity-40`}>EVENT</button>
           </div>
         </div>
         {mode === 'event' && (
