@@ -307,9 +307,9 @@ html body .crew-txt b { font-size: .95rem; line-height: 1.25; text-wrap: balance
 html body .crew-txt span { margin-top: .4rem; font-size: 13.5px; font-weight: 500; color: color-mix(in srgb, var(--c) 60%, white); }
 html body .crew-call { width: 100%; margin: 1rem 0 0; }
 @media (max-width: 639px) {
-  html body .crew { text-align: left; gap: .9rem; padding: .7rem .9rem; }
+  html body .crew { flex-wrap: wrap; text-align: left; gap: .8rem .9rem; padding: .9rem; }   /* the number goes under the name, which keeps the full width */
   html body .crew-pic { width: 3rem; height: 3rem; border: 0; box-shadow: none; } html body .crew-pic svg { width: 24px; height: 24px; }
-  html body .crew-txt { flex: 1; width: auto; padding: 0; } html body .crew-txt span { margin-top: .15rem; } html body .crew-call { width: auto; margin: 0; }
+  html body .crew-txt { flex: 1; width: auto; padding: 0; } html body .crew-txt span { margin-top: .15rem; } html body .crew-call { flex: 1 0 100%; width: auto; margin: 0; }
 }
 
 /* ---- the Cosmos ID always on one line, as big as its card allows ---- */

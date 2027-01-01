@@ -31,7 +31,7 @@ import { downloadWorkbook } from './exportExcel';
 import {
   HEROES, PASSES, THEME, FEST_DAYS, EDITABLE_EVENT_FIELDS, inr, EventItem, PassId,
   SOCIAL_KEY, SOCIAL_NETWORKS, SocialId, cleanSocialUrl,
-  Contact, COORDINATORS_KEY, eventCoordinatorLimit, OVERALL_STUDENTS, OVERALL_FACULTY, cleanContacts, isPhone,
+  Contact, COORDINATORS_KEY, COORDINATORS_MAX, OVERALL_DEFAULTS, cleanContacts, isPhone,
   GUESTS_KEY, SPONSORS_KEY, Guest, Sponsor, GUEST_TAGS, SPONSOR_TIERS, readGuests, readSponsors, safeLink
 } from './App';
 import { EVENT_SCHEDULE } from './schedule';
@@ -277,10 +277,10 @@ function RegistrationsTab() {
 /* ============================== EVENTS ============================ */
 type EventDraft = { title: string; tag: string; team: string; prize: string; desc: string; rules: string; placeholder: boolean; venue: string; image: string; coordinators: Contact[] };
 
-/** `n` rows for the form: the saved contacts, then blank rows. */
-const contactRows = (saved: unknown, n: number): Contact[] => {
-  const rows = cleanContacts(saved, n);
-  return [...rows, ...Array.from({ length: n - rows.length }, () => ({ name: '', phone: '' }))];
+/** Rows for the form: the saved contacts, or one blank row. More are added with the button under them. */
+const contactRows = (saved: unknown): Contact[] => {
+  const rows = cleanContacts(saved, COORDINATORS_MAX);
+  return rows.length ? rows : [{ name: '', phone: '' }];
 };
 /** Checks contact rows before saving: a phone needs a name, a name needs a valid phone. Returns an error or ''. */
 const contactError = (rows: Contact[], what: string) => {
@@ -295,11 +295,16 @@ const contactError = (rows: Contact[], what: string) => {
   return '';
 };
 
-// Name + phone rows.
+// Name + phone rows, each with a remove button, and a button that adds one more.
 function ContactRows({ rows, onChange, prefix, idBase, rolePlaceholder = '' }: {
   rows: Contact[]; onChange: (rows: Contact[]) => void; prefix: string; idBase: string; rolePlaceholder?: string;
 }) {
   const set = (i: number, k: keyof Contact, v: string) => onChange(rows.map((r, j) => (j === i ? { ...r, [k]: v } : r)));
+  const add = () => {
+    onChange([...rows, { name: '', phone: '' }]);
+    requestAnimationFrame(() => document.getElementById(`${idBase}-n${rows.length}`)?.focus());
+  };
+  const remove = (i: number) => onChange(rows.length > 1 ? rows.filter((_, j) => j !== i) : [{ name: '', phone: '' }]);
   return (
     <div className="space-y-2">
       {rows.map((r, i) => (
@@ -307,7 +312,12 @@ function ContactRows({ rows, onChange, prefix, idBase, rolePlaceholder = '' }: {
           <ImagePick src={r.photo ?? ''} onPick={(photo) => set(i, 'photo', photo)} shape="avatar" label={`Photo of ${prefix.toLowerCase()} ${i + 1}`} />
           <div className="flex-1 min-w-0 grid grid-cols-2 gap-2">
           <div className="col-span-2">
-            <label htmlFor={`${idBase}-n${i}`} className={label}>{prefix} {i + 1} · NAME</label>
+            <div className="flex items-center justify-between gap-2">
+              <label htmlFor={`${idBase}-n${i}`} className={label}>{prefix}{rows.length > 1 && ` ${i + 1}`} · NAME</label>
+              {(rows.length > 1 || r.name || r.phone || r.role || r.photo) && (
+                <button type="button" onClick={() => remove(i)} aria-label={`Remove ${r.name || `${prefix.toLowerCase()} ${i + 1}`}`} className="p-1.5 -my-1 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-slate-800"><Trash2 className="w-4 h-4" /></button>
+              )}
+            </div>
             <input id={`${idBase}-n${i}`} value={r.name} onChange={(e) => set(i, 'name', e.target.value)} maxLength={60} className={input} />
           </div>
           <div>
@@ -321,13 +331,16 @@ function ContactRows({ rows, onChange, prefix, idBase, rolePlaceholder = '' }: {
           </div>
         </div>
       ))}
+      {rows.length < COORDINATORS_MAX && (
+        <button type="button" onClick={add} className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-slate-800 text-slate-200 hover:text-white text-xs font-bold"><Plus className="w-3.5 h-3.5" /> Add coordinator</button>
+      )}
     </div>
   );
 }
 const toDraft = (ev: EventItem): EventDraft => ({
   title: ev.title, tag: ev.tag, team: ev.team, prize: ev.prize, desc: ev.desc,
   rules: ev.rules.join('\n'), placeholder: !!ev.placeholder, venue: ev.venue ?? '', image: ev.image ?? '',
-  coordinators: contactRows(ev.coordinators, eventCoordinatorLimit(ev.id))
+  coordinators: contactRows(ev.coordinators)
 });
 
 function EventEditor({ ev, override, onSaved }: { ev: EventItem; override?: Record<string, unknown>; onSaved: () => void }) {
@@ -341,7 +354,7 @@ function EventEditor({ ev, override, onSaved }: { ev: EventItem; override?: Reco
       ...draft,
       rules: draft.rules.split('\n').map((s) => s.trim()).filter(Boolean),
       venue: draft.venue.trim(),
-      coordinators: cleanContacts(draft.coordinators, eventCoordinatorLimit(ev.id))
+      coordinators: cleanContacts(draft.coordinators, COORDINATORS_MAX)
     };
     // Store only the fields that differ from the built-in data, so later code changes still show through.
     for (const f of EDITABLE_EVENT_FIELDS) {
@@ -391,7 +404,7 @@ function EventEditor({ ev, override, onSaved }: { ev: EventItem; override?: Reco
         <div className="sm:col-span-2"><label className={label}>DESCRIPTION</label><textarea rows={3} value={draft.desc} onChange={(e) => set('desc', e.target.value)} className={input} /></div>
         <div className="sm:col-span-2"><label className={label}>RULES (ONE PER LINE)</label><textarea rows={3} value={draft.rules} onChange={(e) => set('rules', e.target.value)} className={input} /></div>
         <fieldset className="sm:col-span-2 p-3 rounded-lg border border-slate-800 space-y-2">
-          <legend className="px-1 text-[10px] font-mono font-bold tracking-widest text-amber-300">EVENT COORDINATORS (STUDENTS · {eventCoordinatorLimit(ev.id)})</legend>
+          <legend className="px-1 text-[10px] font-mono font-bold tracking-widest text-amber-300">EVENT COORDINATORS</legend>
           <ContactRows rows={draft.coordinators} onChange={(rows) => set('coordinators', rows)} prefix="COORDINATOR" idBase={`coord-${ev.id}`} />
         </fieldset>
       </div>
@@ -411,18 +424,18 @@ function EventEditor({ ev, override, onSaved }: { ev: EventItem; override?: Reco
 
 // The fest's overall coordinators: 3 students and 2 faculty, shown on the main page.
 function OverallCoordinatorsEditor({ override, onSaved, canEdit }: { override?: Record<string, unknown>; onSaved: () => void; canEdit: boolean }) {
-  const [students, setStudents] = useState(() => contactRows(override?.students, OVERALL_STUDENTS));
-  const [faculty, setFaculty] = useState(() => contactRows(override?.faculty, OVERALL_FACULTY));
+  const [students, setStudents] = useState(() => contactRows((override ?? OVERALL_DEFAULTS).students));
+  const [faculty, setFaculty] = useState(() => contactRows((override ?? OVERALL_DEFAULTS).faculty));
   const [busy, setBusy] = useState(false);
 
   const save = async () => {
     const bad = contactError(students, 'Student coordinator') || contactError(faculty, 'Faculty coordinator');
     if (bad) { tell({ ok: false, text: bad }); return; }
-    const data = { students: cleanContacts(students, OVERALL_STUDENTS), faculty: cleanContacts(faculty, OVERALL_FACULTY) };
+    const data = { students: cleanContacts(students, COORDINATORS_MAX), faculty: cleanContacts(faculty, COORDINATORS_MAX) };
     setBusy(true);
     try {
-      if (data.students.length || data.faculty.length) await remoteSaveOverride(COORDINATORS_KEY, data);
-      else await remoteDeleteOverride(COORDINATORS_KEY);
+      // saved even when empty: without a saved row the built-in names would come back
+      await remoteSaveOverride(COORDINATORS_KEY, data);
       tell({ ok: true, text: 'Saved. The main page shows these the next time it is loaded.' });
       onSaved();
     } catch {
@@ -437,16 +450,16 @@ function OverallCoordinatorsEditor({ override, onSaved, canEdit }: { override?: 
       <div>
         <div className="text-[10px] font-mono tracking-widest text-slate-400">MAIN PAGE</div>
         <h2 className="text-2xl font-black tracking-wide uppercase text-slate-100">Overall coordinators</h2>
-        <p className="text-xs text-slate-400 mt-1">The fest's overall student and faculty coordinators, shown in the main page's Contact section. Leave a row empty to hide it.</p>
+        <p className="text-xs text-slate-400 mt-1">The fest's overall student and faculty coordinators, shown in the main page's Contact section. Only the ones you fill in are shown.</p>
         {!canEdit && <p className="text-xs font-mono text-amber-300 mt-2">Only the super admin can change these.</p>}
       </div>
       <fieldset disabled={!canEdit} className="grid lg:grid-cols-2 gap-4 disabled:opacity-70">
         <fieldset className="p-3 rounded-xl bg-slate-950 border border-slate-800 space-y-2">
-          <legend className="px-1 text-[10px] font-mono font-bold tracking-widest text-amber-300">STUDENT COORDINATORS (3)</legend>
+          <legend className="px-1 text-[10px] font-mono font-bold tracking-widest text-amber-300">STUDENT COORDINATORS</legend>
           <ContactRows rows={students} onChange={setStudents} prefix="STUDENT" idBase="overall-student" rolePlaceholder="Student coordinator" />
         </fieldset>
         <fieldset className="p-3 rounded-xl bg-slate-950 border border-slate-800 space-y-2 self-start">
-          <legend className="px-1 text-[10px] font-mono font-bold tracking-widest text-cyan-300">FACULTY COORDINATORS (2)</legend>
+          <legend className="px-1 text-[10px] font-mono font-bold tracking-widest text-cyan-300">FACULTY COORDINATORS</legend>
           <ContactRows rows={faculty} onChange={setFaculty} prefix="FACULTY" idBase="overall-faculty" rolePlaceholder="Faculty coordinator" />
         </fieldset>
       </fieldset>

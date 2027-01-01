@@ -504,6 +504,9 @@ html .fs-bg { background: transparent; }
 .bf-item { padding: 0 1.1rem; border-left: 1px solid rgba(255,255,255,.08); min-width: 0; }
 .bf-item:first-child { border-left: 0; }
 @media (max-width: 1023px) { .bf-item { border-left: 0; } }
+/* the resource person: the whole name on one line, sized from its box */
+html body .hud-box-in:has(> .rp-name) { container-type: inline-size; }
+html body .bf-val.rp-name { font-size: clamp(.8rem, 6.2cqi, 1.3rem); }
 .bf-val { margin: .45rem 0 0; font-size: 1.15rem; font-weight: 700; line-height: 1.2; color: #fff; }
 .bf-sub { margin: .2rem 0 0; font-size: .78rem; color: #94a3b8; }
 .bf-sep { height: 1px; margin: 1rem 0 .9rem; background: linear-gradient(90deg, rgba(255,255,255,.12), transparent); }

@@ -6,9 +6,9 @@ import { idleMoment, onPageSwitch, view } from '../pageSwitch';
 
 export type SpaceHandle = { setScene: (scene: SpaceScene) => void; dispose: () => void };
 
-const canThread = () => {
-  try { return typeof Worker !== 'undefined' && typeof createImageBitmap !== 'undefined' && 'transferControlToOffscreen' in HTMLCanvasElement.prototype && !!new OffscreenCanvas(1, 1).getContext('webgl2'); } catch { return false; }
-};
+// Only what can be asked for nothing: trying out a 3D canvas here held up the page for over a second on slow devices.
+// Where the thread turns out to have no 3D, it answers 'none' and space runs here instead.
+const canThread = () => typeof Worker !== 'undefined' && typeof createImageBitmap !== 'undefined' && typeof OffscreenCanvas !== 'undefined' && 'transferControlToOffscreen' in HTMLCanvasElement.prototype;
 
 export function mountSpace(host: HTMLElement, base: string, first: SpaceScene, tell: (a: Answer) => void): SpaceHandle {
   const root = document.documentElement;

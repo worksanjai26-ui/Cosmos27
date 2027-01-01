@@ -1,9 +1,11 @@
 /* The world being read on the home page, drawn live beside its board (three/worldsArt.ts), in a thread of its own where
    the browser can do that. Until it is ready, and where there is no 3D, its picture stands there. Laptops and up. */
 import { useEffect, useRef, useState } from 'react';
+import { FEEBLE } from './phone';
 import type { World, WorldsCore, WorldSetup, WorldWord } from './three/worldsArt';
 
-const threads = () => { try { return typeof Worker !== 'undefined' && 'transferControlToOffscreen' in HTMLCanvasElement.prototype && !!new OffscreenCanvas(1, 1).getContext('webgl2'); } catch { return false; } };
+// (the thread answers 'none' where it has no 3D; trying it out here would hold up the page)
+const threads = () => typeof Worker !== 'undefined' && typeof OffscreenCanvas !== 'undefined' && 'transferControlToOffscreen' in HTMLCanvasElement.prototype;
 
 export default function WorldStage({ world }: { world: World }) {
   const box = useRef<HTMLDivElement>(null), say = useRef<((w: WorldWord) => void) | null>(null), now = useRef(world);
@@ -12,7 +14,7 @@ export default function WorldStage({ world }: { world: World }) {
   useEffect(() => { say.current?.({ k: 'world', world }); }, [world]);
   useEffect(() => {
     const host = box.current;
-    if (!host) return;
+    if (!host || FEEBLE) return;   // the weakest devices keep the picture
     const root = document.documentElement, low = root.classList.contains('tier-low');
     const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     let canvas: HTMLCanvasElement | null = null, worker: Worker | null = null, core: WorldsCore | null = null, alive = true, seen = false;

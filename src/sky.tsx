@@ -20,7 +20,9 @@ const starCol = (r: number) => STAR_COLS.find(([p]) => r <= p)![1];
 type Glint = { x: number; y: number; c: string; L: number; dur: number; delay: number };
 function paintDeepSky(cv: HTMLCanvasElement): Glint[] {
   const glints: Glint[] = [];
-  const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+  // weak devices: fewer of the faintest stars, painted less finely
+  const low = document.documentElement.classList.contains('tier-low'), some = low ? 0.4 : 1;
+  const dpr = Math.min(window.devicePixelRatio || 1, low ? 1 : 1.5);
   const W = window.innerWidth, H = window.innerHeight;
   cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
   const g = cv.getContext('2d');
@@ -56,7 +58,7 @@ function paintDeepSky(cv: HTMLCanvasElement): Glint[] {
     grd.addColorStop(0, 'rgba(200,205,235,.045)'); grd.addColorStop(1, 'rgba(200,205,235,0)');
     g.fillStyle = grd; g.fillRect(p.x - rr, p.y - rr, rr * 2, rr * 2);
   }
-  const bandN = Math.round(5200 * area);
+  const bandN = Math.round(5200 * area * some);
   for (let k = 0; k < bandN; k++) {
     const p = toBand((R() - 0.5) * W * 1.6, gauss() * bandW);
     const a = 0.12 + R() * 0.45, s = 0.35 + R() * R() * 0.9;
@@ -78,7 +80,7 @@ function paintDeepSky(cv: HTMLCanvasElement): Glint[] {
   g.globalCompositeOperation = 'lighter';
 
   // the field stars all over: most tiny and faint, a few bright
-  const fieldN = Math.round(1700 * area);
+  const fieldN = Math.round(1700 * area * some);
   for (let k = 0; k < fieldN; k++) {
     const x = R() * W, y = R() * H, m = R();
     const s = m > 0.985 ? 1.6 + R() * 0.8 : m > 0.9 ? 0.9 + R() * 0.6 : 0.4 + R() * 0.5;

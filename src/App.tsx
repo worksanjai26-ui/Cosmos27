@@ -156,7 +156,7 @@ export type EventItem = {
   tag: string;            // the event's domain, shown in its facts strip
   team: string; prize: string;
   desc: string; rules: string[]; placeholder?: boolean;
-  coordinators?: Contact[];   // student coordinators of this event (hackathon 4, others 2), set from the admin panel
+  coordinators?: Contact[];   // who to call about this event; an admin can change them
   venue?: string;             // where it runs, set from the admin panel; until then the site says it is to be announced
   image?: string;             // the event's poster or photo, uploaded from the admin panel
   split?: number[];       // 1st / 2nd / 3rd prize, in rupees
@@ -177,6 +177,9 @@ export type Hero = {
   events: EventItem[];
 };
 
+// Who to call about the technical events and the workshops.
+const CREW_TECH = [{ name: 'Santhosh S', phone: '+91 95977 74416' }, { name: 'Sanjay V S', phone: '+91 93638 98043' }];
+const CREW_WORKSHOP = [{ name: 'Rethesh V S', phone: '+91 93636 14181' }];
 export const HEROES: Hero[] = [
   {
     key: 'supernova',
@@ -195,6 +198,7 @@ export const HEROES: Hero[] = [
     events: [
       {
         id: 'hackathon',
+        coordinators: [{ name: 'SHREE RAGAV K', phone: '+91 97917 99200' }, { name: 'Sharvan M', phone: '+91 78458 40150' }],
         title: 'COSMOHACK',
         tag: 'AI / ML · Web & App · IoT & Hardware · Open Innovation',
         team: '3 – 4 Members + Mentor (optional)',
@@ -236,6 +240,7 @@ export const HEROES: Hero[] = [
     events: [
       {
         id: 'paper',
+        coordinators: CREW_TECH,
         title: 'PAPER PRESENTATION',
         tag: 'Technical Research',
         team: '2 – 3 Members',
@@ -250,6 +255,7 @@ export const HEROES: Hero[] = [
       },
       {
         id: 'project',
+        coordinators: CREW_TECH,
         title: 'PROJECT PRESENTATION',
         tag: 'Technical Prototype · Working Model',
         team: '2 – 3 Members',
@@ -264,6 +270,7 @@ export const HEROES: Hero[] = [
       },
       {
         id: 'poster',
+        coordinators: CREW_TECH,
         title: 'POSTER PRESENTATION',
         tag: 'Technical Visual · Poster Design',
         team: '2 – 3 Members',
@@ -278,6 +285,7 @@ export const HEROES: Hero[] = [
       },
       {
         id: 'presentation-4',
+        coordinators: CREW_TECH,
         title: 'PITCH IT UP',
         tag: 'Startup & Business Pitch',
         team: '2 – 3 Members',
@@ -304,6 +312,7 @@ export const HEROES: Hero[] = [
     events: [
       {
         id: 'workshop-core',
+        coordinators: CREW_WORKSHOP,
         title: 'CYBERMOTION',
         tag: 'Cyber Security in Autonomous Systems',
         team: 'Individual',
@@ -320,6 +329,7 @@ export const HEROES: Hero[] = [
       },
       {
         id: 'workshop-track-2',
+        coordinators: CREW_WORKSHOP,
         title: 'DATAVERSE',
         tag: 'Hands-on Data Visualisation',
         team: 'Individual',
@@ -597,13 +607,11 @@ function EventBriefing({ ev, leader, btn, onRegister }: { ev: EventItem; leader:
   const people = ev.coordinators ?? [];
   // a long list of details (the hackathon's) goes in a strip of its own under both columns
   const moreRight = more.length > 2;
-  // Event coordinators, set in the admin panel (Events tab); until then it says they are coming
-  const coords = (
+  // Event coordinators (an admin can change them in the Events tab); with none, the whole part is left out
+  const coords = people.length > 0 && (
     <>
       <HudLabel>Event coordinators</HudLabel>
-      {people.length
-        ? <div className="mt-3"><ContactList people={people} accent="text-amber-300" /></div>
-        : <div className="mt-2.5 flex items-center gap-2.5 text-sm text-slate-300"><Phone className="w-4 h-4 text-amber-300 shrink-0" aria-hidden="true" />Contact details will be updated soon.</div>}
+      <div className="mt-3"><ContactList people={people} accent="text-amber-300" /></div>
     </>
   );
   return (
@@ -662,7 +670,7 @@ function EventBriefing({ ev, leader, btn, onRegister }: { ev: EventItem; leader:
             </>
           )}
           {/* who to call, under the rules (so the two columns come out about the same height) */}
-          {!moreRight && <><div className="bf-sep" />{coords}</>}
+          {!moreRight && coords && <><div className="bf-sep" />{coords}</>}
         </HudBox>
 
         {/* Right: what is at stake, which passes cover it, and the way in */}
@@ -671,7 +679,7 @@ function EventBriefing({ ev, leader, btn, onRegister }: { ev: EventItem; leader:
             const r = splitFact(resource.value);
             return (
               <HudBox label="Resource person" inner="px-5 py-4">
-                <div className="mt-2 bf-val !text-2xl">{r.value}</div>
+                <div className="mt-2 bf-val rp-name">{r.value}</div>
                 {r.sub && <div className="mt-1 bf-sub">{r.sub}</div>}
               </HudBox>
             );
@@ -702,8 +710,7 @@ function EventBriefing({ ev, leader, btn, onRegister }: { ev: EventItem; leader:
               </div>
             ))}
           </dl>
-          <div className="bf-sep" />
-          {coords}
+          {coords && <><div className="bf-sep" />{coords}</>}
         </HudBox>
       )}
     </div>
@@ -825,15 +832,11 @@ function ArenaIntel({ hero, events, onPick }: { hero: Hero; events: EventItem[];
 // Event fields the admin panel may override (see adminData.ts).
 export const EDITABLE_EVENT_FIELDS = ['title', 'tag', 'team', 'prize', 'desc', 'rules', 'placeholder', 'coordinators', 'venue', 'image'] as const;
 
-/* Coordinators: student coordinators per event (4 for the hackathon, 2 for the others) (stored with the event's edits), and the overall
-   student (3) and faculty (2) coordinators for the whole fest, shown on the main page. Set from the admin
-   panel, Events tab. */
+/* Coordinators: the ones of an event (stored with the event's edits), and the overall student and faculty coordinators of the
+   whole fest, shown on the main page. An admin changes them in the Events tab, up to COORDINATORS_MAX in each list. */
 export type Contact = { name: string; phone: string; role?: string; photo?: string };
 export const COORDINATORS_KEY = 'site:coordinators';
-/** Student coordinators an event has: 4 for the hackathon, 2 for every other event. */
-export const eventCoordinatorLimit = (eventId: string) => (eventId === 'hackathon' ? 4 : 2);
-export const OVERALL_STUDENTS = 3;
-export const OVERALL_FACULTY = 2;
+export const COORDINATORS_MAX = 4;
 /** A phone number as typed: digits, spaces, dashes and a leading +, 7 to 15 digits. */
 export const isPhone = (p: string) => /^\+?[0-9][0-9 -]*$/.test(p) && (p.match(/[0-9]/g) ?? []).length >= 7 && (p.match(/[0-9]/g) ?? []).length <= 15;
 /** Contacts from storage: trimmed, empty rows dropped, at most `max`. */
@@ -851,30 +854,33 @@ export const cleanContacts = (raw: unknown, max: number): Contact[] =>
     })
     .filter((c) => c.name)
     .slice(0, max);
-const OVERALL: { students: Contact[]; faculty: Contact[] } = { students: [], faculty: [] };
+// Used until the super admin saves others.
+export const OVERALL_DEFAULTS: { students: Contact[]; faculty: Contact[] } = {
+  students: [{ name: 'Sanjai Ravilla S', phone: '+91 93444 47693' }],
+  faculty: [{ name: 'Dr. GEETHA S K', phone: '+91 99409 37136' }]
+};
+const OVERALL = { ...OVERALL_DEFAULTS };
 /** tel: link for a phone number as typed. */
 const telHref = (p: string) => `tel:${p.replace(/[^0-9+]/g, '')}`;
 
-// A list of coordinators with call links.
+// Coordinators side by side (one under the other where there is no room), each with a call link under the name.
 function ContactList({ people, accent }: { people: Contact[]; accent: string }) {
   return (
-    <ul className="space-y-2">
+    <ul className="grid gap-x-4 gap-y-3 grid-cols-[repeat(auto-fill,minmax(min(100%,11.5rem),1fr))]">
       {people.map((c) => (
-        <li key={c.name + c.phone} className="flex items-center justify-between gap-3">
-          <span className="flex items-center gap-2.5 min-w-0">
-            {c.photo
-              ? <img src={c.photo} alt="" className="crew-ph" loading="lazy" decoding="async" />
-              : <span className="crew-ph crew-ph-txt" aria-hidden="true">{c.name.charAt(0).toUpperCase()}</span>}
-            <span className="min-w-0">
-              <span className="block text-sm font-bold text-slate-100 truncate">{c.name}</span>
-              {c.role && <span className="block text-[11px] text-slate-400 truncate">{c.role}</span>}
-            </span>
+        <li key={c.name + c.phone} className="flex items-center gap-3 min-w-0">
+          {c.photo
+            ? <img src={c.photo} alt="" className="crew-ph" loading="lazy" decoding="async" />
+            : <span className="crew-ph crew-ph-txt" aria-hidden="true">{c.name.charAt(0).toUpperCase()}</span>}
+          <span className="min-w-0">
+            <span className="block text-sm font-bold text-slate-100 break-words">{c.name}</span>
+            {c.role && <span className="block text-[11px] text-slate-400 break-words">{c.role}</span>}
+            {c.phone && (
+              <a href={telHref(c.phone)} onClick={(e) => e.stopPropagation()} className={`inline-flex items-center gap-1.5 py-1 font-mono text-xs whitespace-nowrap ${accent} hover:underline`}>
+                <Phone className="w-3.5 h-3.5" aria-hidden="true" /> {c.phone}
+              </a>
+            )}
           </span>
-          {c.phone && (
-            <a href={telHref(c.phone)} onClick={(e) => e.stopPropagation()} className={`shrink-0 inline-flex items-center gap-1.5 font-mono text-xs ${accent} hover:underline`}>
-              <Phone className="w-3.5 h-3.5" /> {c.phone}
-            </a>
-          )}
         </li>
       ))}
     </ul>
@@ -954,8 +960,8 @@ const applyOverrides = (overrides: Overrides) => {
       continue;
     }
     if (id === COORDINATORS_KEY) {
-      OVERALL.students = cleanContacts(data.students, OVERALL_STUDENTS);
-      OVERALL.faculty = cleanContacts(data.faculty, OVERALL_FACULTY);
+      OVERALL.students = cleanContacts(data.students, COORDINATORS_MAX);
+      OVERALL.faculty = cleanContacts(data.faculty, COORDINATORS_MAX);
       continue;
     }
     if (id === GUESTS_KEY) { const g = readGuests(data); GUESTS = g.length ? g : GUESTS_DEFAULT; continue; }
@@ -968,7 +974,7 @@ const applyOverrides = (overrides: Overrides) => {
     const ev = HEROES.flatMap((h) => h.events).find((e) => e.id === id);
     if (!ev) continue;
     for (const f of EDITABLE_EVENT_FIELDS) if (f in data) (ev as Record<string, unknown>)[f] = data[f];
-    if ('coordinators' in data) ev.coordinators = cleanContacts(data.coordinators, eventCoordinatorLimit(ev.id));
+    if ('coordinators' in data) ev.coordinators = cleanContacts(data.coordinators, COORDINATORS_MAX);
     if ('image' in data) ev.image = safeImg(data.image);
   }
 };
@@ -2914,7 +2920,7 @@ async function drawCertificate(name: string) {
     "900 120px 'Bai Jamjuree'", "700 40px 'Bai Jamjuree'", "400 40px 'Bai Jamjuree'", "700 40px 'Bai Jamjuree'", "600 30px 'Bai Jamjuree'"
   ].map((f) => document.fonts?.load(f).catch(() => undefined)));
   const [logo, kpr, acmw, nexora] = await Promise.all(
-    ['assets/cosmos-mark.webp', 'assets/kpr-hd.png', 'assets/acmw.png', 'assets/nexora.png'].map((f) => loadImage(BASE + f))
+    ['assets/cosmos-mark.webp', 'assets/kpr-hd.png', 'assets/acmw.webp', 'assets/nexora.webp'].map((f) => loadImage(BASE + f))
   );
   const stretch = (v: 'expanded' | 'normal') => { g.fontStretch = v; };
   const spaced = (px: number) => { g.letterSpacing = `${px}px`; };
@@ -4314,10 +4320,8 @@ function GuestsSection({ guests }: { guests: Guest[] }) {
     const el = row.current;
     if (!el) return;
     const check = () => setEdge({ l: el.scrollLeft > 4, r: el.scrollLeft + el.clientWidth < el.scrollWidth - 4 });
-    el.scrollLeft = 0;
-    check();
     el.addEventListener('scroll', check, { passive: true });
-    const ro = new ResizeObserver(check);
+    const ro = new ResizeObserver(check);   // also runs once straight away, after the page has been laid out
     ro.observe(el);
     return () => { el.removeEventListener('scroll', check); ro.disconnect(); };
   }, [guests.length]);
@@ -4405,8 +4409,8 @@ function SponsorsSection({ sponsors }: { sponsors: Sponsor[] }) {
   const order = (t: string) => { const i = SPONSOR_TIERS.findIndex((x) => x.toLowerCase() === t.toLowerCase()); return i < 0 ? 99 : i; };
   // The fest's presenters are always listed first; the sponsors an admin adds in the panel follow.
   const presenters: Sponsor[] = [
-    { id: 'p-acmw', name: 'ACM-W', tier: 'Presented By', logo: BASE + 'assets/acmw.png', url: '', dark: true },
-    { id: 'p-nexora', name: 'NEXORA', tier: 'Co-Presented By', logo: BASE + 'assets/nexora.png', url: '', dark: true }   // both logos are made for dark navy
+    { id: 'p-acmw', name: 'ACM-W', tier: 'Presented By', logo: BASE + 'assets/acmw.webp', url: '', dark: true },
+    { id: 'p-nexora', name: 'NEXORA', tier: 'Co-Presented By', logo: BASE + 'assets/nexora.webp', url: '', dark: true }   // both logos are made for dark navy
   ];
   const all = [...presenters, ...sponsors.filter((x) => !presenters.some((p) => p.name.toLowerCase() === x.name.trim().toLowerCase()))];
   const tiers: { tier: string; items: Sponsor[] }[] = [];
@@ -4516,6 +4520,8 @@ function SiteScrollbar({ hold, pin = false }: { hold: boolean; pin?: boolean }) 
         return;
       }
       if (document.documentElement.classList.contains('cz-glide')) return;
+      // held back: nothing to show, so nothing is measured (this runs twice a second)
+      if (holdRef.current) { track.classList.remove('is-on'); return; }
       const now = performance.now();
       if (now - asked > 450) { asked = now; maxScroll = root.scrollHeight - window.innerHeight; vw = root.clientWidth || window.innerWidth; }
       // while the switch to the techno-fest page glides, the line is already up (it lights up with the glide),
@@ -4892,9 +4898,11 @@ function TimelineSection() {
       const b = tabsRef.current?.querySelector<HTMLElement>(`[data-tab="${tab}"]`);
       if (b) setPill({ left: b.offsetLeft, top: b.offsetTop, width: b.offsetWidth, height: b.offsetHeight, opacity: 1 });
     };
-    place();
-    window.addEventListener('resize', place);
-    return () => window.removeEventListener('resize', place);
+    // measured right after the browser has laid the page out anyway: asking any sooner made it stop and lay out the whole
+    // site while it was still loading (seconds on a slow phone)
+    const ro = new ResizeObserver(place);
+    if (tabsRef.current) ro.observe(tabsRef.current);
+    return () => ro.disconnect();
   }, [tab]);
   const head = (n: string, label: string, title: React.ReactNode, sub: React.ReactNode) => (
     <div className="tl-head">
@@ -5147,39 +5155,39 @@ function GalleryViewer({ items, start, onClose }: { items: GalleryItem[]; start:
 
 // Contact: the organisers, then the venue. Fills the whole screen, so CONTACT in the header shows this and nothing else.
 // Someone with no photo (or not announced yet) has a plain portrait mark.
-function CrewCard({ c, role, color }: { c: Contact | null; role: string; color: string }) {
+function CrewCard({ c, role, color }: { c: Contact; role: string; color: string }) {
   return (
     <li className="crew" style={{ ['--c' as string]: color } as React.CSSProperties}>
       <span className="crew-pic" aria-hidden="true">
-        {c?.photo ? <img src={c.photo} alt="" loading="lazy" decoding="async" /> : <UserRound strokeWidth={1.1} />}
+        {c.photo ? <img src={c.photo} alt="" loading="lazy" decoding="async" /> : <UserRound strokeWidth={1.1} />}
       </span>
       <span className="crew-txt">
-        <b>{c ? c.name : 'To be announced'}</b>
-        <span>{c?.role || role}</span>
+        <b>{c.name}</b>
+        <span>{c.role || role}</span>
       </span>
-      {c?.phone && <a href={telHref(c.phone)} className="crew-call" aria-label={`Call ${c.name}, ${c.phone}`}><Phone className="w-4 h-4" aria-hidden="true" /> {c.phone}</a>}
+      {c.phone && <a href={telHref(c.phone)} className="crew-call" aria-label={`Call ${c.name}, ${c.phone}`}><Phone className="w-4 h-4" aria-hidden="true" /> {c.phone}</a>}
     </li>
   );
 }
 
 function ContactSection() {
   const groups = [
-    { title: 'Faculty', people: OVERALL.faculty, size: OVERALL_FACULTY, role: 'Faculty coordinator', c: '#f5b942' },
-    { title: 'Students', people: OVERALL.students, size: OVERALL_STUDENTS, role: 'Student coordinator', c: '#4ea8ff' }
+    { title: 'Faculty', people: OVERALL.faculty, role: 'Faculty coordinator', c: '#f5b942' },
+    { title: 'Students', people: OVERALL.students, role: 'Student coordinator', c: '#4ea8ff' }
   ];
-  // Until the super admin fills them in, the cards say so (one per slot).
-  const cards = groups.flatMap((g) => (g.people.length ? g.people : Array.from({ length: g.size }, () => null as Contact | null)).map((c, i) => ({ c, g, key: `${g.title}${i}` })));
+  // One card per coordinator there is, never an empty one.
+  const cards = groups.flatMap((g) => g.people.map((c, i) => ({ c, g, key: `${g.title}${i}` })));
   return (
     <section id="contact" aria-labelledby="contact-title" className="ct relative">
       <div className="ct-in" data-jump-in>
         <div className="text-center">
           <SectionLabel n="07">Contact</SectionLabel>
           <h2 id="contact-title" className="sec-title">Contact the organisers</h2>
-          <p className="ct-sub">{cards.some((x) => x.c?.phone) ? 'Questions? Call any of us.' : 'Names and numbers will be posted here soon.'}</p>
+          <p className="ct-sub">{cards.some((x) => x.c.phone) ? 'Questions? Call any of us.' : 'Names and numbers will be posted here soon.'}</p>
         </div>
-        <ul className="crew-row" style={{ ['--n' as string]: Math.min(cards.length, 5) }}>
+        {cards.length > 0 && <ul className="crew-row" style={{ ['--n' as string]: Math.min(cards.length, 5) }}>
           {cards.map(({ c, g, key }) => <CrewCard key={key} c={c} role={g.role} color={g.c} />)}
-        </ul>
+        </ul>}
         <div className="ct-venue">
           <MapPin className="w-6 h-6" aria-hidden="true" />
           <p><b>KPR Institute of Engineering and Technology</b><span>Department of Computer Science and Engineering, Coimbatore</span></p>
@@ -5609,7 +5617,7 @@ export default function App() {
     const assetsOk = () => { if (!assetsDone) { assetsDone = true; setAssetsReady(true); } };
     Promise.all([
       document.fonts?.ready.catch(() => undefined),
-      decode('assets/kpr-name.webp')
+      decode('assets/kpr-name-sm.webp')
     ]).then(assetsOk, assetsOk);
     const assetsCap = window.setTimeout(assetsOk, 2000);
     setMount3D(true);
@@ -6652,7 +6660,7 @@ export default function App() {
             <section className="hero-band cz-hero relative px-4">
               <HomePanels announcements={announcements} />
               <div className={`hero-col h-full w-full max-w-[1240px] mx-auto flex flex-col items-center text-center ${entered ? 'scene-in' : ''}`}>
-                <img src={BASE + 'assets/kpr-name.webp'} alt="KPR Institute of Engineering and Technology" decoding="async"
+                <img src={BASE + 'assets/kpr-name-sm.webp'} alt="KPR Institute of Engineering and Technology" decoding="async"
                   className="kpr-bold shrink-0 w-auto object-contain" style={{ height: 'clamp(2.45rem, 7.1vh, 4.75rem)' }} />
                 <p className="cz-dept shrink-0 m-0">
                   Department of Computer Science and Engineering
@@ -7473,9 +7481,9 @@ export default function App() {
               <div className="hud-scan pointer-events-none absolute inset-x-0 top-0 h-6 bg-gradient-to-b from-cyan-300/15 to-transparent" />
               <div className="text-center text-[7px] sm:text-[9px] font-mono tracking-[0.4em] text-cyan-200/80 uppercase">Presented By</div>
               <div className="mt-1.5 sm:mt-2 flex items-center gap-1.5 sm:gap-4">
-                <img src={BASE + 'assets/acmw.png'} alt="ACM-W" decoding="async" className="h-5 sm:h-11 w-auto object-contain" />
+                <img src={BASE + 'assets/acmw.webp'} alt="ACM-W" decoding="async" className="h-5 sm:h-11 w-auto object-contain" />
                 <div className="w-px self-stretch bg-gradient-to-b from-transparent via-slate-400/50 to-transparent" />
-                <img src={BASE + 'assets/nexora.png'} alt="NEXORA" decoding="async" className="h-6 sm:h-12 w-auto object-contain" />
+                <img src={BASE + 'assets/nexora.webp'} alt="NEXORA" decoding="async" className="h-6 sm:h-12 w-auto object-contain" />
               </div>
             </div>
             {/* stand posts */}
