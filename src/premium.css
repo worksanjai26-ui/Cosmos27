@@ -610,3 +610,9 @@ html body .tf-win .tf-pl-s { color: #c2c9da !important; }
 
 /* the sky's still picture: there from the first moment, until the live sky is drawn over it (Space.tsx) */
 .cz-sky-still { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+
+/* the signed-in account's ID and name on the Food and Certificate pages: shown, not typed */
+.acc-id { padding: .9rem 1rem; border: 1px solid #33405f; border-radius: 14px; background: #0a1124; text-align: left; }
+.acc-id dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .4rem 1.6rem; margin: 0; } .acc-id dt { font-size: 12.5px; font-weight: 600; color: #aab6d3; } .acc-id dd { margin: .15rem 0 0; font-size: 16px; font-weight: 700; color: #fff; overflow-wrap: anywhere; }
+.acc-id p { display: flex; align-items: center; gap: .45rem; margin: .7rem 0 0; font-size: 12.5px; line-height: 1.45; color: #aab6d3; } .acc-id svg { flex: none; width: 14px; height: 14px; }
+.acc-id.is-out { display: grid; gap: .9rem; justify-items: start; } .acc-id.is-out p { margin: 0; font-size: 14.5px; color: #e6ecfb; }

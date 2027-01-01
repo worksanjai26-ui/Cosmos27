@@ -176,7 +176,12 @@ create table if not exists public.scanner_access (
 
 /* --------------------------- helper functions ---------------------- */
 create or replace function public.jwt_email() returns text
-language sql stable as $$ select lower(coalesce(auth.jwt() ->> 'email', '')) $$;
+language sql stable as $$
+  -- Only an e-mail Google vouched for counts. Staff rights hang on it, so an account made any other way (e-mail and
+  -- password, for example) has none, even one that carries an admin's address.
+  select case when coalesce(auth.jwt() -> 'app_metadata' -> 'providers', '[]'::jsonb) ? 'google' or auth.jwt() -> 'app_metadata' ->> 'provider' = 'google'
+    then lower(coalesce(auth.jwt() ->> 'email', '')) else '' end
+$$;
 
 create or replace function public.is_scanner() returns boolean
 language sql stable security definer set search_path = public as $$
@@ -232,7 +237,7 @@ alter table public.app_secrets          enable row level security;
 alter table public.scanner_access       enable row level security;
 
 drop policy if exists staff_read          on public.staff;
-drop policy if exists staff_admin         on public.staff;
+drop policy if exists staff_admin         on public.staff;   -- admins change the staff list only through admin_add_admin and the like, which check the rules
 drop policy if exists events_read         on public.events;
 drop policy if exists profiles_read       on public.profiles;
 drop policy if exists registrations_read  on public.registrations;
@@ -245,7 +250,6 @@ drop policy if exists overrides_read      on public.event_overrides;
 drop policy if exists overrides_admin     on public.event_overrides;
 
 create policy staff_read  on public.staff for select to authenticated using (email = public.jwt_email() or public.is_admin());
-create policy staff_admin on public.staff for all    to authenticated using (public.is_admin()) with check (public.is_admin());
 create policy events_read on public.events for select to anon, authenticated using (true);
 
 create policy profiles_read      on public.profiles             for select to authenticated using (user_id = auth.uid() or public.is_admin());
@@ -279,7 +283,8 @@ grant select on
   public.events, public.profiles, public.registrations, public.registration_members,
   public.bookings, public.attendance, public.staff, public.announcements, public.event_overrides
 to authenticated;
-grant insert, update, delete on public.announcements, public.event_overrides, public.staff to authenticated;
+grant insert, update, delete on public.announcements, public.event_overrides to authenticated;
+revoke insert, update, delete, truncate on public.staff from authenticated;
 
 /* ---------------------------- Cosmos IDs --------------------------- */
 create or replace function public.issue_optimus_id(p_name text, p_phone text, p_college text)
@@ -295,6 +300,7 @@ begin
   if v_uid is null then raise exception 'Please sign in with Google first.'; end if;
   select * into v_p from public.profiles where user_id = v_uid;
   if not found then
+    if public.jwt_email() = '' then raise exception 'Please sign in with Google first.'; end if;
     if v_name !~ '^[A-Z][A-Z .''-]*$' or length(v_name) > 80 then
       raise exception 'Name must be in CAPITAL LETTERS only (for example: JOSEPH VIJAY).';
     end if;
@@ -771,12 +777,14 @@ declare
   v_nm text := public.norm_name(p_name);
   v_p public.profiles;
 begin
+  if auth.uid() is null then raise exception 'Please sign in with Google first.'; end if;
   if v_id !~ '^COS27-[0-9]{4,5}$' then raise exception 'Enter a valid Cosmos ID (for example COS27-4821).'; end if;
   if v_nm = '' then raise exception 'Enter your full name in capital letters.'; end if;
   if v_nm !~ '^[A-Z][A-Z .''-]*$' then raise exception 'Name must be in CAPITAL LETTERS only (for example: JOSEPH VIJAY).'; end if;
-  select * into v_p from public.profiles where optimus_id = v_id and name = v_nm;
+  -- only ever the caller's own: nobody can look up, answer for or claim as someone else, whatever ID and name they send
+  select * into v_p from public.profiles where user_id = auth.uid() and optimus_id = v_id and name = v_nm;
   if not found then
-    raise exception 'This Cosmos ID and name do not belong to the same participant. Check both (name exactly as registered) and try again.';
+    raise exception 'This is not the Cosmos ID and name of the account you are signed in with.';
   end if;
   return v_p;
 end $$;
@@ -1346,7 +1354,7 @@ end $$;
 
 /* ---------------------------- food survey ----------------------------- */
 -- Counts who will take the hackathon food token (₹100, paid at the hackathon venue): the Food & Stay page asks
--- with the participant's Cosmos ID and name (no sign-in). Only for counting; one answer per participant, sending
+-- with the signed-in participant's own Cosmos ID and name. Only for counting; one answer per participant, sending
 -- it again changes it. Admins see the answers and the totals.
 create table if not exists public.food_survey (
   user_id    uuid primary key references public.profiles (user_id) on delete cascade,
@@ -1560,15 +1568,9 @@ grant execute on function
 to authenticated;
 -- The gallery is public.
 grant execute on function public.gallery_list(), public.gallery_photo(uuid) to anon;
--- Feedback and certificates use an Cosmos ID and name, without signing in.
+-- Without signing in: the certificate designs, the viewing time and the switches. Feedback, certificates and the food survey need the account.
 grant execute on function
   public.certificate_template(text),
-  public.claim_certificates(text, text),
-  public.submit_feedback(text, text, int, text, text, text, text),
-  public.submit_stay_survey(text, text, boolean, text[], text),
-  public.stay_answer(text, text),
-  public.submit_food_survey(text, text, boolean),
-  public.food_answer(text, text),
   public.add_view_time(uuid, int),
   public.site_status()
 to anon;

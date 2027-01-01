@@ -239,11 +239,10 @@ export const createMock = (practice = false) => {
       case 'submit_feedback': {
         const id = String(a.p_optimus_id ?? '').trim().toUpperCase();
         const nm = String(a.p_name ?? '').trim().replace(/\s+/g, ' ');
-        // Either a fixed test participant (works in any browser) or the profile made in this browser.
-        const who = TESTERS.find((t) => t.profile.optimus_id === id && t.profile.name === nm)
-          ?? (s.profile && id === 'COS27-1001' && nm === s.profile.name ? { profile: s.profile, passes: s.passes, events: s.events } : null);
+        // Only the signed-in account's own, like the real database.
+        const who = s.user && s.profile && id === s.profile.optimus_id && nm === s.profile.name ? { profile: s.profile, passes: s.passes, events: s.events } : null;
         if (!who) {
-          return fail('This Cosmos ID and name do not belong to the same participant. Check both (name exactly as registered) and try again.');
+          return fail('This is not the Cosmos ID and name of the account you are signed in with.');
         }
         const passes = [...new Set(who.passes.map((p) => p.pass))].sort();
         const ids = new Set<string>();
@@ -283,13 +282,12 @@ export const createMock = (practice = false) => {
         const id = String(a.p_optimus_id ?? '').trim().toUpperCase();
         const nm = String(a.p_name ?? '').trim().replace(/\s+/g, ' ').toUpperCase();
         if (!/^COS27-\d{4,5}$/.test(id)) return fail('Enter a valid Cosmos ID (for example COS27-4821).');
-        const tester = TESTERS.find((t) => t.profile.optimus_id === id && t.profile.name === nm);
-        const who = tester?.profile ?? (s.profile && id === 'COS27-1001' && nm === s.profile.name ? s.profile : null);
-        if (!who) return fail('This Cosmos ID and name do not belong to the same participant. Check both (name exactly as registered) and try again.');
+        const who = s.user && s.profile && id === s.profile.optimus_id && nm === s.profile.name ? s.profile : null;
+        if (!who) return fail('This is not the Cosmos ID and name of the account you are signed in with.');
         const all = readJson<Record<string, unknown>[]>(FOOD_KEY, []);
         if (fn === 'submit_food_survey') {
           if (a.p_need == null) return fail('Say whether you will take the food token.');
-          const passes = [...new Set((tester?.passes ?? s.passes).map((x) => x.pass))];
+          const passes = [...new Set(s.passes.map((x) => x.pass))];
           const row = { optimus_id: id, name: nm, phone: who.phone, email: who.email, college: who.college, need: !!a.p_need, passes, updated_at: new Date().toISOString() };
           localStorage.setItem(FOOD_KEY, JSON.stringify([row, ...all.filter((r) => r.optimus_id !== id)]));
         }

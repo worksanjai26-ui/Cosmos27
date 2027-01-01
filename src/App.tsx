@@ -36,7 +36,7 @@ import {
   Sunrise,
   Crown as PatchCrown, Handshake as PatchHands, Cpu as PatchChip, BookOpen as PatchBook, Camera as PatchCamera, Utensils as PatchFood,
   Check
-  , UserRound
+  , UserRound, LockKeyhole
 } from 'lucide-react';
 import { Note } from './Note';
 import { notify, capsName, CollegeField, collegeError, CosmosIdField, idDigits } from './formKit';
@@ -3194,9 +3194,24 @@ function CertFrame({ children }: { children: React.ReactNode }) {
   );
 }
 
+// Food and certificates always use the signed-in account's own Cosmos ID and name: shown, never typed. The database refuses
+// any other (match_participant), so this is not what keeps people out.
+function AccountId({ profile, onMyPass, what }: { profile: Profile | null; onMyPass: () => void; what: string }) {
+  if (!profile) return (
+    <div className="acc-id is-out">
+      <p>Sign in with the Google account you registered with to {what}.</p>
+      <button type="button" onClick={onMyPass} className="cz-act cz-act-gold">Sign in</button>
+    </div>
+  );
+  return (
+    <div className="acc-id">
+      <dl><div><dt>Cosmos ID</dt><dd>{profile.id}</dd></div><div><dt>Full name</dt><dd>{profile.name}</dd></div></dl>
+      <p><LockKeyhole aria-hidden="true" /> From your account. These can't be changed.</p>
+    </div>
+  );
+}
+
 function CertificatePage({ profile, onMyPass }: { profile: Profile | null; onMyPass: () => void }) {
-  const [optimusId, setOptimusId] = useState('');
-  const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<null | 'locked' | 'none' | 'absent'>(null);
   // missed = booked events the person was never scanned at: no certificate, and the page says so.
@@ -3206,6 +3221,14 @@ function CertificatePage({ profile, onMyPass }: { profile: Profile | null; onMyP
   const [pending, setPending] = useState<CertificateClaim | null>(null);
   const [fb, setFb] = useState<Omit<FeedbackAnswers, 'recommend'> & { recommend: FeedbackAnswers['recommend'] | '' }>(
     { rating: 0, bestEvent: '', liked: '', improve: '', recommend: '' });
+
+  // another account signed in, or signed out: nothing of the last one stays on screen
+  const shownFor = useRef(profile?.id);
+  useEffect(() => {
+    if (shownFor.current === profile?.id) return;
+    shownFor.current = profile?.id;
+    setResults(null); setPending(null); setNotice(null);
+  }, [profile?.id]);
 
   useEffect(() => () => {
     results?.certs.forEach((c) => { URL.revokeObjectURL(c.url); URL.revokeObjectURL(c.pdf); });
@@ -3277,20 +3300,8 @@ function CertificatePage({ profile, onMyPass }: { profile: Profile | null; onMyP
       setNotice('locked');
       return;
     }
-    const id = optimusId.trim().toUpperCase();
-    const nm = normalizeName(name);
-    if (!isOptimusId(id)) {
-      notify('Please type the last four numbers of your Cosmos ID.');
-      return;
-    }
-    if (!nm) {
-      notify('Please enter your full name.');
-      return;
-    }
-    if (!isCapsName(nm)) {
-      notify('Name must be in CAPITAL LETTERS only (for example: JOSEPH VIJAY).');
-      return;
-    }
+    if (!profile) { onMyPass(); return; }
+    const id = profile.id, nm = profile.name;
     if (BACKEND_ENABLED) {
       // The server checks the ID and name belong to the same person and which events they attended. Certificates
       // come after the feedback form.
@@ -3425,7 +3436,7 @@ function CertificatePage({ profile, onMyPass }: { profile: Profile | null; onMyP
         <p className="cert-in text-slate-300 text-sm sm:text-base" style={{ animationDelay: '.48s' }}>
           {pending
             ? 'Your details are verified. Tell us how COSMOS\'27 went, and your certificates are ready as PDFs right after.'
-            : 'Enter your Cosmos ID and your full name, exactly as registered. After a short feedback form you get a PDF certificate for every event you attended.'}
+            : 'Certificates are made for the account you are signed in with. After a short feedback form you get a PDF for every event you attended.'}
         </p>
       </div>
 
@@ -3488,34 +3499,13 @@ function CertificatePage({ profile, onMyPass }: { profile: Profile | null; onMyP
           <Award className="w-4 h-4" /> {busy ? 'CREATING CERTIFICATES…' : feedbackComplete ? 'SUBMIT & GET CERTIFICATES' : 'ANSWER ALL QUESTIONS TO CONTINUE'}
         </button>
         <button type="button" onClick={() => setPending(null)} disabled={busy} className="w-full text-xs font-mono text-slate-400 hover:text-white">
-          Not you? Change the details
+          Back
         </button>
       </form>
       ) : (
       <form onSubmit={submit} noValidate className="cert-in max-w-xl lg:max-w-2xl mx-auto rounded-3xl tf-plate bg-slate-950/85 border border-cyan-400/30 shadow-[0_30px_80px_-30px_rgba(138,169,255,.35)] p-6 sm:p-8 lg:p-5 space-y-5 lg:space-y-4" style={{ animationDelay: '.56s' }}>
-        <div className="grid gap-5 lg:gap-4 lg:grid-cols-2">
-        <div>
-          <label htmlFor="cert-id" className="text-xs font-mono font-bold tracking-widest text-slate-400 block mb-1.5">COSMOS ID</label>
-          <CosmosIdField
-            id="cert-id"
-            value={optimusId}
-            onChange={setOptimusId}
-            className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-3 text-sm font-mono tracking-wider focus:outline-none focus:border-cyan-400"
-          />
-        </div>
-        <div>
-          <label htmlFor="cert-name" className="text-xs font-mono font-bold tracking-widest text-slate-400 block mb-1.5">FULL NAME</label>
-          <input
-            id="cert-name"
-            type="text"
-            autoComplete="name"
-            placeholder="e.g. JOSEPH VIJAY"
-            value={name}
-            onChange={(e) => setName(capsName(e))}
-            className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-3 text-sm tracking-wide focus:outline-none focus:border-cyan-400"
-          />
-        </div>
-        </div>
+        <AccountId profile={profile} onMyPass={onMyPass} what="get your certificates" />
+        {profile && (
         <button
           type="submit"
           disabled={busy}
@@ -3523,6 +3513,7 @@ function CertificatePage({ profile, onMyPass }: { profile: Profile | null; onMyP
         >
           <Award className="w-4 h-4" /> {busy ? 'CREATING CERTIFICATES…' : 'GET CERTIFICATE'}
         </button>
+        )}
         {notice === 'locked' && (
           <Note tone="warn" title="Certificates open after the event">Participate in COSMOS'27 on Feb 11 – 12, 2027, then come back here after the fest to get your certificate.</Note>
         )}
@@ -4590,46 +4581,33 @@ function FoodBackdrop() {
   );
 }
 
-function FoodPage({ profile }: { profile: Profile | null }) {
-  const [oid, setOid] = useState(profile?.id ?? '');
-  const [name, setName] = useState(profile?.name ?? '');
+function FoodPage({ profile, onMyPass }: { profile: Profile | null; onMyPass: () => void }) {
   const [need, setNeed] = useState<boolean | null>(null);
-  const [busy, setBusy] = useState<'' | 'check' | 'send'>('');
+  const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
-  const [info, setInfo] = useState('');
   const [saved, setSaved] = useState<FoodStatus | null>(null);
   const [editing, setEditing] = useState(true);
 
-  const who = () => ({ id: oid.trim().toUpperCase(), nm: name.trim().replace(/\s+/g, ' ').toUpperCase() });
-  const checkWho = () => {
-    const { id, nm } = who();
-    if (!/^COS27-\d{4,5}$/.test(id)) return 'Type the last four numbers of your Cosmos ID.';
-    if (!nm) return 'Enter your full name, exactly as registered.';
-    return '';
-  };
   const show = (r: FoodStatus) => {
     setSaved(r);
     if (r.answer) { setNeed(r.answer.need); setEditing(false); }
   };
-  const lookUp = async () => {
-    const bad = checkWho();
-    setErr(bad); setInfo('');
-    if (bad) return;
-    setBusy('check');
-    try {
-      const r = await foodAnswer(who().id, who().nm);
-      if (r.answer) show(r); else setInfo('No answer saved for this Cosmos ID yet. Answer the question above.');
-    } catch (e) { setErr(backendError(e)); } finally { setBusy(''); }
-  };
+  // the answer this account gave before, if any
+  useEffect(() => {
+    setSaved(null); setNeed(null); setEditing(true); setErr('');
+    if (!profile) return;
+    let on = true;
+    foodAnswer(profile.id, profile.name).then((r) => { if (on) show(r); }, () => {});
+    return () => { on = false; };
+  }, [profile?.id]);   // eslint-disable-line react-hooks/exhaustive-deps
   const send = async (e: React.FormEvent) => {
     e.preventDefault();
-    setInfo('');
-    const bad = checkWho() || (need === null ? 'Say whether you need food.' : '');
-    setErr(bad);
-    if (bad) return;
-    setBusy('send');
-    try { show(await submitFoodSurvey(who().id, who().nm, !!need)); }
-    catch (e2) { setErr(backendError(e2)); } finally { setBusy(''); }
+    if (!profile) { onMyPass(); return; }
+    setErr(need === null ? 'Say whether you need food.' : '');
+    if (need === null) return;
+    setBusy(true);
+    try { show(await submitFoodSurvey(profile.id, profile.name, need)); }
+    catch (e2) { setErr(backendError(e2)); } finally { setBusy(false); }
   };
 
   return (
@@ -4711,16 +4689,8 @@ function FoodPage({ profile }: { profile: Profile | null }) {
                 </div>
               ) : (
                 <form onSubmit={send} noValidate className="fs-form mt-4 lg:mt-5 space-y-4 lg:space-y-5 flex-1 flex flex-col">
-                  <div className="grid sm:grid-cols-2 gap-3">
-                    <div>
-                      <label htmlFor="fs-id" className="fs-lbl">Cosmos ID</label>
-                      <CosmosIdField id="fs-id" value={oid} onChange={setOid} className="fs-input" />
-                    </div>
-                    <div>
-                      <label htmlFor="fs-name" className="fs-lbl">Full name</label>
-                      <input id="fs-name" value={name} onChange={(e) => setName(capsName(e))} placeholder="As registered" autoComplete="name" maxLength={60} className="fs-input" />
-                    </div>
-                  </div>
+                  <AccountId profile={profile} onMyPass={onMyPass} what="answer" />
+                  {profile && (<>
                   <fieldset>
                     <legend className="fs-lbl">Do you need food at the hackathon?</legend>
                     <div className="grid grid-cols-2 gap-3">
@@ -4733,15 +4703,12 @@ function FoodPage({ profile }: { profile: Profile | null }) {
                     </div>
                   </fieldset>
                   {err && <Note>{err}</Note>}
-                  {info && <Note tone="info">{info}</Note>}
                   <div className="!mt-auto flex flex-wrap items-center gap-x-5 gap-y-3 pt-4">
-                    <button type="submit" disabled={!!busy} className="cz-act cz-act-gold disabled:opacity-60">
-                      {busy === 'send' ? 'Saving…' : saved?.answer ? 'Save changes' : 'Send answer'}
-                    </button>
-                    <button type="button" onClick={lookUp} disabled={!!busy} className="fs-see disabled:opacity-60">
-                      {busy === 'check' ? 'Checking…' : 'Already answered? See my answer'}
+                    <button type="submit" disabled={busy} className="cz-act cz-act-gold disabled:opacity-60">
+                      {busy ? 'Saving…' : saved?.answer ? 'Save changes' : 'Send answer'}
                     </button>
                   </div>
+                  </>)}
                 </form>
               )}
             </div>
@@ -5254,7 +5221,7 @@ function FaqSection() {
     },
     {
       q: 'How do certificates work?',
-      a: <>After the fest, open the Certificate page with your Cosmos ID and download a certificate for every event where your QR was scanned. Workshops give a certificate on full attendance.</>
+      a: <>After the fest, sign in with the account you registered with, open the Certificate page and download a certificate for every event where your QR was scanned. Workshops give a certificate on full attendance.</>
     }
   ];
   return (
@@ -6668,7 +6635,7 @@ export default function App() {
         {subPage === 'certificate' ? (
           <CertificatePage profile={profile} onMyPass={goMyPass} />
         ) : subPage === 'food' ? (
-          <FoodPage profile={profile} />
+          <FoodPage profile={profile} onMyPass={goMyPass} />
         ) : subPage === 'mypass' ? (
           <MyPassPage profile={profile} onProfile={setProfile} authUser={authUser} authReady={authReady} />
         ) : null}

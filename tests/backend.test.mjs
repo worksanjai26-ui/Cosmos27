@@ -36,7 +36,7 @@ const as = async (who, sql, params = [], asOwner = false) => {
   await db.exec('reset role');
   if (who) {
     const u = users[who];
-    await db.query(`select set_config('request.jwt.claims', $1, false)`, [JSON.stringify({ sub: u.id, email: u.email, role: 'authenticated' })]);
+    await db.query(`select set_config('request.jwt.claims', $1, false)`, [JSON.stringify({ sub: u.id, email: u.email, role: 'authenticated', app_metadata: u.app ?? { provider: 'google', providers: ['google'] } })]);
     if (!asOwner) await db.exec('set role authenticated');
   } else {
     await db.exec(`select set_config('request.jwt.claims', '', false)`);
@@ -126,7 +126,7 @@ test('strangers see nothing; people see only their own rows; admins see all', as
   await fails(as('asha', `update public.profiles set name = 'X'`), /permission denied/);
   await fails(as('asha', `insert into public.attendance (user_id, kind, day, scanned_by) values ($1, 'entry', 0, 'me')`, [users.asha.id]), /permission denied/);
   await fails(as('asha', 'select * from public.app_secrets'), /permission denied/);
-  await fails(as('asha', 'select * from public.staff where email = $1', ['x']).then(() => as('asha', `insert into public.staff values ('asha@x.test','admin','{}')`)), /row-level security/);
+  await fails(as('asha', 'select * from public.staff where email = $1', ['x']).then(() => as('asha', `insert into public.staff values ('asha@x.test','admin','{}')`)), /permission denied/);
 });
 
 test('hackathon: team of 3-4, names must match, one team per person', async () => {
@@ -408,7 +408,8 @@ test('super admin: always an admin with every permission, and cannot be removed'
   // nobody can remove the super admin, not even with a direct table delete
   await fails(rpc('admin', 'admin_remove_admin', 'work.sanjai26@gmail.com'), /super admin cannot be removed/);
   await fails(rpc('sanjai', 'admin_remove_admin', 'work.sanjai26@gmail.com'), /super admin cannot be removed/);
-  await as('admin', `delete from public.staff where email = 'work.sanjai26@gmail.com'`);
+  await db.exec('reset role');
+  await db.exec(`delete from public.staff where email = 'work.sanjai26@gmail.com'`);
   assert.equal((await rpc('sanjai', 'my_access')).admin, true);
   assert.equal((await as('sanjai', 'select * from public.profiles')).length > 1, true);
   await fails(as('sanjai', `update public.settings set value = 'x' where key = 'super_admin'`), /permission denied/);
@@ -508,8 +509,8 @@ test('only admins, coordinators of the event and the gate desk can record attend
 });
 
 test('certificates: ID and name must match, feedback comes first, and only attended events count', async () => {
-  const claim = (id, name, who = null) => rpc(who, 'claim_certificates', id, name);
-  const feedback = (id, name, who = null, best = 'poster') => rpc(who, 'submit_feedback', id, name, 5, best, 'The workshops', 'More food stalls', 'yes');
+  const claim = (id, name, who = name.split(' ')[0].toLowerCase()) => rpc(who, 'claim_certificates', id, name);
+  const feedback = (id, name, who = name.split(' ')[0].toLowerCase(), best = 'poster') => rpc(who, 'submit_feedback', id, name, 5, best, 'The workshops', 'More food stalls', 'yes');
   const ids = (r) => r.events.map((e) => e.event_id).sort();
 
   // closed until Feb 13, 2027 (India time) for participants; admins can try it early
@@ -517,19 +518,19 @@ test('certificates: ID and name must match, feedback comes first, and only atten
   await fails(claim(await idOf('dev'), 'DEV P'), /open after the fest, on Feb 13/);
   await fails(claim(await idOf('dev'), 'DEV P', 'dev'), /open after the fest, on Feb 13/);
   await fails(feedback(await idOf('dev'), 'DEV P'), /open after the fest, on Feb 13/);
-  assert.equal((await claim(await idOf('dev'), 'DEV P', 'admin')).name, 'DEV P');
+  assert.equal((await claim(await idOf('admin'), (await rpc('admin', 'issue_optimus_id', 'x', '', '')).name, 'admin')).passes.length, 0);
   // the rest of this test runs as if it were after the fest
   await db.exec(`update public.settings set value = '2020-01-01 00:00:00+05:30' where key = 'certificates_open_at'`);
 
-  // anyone can claim without signing in, but the ID and name must belong to the same person
+  // only for the signed-in account, with its own ID and name
   await fails(claim('nope', 'DEV P'), /valid Cosmos ID/);
   await fails(claim(await idOf('dev'), 'dev p'), /CAPITAL/);
-  await fails(claim(await idOf('dev'), 'BEN K'), /do not belong to the same participant/);
-  await fails(claim('COS27-0999', 'DEV P'), /do not belong to the same participant/);
-  await fails(feedback(await idOf('dev'), 'BEN K'), /do not belong to the same participant/);
+  await fails(claim(await idOf('dev'), 'BEN K'), /not the Cosmos ID and name of the account/);
+  await fails(claim('COS27-0999', 'DEV P'), /not the Cosmos ID and name of the account/);
+  await fails(feedback(await idOf('dev'), 'BEN K'), /not the Cosmos ID and name of the account/);
 
   // details verified, but no certificates until the feedback form is sent
-  const before = await claim(await idOf('dev'), '  dev p '.toUpperCase());
+  const before = await claim(await idOf('dev'), '  dev p '.toUpperCase(), 'dev');
   assert.equal(before.name, 'DEV P');
   assert.deepEqual(before.passes, ['oneday']);
   assert.equal(before.feedback_done, false);
@@ -540,7 +541,7 @@ test('certificates: ID and name must match, feedback comes first, and only atten
   const attend = async (who, ev, day) => (await rpc('admin', 'scan', await rpc(who, 'qr_token'), 'event', ev, day)).attendance_id;
 
   // one-day pass: the chosen events they were scanned at; the undone workshop scan does not count
-  const dev = await feedback(await idOf('dev'), 'DEV P', null, 'quiz-fun');
+  const dev = await feedback(await idOf('dev'), 'DEV P', 'dev', 'quiz-fun');
   assert.equal(dev.feedback_done, true);
   assert.deepEqual(ids(dev), ['paper', 'quiz-fun']);
   assert.deepEqual(missed(dev), ['workshop-core']);
@@ -586,19 +587,19 @@ test('certificates: ID and name must match, feedback comes first, and only atten
 
 test('feedback: answers are checked, kept once, and only admins can read them', async () => {
   const id = await idOf('eli');
-  await fails(rpc(null, 'submit_feedback', id, 'ELI M', 0, 'poster', 'a', 'b', 'yes'), /1 to 5 stars/);
-  await fails(rpc(null, 'submit_feedback', id, 'ELI M', 4, 'poster', 'a', 'b', 'perhaps'), /recommend/);
-  await fails(rpc(null, 'submit_feedback', id, 'ELI M', 4, 'poster', 'a', 'b', null), /recommend/);
+  await fails(rpc('eli', 'submit_feedback', id, 'ELI M', 0, 'poster', 'a', 'b', 'yes'), /1 to 5 stars/);
+  await fails(rpc('eli', 'submit_feedback', id, 'ELI M', 4, 'poster', 'a', 'b', 'perhaps'), /recommend/);
+  await fails(rpc('eli', 'submit_feedback', id, 'ELI M', 4, 'poster', 'a', 'b', null), /recommend/);
   // every question is required (blank or only spaces does not count)
-  await fails(rpc(null, 'submit_feedback', id, 'ELI M', 4, '', 'a', 'b', 'yes'), /favourite event/);
-  await fails(rpc(null, 'submit_feedback', id, 'ELI M', 4, null, 'a', 'b', 'yes'), /favourite event/);
-  await fails(rpc(null, 'submit_feedback', id, 'ELI M', 4, 'poster', '   ', 'b', 'yes'), /liked most/);
-  await fails(rpc(null, 'submit_feedback', id, 'ELI M', 4, 'poster', 'a', '', 'yes'), /do better/);
-  await fails(rpc(null, 'submit_feedback', id, 'ELI M', 4, 'poster', 'x'.repeat(1001), 'b', 'yes'), /under 1000/);
+  await fails(rpc('eli', 'submit_feedback', id, 'ELI M', 4, '', 'a', 'b', 'yes'), /favourite event/);
+  await fails(rpc('eli', 'submit_feedback', id, 'ELI M', 4, null, 'a', 'b', 'yes'), /favourite event/);
+  await fails(rpc('eli', 'submit_feedback', id, 'ELI M', 4, 'poster', '   ', 'b', 'yes'), /liked most/);
+  await fails(rpc('eli', 'submit_feedback', id, 'ELI M', 4, 'poster', 'a', '', 'yes'), /do better/);
+  await fails(rpc('eli', 'submit_feedback', id, 'ELI M', 4, 'poster', 'x'.repeat(1001), 'b', 'yes'), /under 1000/);
   // the favourite event must be a real event
-  await fails(rpc(null, 'submit_feedback', await idOf('dev'), 'DEV P', 4, 'nope', 'a', 'b', 'yes'), /favourite event/);
+  await fails(rpc('dev', 'submit_feedback', await idOf('dev'), 'DEV P', 4, 'nope', 'a', 'b', 'yes'), /favourite event/);
   // a second answer does not replace the first
-  await rpc(null, 'submit_feedback', id, 'ELI M', 1, 'gaming', 'changed', 'changed', 'no');
+  await rpc('eli', 'submit_feedback', id, 'ELI M', 1, 'gaming', 'changed', 'changed', 'no');
 
   await fails(rpc('asha', 'admin_list_feedback'), /Not allowed/);
   await fails(rpc(null, 'admin_list_feedback'), /permission denied/);
@@ -710,9 +711,9 @@ test('gallery: everyone can see it, only admins change it; the grid never carrie
 
 test('accommodation survey: ID and name checked, one answer per person that can change, admins see it', async () => {
   const id = await idOf('cara');
-  const send = (need, nights, room, name = 'CARA S') => rpc(null, 'submit_stay_survey', id, name, need, nights, room);
-  assert.equal((await rpc(null, 'stay_answer', id, 'CARA S')).answer, null);
-  await fails(send(true, ['feb5'], 'women', 'CARA X'), /do not belong to the same participant/);
+  const send = (need, nights, room, name = 'CARA S') => rpc('cara', 'submit_stay_survey', id, name, need, nights, room);
+  assert.equal((await rpc('cara', 'stay_answer', id, 'CARA S')).answer, null);
+  await fails(send(true, ['feb5'], 'women', 'CARA X'), /not the Cosmos ID and name of the account/);
   await fails(send(null, [], null), /need accommodation/);
   await fails(send(true, ['feb5'], 'mixed'), /men's or women's/);
   // rooms are for the night of Feb 11 only, whatever nights are sent
@@ -773,14 +774,43 @@ test('viewing time: real time only, guests join their account, staff are never c
   await fails(as(null, 'select * from public.view_time'), /permission denied/);
 });
 
+test('only Google accounts have rights, and the staff list cannot be edited directly', async () => {
+  await db.exec('reset role');
+  await addUser('fake', 'work.sanjai26@gmail.com');   // the super admin's address, on an account made with e-mail and password
+  for (const app of [{ provider: 'email', providers: ['email'] }, {}]) {
+    users.fake.app = app;
+    assert.equal(await rpc('fake', 'is_admin'), false);
+    await fails(rpc('fake', 'admin_list_payments'), /Not allowed/);
+    await fails(rpc('fake', 'issue_optimus_id', 'FAKE F', '9876543210', 'PSG TECH'), /sign in with Google/);
+    assert.equal((await as('fake', 'select * from public.staff')).length, 0);
+  }
+  users.fake.app = { provider: 'email', providers: ['email', 'google'] };   // linked to the real Google account
+  assert.equal(await rpc('fake', 'is_admin'), true);
+  for (const sql of [`insert into public.staff values ('x@x.test', 'admin', '{}')`, `update public.staff set role = 'gate'`, 'delete from public.staff']) {
+    await fails(as('admin', sql), /permission denied/);
+  }
+});
+
+test('certificates, feedback and food: only ever your own account, whatever ID and name are sent', async () => {
+  const dev = await idOf('dev'), list = async () => JSON.stringify(await rpc('admin', 'admin_list_food')) + JSON.stringify(await rpc('admin', 'admin_list_feedback'));
+  const was = await list();
+  const tries = [['claim_certificates'], ['submit_feedback', 1, 'paper', 'x', 'x', 'no'], ['food_answer'], ['submit_food_survey', true], ['stay_answer'], ['submit_stay_survey', true, ['feb11'], '']];
+  for (const [fn, ...rest] of tries) {
+    await fails(rpc(null, fn, dev, 'DEV P', ...rest), /permission denied/);   // not signed in
+    for (const who of ['ben', 'admin', 'quiz']) await assert.rejects(rpc(who, fn, dev, 'DEV P', ...rest), /not the Cosmos ID and name of the account|open after the fest/, `${who} ${fn}`);
+    await assert.rejects(rpc('dev', fn, dev, 'BEN K', ...rest), /not the Cosmos ID and name of the account|open after the fest/);
+  }
+  assert.equal(await list(), was);
+});
+
 test('food survey: ID and name checked, one answer per person that can change, admins see it', async () => {
   const id = await idOf('ben');
-  assert.equal((await rpc(null, 'food_answer', id, 'BEN K')).answer, null);
-  await fails(rpc(null, 'submit_food_survey', id, 'BEN X', true), /do not belong to the same participant/);
-  await fails(rpc(null, 'submit_food_survey', id, 'BEN K', null), /food token/);
-  assert.equal((await rpc(null, 'submit_food_survey', id, 'BEN K', true)).answer.need, true);
-  assert.equal((await rpc(null, 'submit_food_survey', id, 'BEN K', false)).answer.need, false);
-  await rpc(null, 'submit_food_survey', id, 'BEN K', true);
+  assert.equal((await rpc('ben', 'food_answer', id, 'BEN K')).answer, null);
+  await fails(rpc('ben', 'submit_food_survey', id, 'BEN X', true), /not the Cosmos ID and name of the account/);
+  await fails(rpc('ben', 'submit_food_survey', id, 'BEN K', null), /food token/);
+  assert.equal((await rpc('ben', 'submit_food_survey', id, 'BEN K', true)).answer.need, true);
+  assert.equal((await rpc('ben', 'submit_food_survey', id, 'BEN K', false)).answer.need, false);
+  await rpc('ben', 'submit_food_survey', id, 'BEN K', true);
   await fails(as(null, 'select * from public.food_survey'), /permission denied/);
   await fails(rpc('asha', 'admin_list_food'), /Not allowed/);
   const list = await rpc('admin', 'admin_list_food');

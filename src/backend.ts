@@ -219,7 +219,7 @@ export const adminGrantScanner = (optimusId: string) => rpc<{ optimus_id: string
 export const adminRevokeScanner = (optimusId: string) => rpc<{ ok: true }>('admin_revoke_scanner', { p_optimus_id: optimusId });
 
 /* ------------------------------ certificates --------------------------- */
-// No sign-in needed: the server checks that the Cosmos ID and name belong to the same person, then
+// Only for the signed-in account: the server refuses any Cosmos ID and name but the account's own, then
 // lists the events of their passes where they were marked present (and, as `missed`, those where they were
 // not). The events come only once the feedback form is sent.
 export type CertificateClaim = {
@@ -247,7 +247,7 @@ export type FeedbackRow = {
 export const adminListFeedback = () => rpc<FeedbackRow[]>('admin_list_feedback');
 
 /* ------------------------------ food survey ----------------------------- */
-// Food survey: who will take the hackathon food token (only for counting). No sign-in: the Cosmos ID and
+// Food survey: who will take the hackathon food token (only for counting). Only for the signed-in account: the Cosmos ID and
 // name are checked like for certificates; sending it again changes the answer.
 export type FoodStatus = { optimus_id: string; name: string; answer: { need: boolean; updated_at: string } | null };
 export const foodAnswer = (optimusId: string, name: string) => rpc<FoodStatus>('food_answer', { p_optimus_id: optimusId, p_name: name });
