@@ -192,6 +192,6 @@ variables > Actions > Variables*); the database itself is set up once by running
 ## Credits
 
 - Night-city HDR lighting: "Shanghai Bund" from [Poly Haven](https://polyhaven.com) (CC0).
-- Presented by **ACM-W** and **Nexora**.
+- Presented by **ACM-W**.
 - Transformers names and imagery belong to their respective owners; used here as a
   fest theme.

@@ -42,8 +42,10 @@ type Logged = {
   key: number; name: string; id: string; mode: Mode; eventId: string | null; day: number;
   outcome: Outcome; mark?: string; present: boolean; wasMarked: boolean; undoing?: boolean;
 };
-// typed: the answer to a typed ID is shown under the ID box, the answer to a scan over the camera; undo: the key of the log row
-type Flash = { tone: 'ok' | 'warn' | 'bad'; title: string; text: string; typed?: boolean; undo?: number };
+// typed: the answer to a typed ID is shown under the ID box, the answer to a scan over the camera; undo: the keys of the log rows
+type Flash = { tone: 'ok' | 'warn' | 'bad'; title: string; text: string; typed?: boolean; undo?: number[] };
+// One thing YES records: the gate, or one of the ticked events.
+type Place = { mode: Mode; eventId: string | null; wasMarked: boolean };
 const canUndo = (x: Logged) => x.present && !x.undoing && ((x.outcome === 'present' && !!x.mark) || x.outcome === 'waiting');
 const RETRY_MS = 4000;
 const clock = new Intl.DateTimeFormat('en-IN', { timeZone: 'Asia/Kolkata', hour: 'numeric', minute: '2-digit', hour12: true });
@@ -100,6 +102,7 @@ function Scanner({ user, staff }: { user: AuthUser; staff: StaffInfo }) {
   const [manual, setManual] = useState('');
   const [busy, setBusy] = useState(false);
   const [review, setReview] = useState<Lookup | null>(null);   // the participant on screen, waiting for YES / NO
+  const [ticks, setTicks] = useState<Record<string, boolean>>({});   // events ticked or unticked by hand on the card; the event being marked starts ticked
   const [flash, setFlash] = useState<Flash | null>(null);
   // who was entered in this browser tab (kept through a refresh)
   const logKey = `cosmos27.scanlog2.${user.uid}`;
@@ -115,7 +118,9 @@ function Scanner({ user, staff }: { user: AuthUser; staff: StaffInfo }) {
     if (reviewing || !window.matchMedia('(hover: hover) and (pointer: fine)').matches) return;
     const busyElsewhere = () => /^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName ?? '');
     const focus = () => idBox.current?.focus({ preventScroll: true });
-    const click = (e: MouseEvent) => { if (e.detail && !busyElsewhere()) focus(); };   // detail 0 = pressed from the keyboard: leave Tab users where they are
+    // the event list closes when it loses the cursor, so opening it must not send the cursor to the ID box; picking an event does
+    const onList = (e: MouseEvent) => !!(e.target as Element).closest?.('[role="combobox"]');
+    const click = (e: MouseEvent) => { if (e.detail && !busyElsewhere() && !onList(e)) focus(); };   // detail 0 = pressed from the keyboard: leave Tab users where they are
     const change = (e: Event) => { if ((e.target as HTMLElement).tagName === 'SELECT') focus(); };
     const key = (e: KeyboardEvent) => { if (/^[0-9]$/.test(e.key) && !e.ctrlKey && !e.metaKey && !e.altKey && !busyElsewhere()) focus(); };
     focus();
@@ -154,6 +159,7 @@ function Scanner({ user, staff }: { user: AuthUser; staff: StaffInfo }) {
         const found = await withTimeout(lookupParticipant(code));
         if (mine !== attempt.current) return;
         scanned.current = code;
+        setTicks({});
         setReview(found);
         navigator.vibrate?.(40);
         break;
@@ -210,9 +216,9 @@ function Scanner({ user, staff }: { user: AuthUser; staff: StaffInfo }) {
 
   // Takes back a YES given in this session.
   const [undoing, setUndoing] = useState(0);
-  const undo = async (key: number) => {
+  const undo = async (key: number): Promise<boolean> => {
     const x = log.find((l) => l.key === key);
-    if (!x || !canUndo(x) || undoing) return;
+    if (!x || !canUndo(x) || undoing) return true;
     const change = (outcome: Outcome) => setLog((l) => l.map((y) => (y.key === key ? { ...y, outcome, mark: undefined } : y)));
     const takeBackLater = () => {
       queue({ code: x.id, id: x.id, name: x.name, mode: x.mode, eventId: x.eventId, day: x.day, present: false, wasMarked: false });
@@ -221,72 +227,111 @@ function Scanner({ user, staff }: { user: AuthUser; staff: StaffInfo }) {
     };
     if (x.outcome === 'waiting') {
       const mine = pendingScans(user.uid).find((s) => slotOf(s) === slotOf(x));
-      if (!mine || !mine.present) return;   // just sent, or already being undone
+      if (!mine || !mine.present) return true;   // just sent, or already being undone
       if (x.wasMarked) {                    // the earlier mark stays: only this answer is dropped
         removePending(mine.key); setPending(pendingScans(user.uid)); change('undone');
       } else takeBackLater();               // it may have reached the server without us hearing back
-      return;
+      return true;
     }
     setUndoing(key);
     try {
       await withTimeout(undoScan(x.mark!));
       change('undone');
       say({ tone: 'warn', title: 'Undone', text: `${x.id} · ${x.name} is not marked present.` });
+      return true;
     } catch (e) {
-      if (isNetworkError(e) || isSignInError(e)) takeBackLater();
-      else say({ tone: 'bad', title: 'Not undone', text: backendError(e) });
+      if (isNetworkError(e) || isSignInError(e)) { takeBackLater(); return true; }
+      say({ tone: 'bad', title: 'Not undone', text: backendError(e) });
+      return false;
     } finally {
       setUndoing(0);
     }
   };
+  const undoAll = async (keys: number[]) => { for (const k of keys) if (!await undo(k)) return; };
 
-  const done = (person: Lookup, outcome: Outcome, f: Flash, extra: { present: boolean; wasMarked?: boolean; mark?: string }) => {
-    const { mode: m, eventId: ev, day: d } = cfg.current;
-    const row: Logged = {
-      key: Date.now(), name: person.name, id: person.optimus_id, mode: m, eventId: m === 'event' ? ev : null, day: d,
-      outcome, present: extra.present, wasMarked: !!extra.wasMarked, mark: extra.mark
-    };
-    // One row per person and place: the newest answer. "Already entered" changes nothing, so an earlier row (and its Undo) stays.
-    if (outcome !== 'already') setLog((l) => [row, ...l.filter((x) => slotOf(x) !== slotOf(row))].slice(0, 500));
-    if (canUndo(row)) f = { ...f, undo: row.key };
+  // Adds answers to this session's list: one row per person and place, the newest answer. "Already entered" changes nothing,
+  // so an earlier row (and its Undo) stays. Returns the keys of the rows that can be undone.
+  const record = (person: Lookup, rows: { place: Place; outcome: Outcome; present: boolean; mark?: string }[]): number[] => {
+    const now = Date.now();
+    const made = rows.filter((x) => x.outcome !== 'already').map((x, i): Logged => ({
+      key: now + i, name: person.name, id: person.optimus_id, mode: x.place.mode, eventId: x.place.eventId, day: cfg.current.day,
+      outcome: x.outcome, present: x.present, wasMarked: x.place.wasMarked, mark: x.mark
+    }));
+    const slots = new Set(made.map(slotOf));
+    if (made.length) setLog((l) => [...made, ...l.filter((x) => !slots.has(slotOf(x)))].slice(0, 500));
+    return made.filter(canUndo).map((x) => x.key);
+  };
+  const finish = (person: Lookup, f: Flash) => {
     lastSeen.current.at = performance.now();   // the same QR is still in front of the camera: do not reopen it
     setReview(null);
     hold.current = false;
     say({ ...f, typed: person.manual });
   };
+  const placeName = (x: Place) => (x.mode === 'entry' ? 'Gate entry' : eventTitle(x.eventId ?? ''));
+  const offline = (e: unknown) => isNetworkError(e) || isSignInError(e);
 
-  const answer = async (present: boolean) => {
-    if (!review || busy) return;
-    const { mode: m, eventId: ev, day: d } = cfg.current;
+  // YES: records every place in `places`, one after another.
+  const markAll = async () => {
+    if (!review || busy || !places.length) return;
+    const person = review, d = cfg.current.day, todo = places, rows: Parameters<typeof record>[1] = [], failed: { place: Place; why: string }[] = [];
+    let noGate = false, lost = false;
     setBusy(true);
-    const pass = review.passes?.length ? ` ${passLabel(review.passes)}.` : '';
-    try {
-      if (present) {
-        const r = await withTimeout(markPresent(scanned.current, m, m === 'event' ? ev : null, d));
-        if (r.status === 'marked') {
-          navigator.vibrate?.(60);
-          done(review, 'present', {
-            tone: r.warnings?.includes('no-gate-entry') ? 'warn' : 'ok',
-            title: 'Entered',
-            text: `${review.optimus_id} · ${review.name}.${pass}${r.warnings?.includes('no-gate-entry') ? ' Not checked in at the gate on this day, please send them to the gate desk.' : ''}`
-          }, { present: true, mark: r.attendance_id ?? undefined });
-        } else if (r.status === 'already') {
-          done(review, 'already', { tone: 'warn', title: 'Already entered', text: `${review.optimus_id} · ${review.name} was entered before.` }, { present: true, wasMarked: true });
-        } else {
-          setBusy(false);
-          say({ tone: 'bad', title: 'Not entered', typed: review.manual, text: r.status === 'no-gate-entry' ? 'Not checked in at the gate yet.' : r.status === 'wrong-day' ? 'This event is on another day.' : 'Not registered for this event.' });
-          return;
-        }
-      } else {
-        await withTimeout(markAbsent(review.optimus_id, m, m === 'event' ? ev : null, d));
-        done(review, 'absent', { tone: 'bad', title: 'Not entered', text: `${review.optimus_id} · ${review.name} is marked absent.` }, { present: false });
+    for (const place of todo) {
+      const later = () => {   // kept on this phone and sent again until it is saved, so the queue at the desk can move on
+        queue({ code: scanned.current, id: person.optimus_id, name: person.name, mode: place.mode, eventId: place.eventId, day: d, present: true, wasMarked: place.wasMarked });
+        rows.push({ place, outcome: 'waiting', present: true });
+      };
+      if (lost) { later(); continue; }   // no connection: the rest wait as well, without trying each
+      try {
+        const r = await withTimeout(markPresent(scanned.current, place.mode, place.eventId, d));
+        if (r.status === 'marked') { rows.push({ place, outcome: 'present', present: true, mark: r.attendance_id ?? undefined }); noGate ||= !!r.warnings?.includes('no-gate-entry'); }
+        else if (r.status === 'already') rows.push({ place, outcome: 'already', present: true });
+        else failed.push({ place, why: r.status === 'no-gate-entry' ? 'Not checked in at the gate yet.' : r.status === 'wrong-day' ? 'This event is on another day.' : 'Not registered for this event.' });
+      } catch (e) {
+        if (offline(e)) { lost = true; later(); } else failed.push({ place, why: backendError(e) });
       }
+    }
+    setBusy(false);
+    const undoKeys = record(person, rows), many = todo.length > 1;
+    const names = (xs: { place: Place }[]) => xs.map((x) => placeName(x.place)).join(', ');
+    const fresh = rows.filter((x) => x.outcome === 'present');
+    const undoable = undoKeys.length ? undoKeys : undefined;
+    if (failed.length) {   // the card stays, with what was saved shown as attended
+      const ok = new Set(rows.map((x) => x.place.eventId));
+      const gate = rows.some((x) => x.place.mode === 'entry');
+      setReview({ ...person, events: person.events.map((e) => (ok.has(e.event_id) ? { ...e, attended: true } : e)), entry_days: gate && !person.entry_days.includes(d) ? [...person.entry_days, d] : person.entry_days });
+      const whys = [...new Set(failed.map((x) => x.why))];
+      say({ tone: 'bad', title: rows.length ? 'Some are not entered' : 'Not entered', typed: person.manual, undo: undoable,
+        text: many ? `${whys.length === 1 ? `${names(failed)}: ${whys[0]}` : failed.map((x) => `${placeName(x.place)}: ${x.why}`).join(' ')}${rows.length ? ` Entered: ${names(rows)}.` : ''}` : failed[0].why });
+      return;
+    }
+    if (lost) {
+      finish(person, { tone: 'warn', title: 'Retrying…', undo: undoable, text: `No connection. ${person.name}: ${many ? names(rows.filter((x) => x.outcome === 'waiting')) : 'present'} is saved on this phone. Retrying…` });
+      return;
+    }
+    if (!fresh.length) { finish(person, { tone: 'warn', title: 'Already entered', text: `${person.optimus_id} · ${person.name} was entered before.` }); return; }
+    navigator.vibrate?.(60);
+    finish(person, {
+      tone: noGate ? 'warn' : 'ok', title: many ? `Entered: ${fresh.length} ${fresh.every((x) => x.place.mode === 'event') ? (fresh.length === 1 ? 'event' : 'events') : 'places'}` : 'Entered', undo: undoable,
+      text: `${person.optimus_id} · ${person.name}.${many ? ` ${names(fresh)}.` : person.passes?.length ? ` ${passLabel(person.passes)}.` : ''}${noGate ? ' Not checked in at the gate on this day, please send them to the gate desk.' : ''}`
+    });
+  };
+
+  // NO: absent, at the gate or the event being marked (the ticks are only for YES).
+  const markNo = async () => {
+    if (!review || busy) return;
+    const person = review, { mode: m, eventId: ev, day: d } = cfg.current, place: Place = { mode: m, eventId: m === 'event' ? ev : null, wasMarked: already };
+    setBusy(true);
+    try {
+      await withTimeout(markAbsent(person.optimus_id, m, place.eventId, d));
+      record(person, [{ place, outcome: 'absent', present: false }]);
+      finish(person, { tone: 'bad', title: 'Not entered', text: `${person.optimus_id} · ${person.name} is marked absent.` });
     } catch (e) {
-      if (isNetworkError(e) || isSignInError(e)) {
-        // kept on this phone and sent again until it is saved, so the queue at the desk can move on
-        queue({ code: scanned.current, id: review.optimus_id, name: review.name, mode: m, eventId: m === 'event' ? ev : null, day: d, present, wasMarked: already });
-        done(review, 'waiting', { tone: 'warn', title: 'Retrying…', text: `No connection. ${review.name}: ${present ? 'present' : 'absent'} is saved on this phone. Retrying…` }, { present, wasMarked: already });
-      } else say({ tone: 'bad', title: 'Not entered', text: backendError(e), typed: review.manual });
+      if (offline(e)) {
+        queue({ code: scanned.current, id: person.optimus_id, name: person.name, mode: m, eventId: place.eventId, day: d, present: false, wasMarked: already });
+        record(person, [{ place, outcome: 'waiting', present: false }]);
+        finish(person, { tone: 'warn', title: 'Retrying…', text: `No connection. ${person.name}: absent is saved on this phone. Retrying…` });
+      } else say({ tone: 'bad', title: 'Not entered', text: backendError(e), typed: person.manual });
     } finally {
       setBusy(false);
     }
@@ -363,7 +408,21 @@ function Scanner({ user, staff }: { user: AuthUser; staff: StaffInfo }) {
     else if (booked.day !== day) blocker = `This event is on ${FEST_DAYS[booked.day]}, not ${FEST_DAYS[day]}.`;
   }
   const already = review ? (mode === 'entry' ? atGate : !!booked?.attended) : false;
-  const result = flash && <Result f={flash} onUndo={!undoing && flash.undo && log.some((x) => x.key === flash.undo && canUndo(x)) ? () => undo(flash.undo!) : undefined} />;
+  // The events on the card that can be ticked: today's, not attended yet, and ones this account may mark.
+  type Booked = Lookup['events'][number];
+  const canTick = (e: Booked) => e.day === day && !e.attended && eventOptions.includes(e.event_id);
+  const isTicked = (e: Booked) => canTick(e) && (ticks[e.event_id] ?? (mode === 'event' && e.event_id === eventId));
+  const tickable = review?.events.filter(canTick) ?? [], ticked = tickable.filter(isTicked);
+  const allTicked = tickable.length > 0 && ticked.length === tickable.length;
+  // What YES will record. With nothing ticked and the person already in, YES just says so, as before.
+  const places: Place[] = !review ? [] : [
+    ...(mode === 'entry' ? [{ mode: 'entry' as const, eventId: null, wasMarked: atGate }] : []),
+    ...ticked.map((e) => ({ mode: 'event' as const, eventId: e.event_id, wasMarked: false })),
+    ...(mode === 'event' && !ticked.length && booked?.attended && !blocker ? [{ mode: 'event' as const, eventId, wasMarked: true }] : [])
+  ];
+  const yesText = !ticked.length ? 'YES' : mode === 'entry' ? `YES · GATE + ${ticked.length} EVENT${ticked.length > 1 ? 'S' : ''}` : ticked.length > 1 ? `YES · ${ticked.length} EVENTS` : 'YES';
+  const undoKeys = flash?.undo?.filter((k) => log.some((x) => x.key === k && canUndo(x))) ?? [];
+  const result = flash && <Result f={flash} onUndo={!undoing && undoKeys.length ? () => undoAll(undoKeys) : undefined} />;
 
   return (
     /* one screen, no page scrolling: the camera fills the left, everything else is on the right (stacked on phones).
@@ -421,51 +480,59 @@ function Scanner({ user, staff }: { user: AuthUser; staff: StaffInfo }) {
             {review.passes && <p className="scan-pass">{passLabel(review.passes) || 'No pass registered'}</p>}
           </div>
 
-          <div className="scan-review-body px-5 pb-4 space-y-3">
+          <div className="scan-review-body px-5 py-4 space-y-3">
             <div className="flex items-center justify-between gap-3 rounded-xl bg-slate-950 border border-slate-800 px-4 py-2.5">
               <span className="text-xs font-mono text-slate-400">GATE · DAY {day + 1}</span>
               <span className={`text-[11px] font-mono font-bold tracking-widest ${atGate ? 'text-emerald-300' : 'text-amber-300'}`}>{atGate ? 'CHECKED IN' : 'NOT CHECKED IN'}</span>
             </div>
 
             <div className="rounded-xl bg-slate-950 border border-slate-800 overflow-hidden">
-              <p className="px-4 py-2 text-[10px] font-mono tracking-widest text-slate-500 border-b border-slate-800">REGISTERED EVENTS</p>
+              <div className="flex items-center justify-between gap-3 px-4 py-2 border-b border-slate-800">
+                <p className="text-[10px] font-mono tracking-widest text-slate-500">REGISTERED EVENTS</p>
+                {tickable.length > 1 && <button type="button" className="scan-all" disabled={busy} onClick={() => setTicks(Object.fromEntries(tickable.map((e) => [e.event_id, !allTicked])))}>{allTicked ? 'Untick all' : 'Tick all'}</button>}
+              </div>
               {review.events.length === 0 && <p className="px-4 py-3 text-sm text-slate-400">No events booked.</p>}
               <ul className="divide-y divide-slate-800/80">
                 {review.events.map((e) => {
                   const here = mode === 'event' && e.event_id === eventId;
                   return (
-                    <li key={e.event_id} className={`flex items-center justify-between gap-3 px-4 py-2.5 ${here ? 'bg-amber-500/10' : ''}`}>
-                      <span className="min-w-0">
-                        <span className={`block text-sm font-bold truncate ${here ? 'text-amber-200' : 'text-slate-100'}`}>{e.title}{here && ' ← THIS EVENT'}</span>
-                        <span className="block text-[10px] font-mono tracking-widest text-slate-500">{FEST_DAYS[e.day]}</span>
-                      </span>
-                      <span className={`shrink-0 text-[10px] font-mono font-bold tracking-widest ${e.attended ? 'text-emerald-300' : 'text-slate-400'}`}>{e.attended ? 'ATTENDED' : 'BOOKED'}</span>
+                    <li key={e.event_id} className={here ? 'bg-amber-500/10' : ''}>
+                      <label className={`scan-tick ${canTick(e) ? '' : 'is-off'}`}>
+                        <input type="checkbox" checked={e.attended || isTicked(e)} disabled={busy || !canTick(e)}
+                          onChange={(c) => setTicks({ ...ticks, [e.event_id]: c.target.checked })}
+                          onKeyDown={(k) => { if (k.key === 'Enter' && !k.repeat) { k.preventDefault(); yesBtn.current?.click(); } }} />
+                        <span className="min-w-0 flex-1">
+                          <span className={`block text-sm font-bold truncate ${here ? 'text-amber-200' : 'text-slate-100'}`}>{e.title}{here && ' ← THIS EVENT'}</span>
+                          <span className="block text-[10px] font-mono tracking-widest text-slate-500">{FEST_DAYS[e.day]}</span>
+                        </span>
+                        <span className={`shrink-0 text-[10px] font-mono font-bold tracking-widest ${e.attended ? 'text-emerald-300' : 'text-slate-400'}`}>{e.attended ? 'ATTENDED' : e.day !== day ? `OPENS ${FEST_DAYS[e.day]}`.toUpperCase() : 'BOOKED'}</span>
+                      </label>
                     </li>
                   );
                 })}
               </ul>
             </div>
 
-            {mode === 'event' && !blocker && !atGate && (
+            {mode === 'event' && !atGate && (ticked.length > 0 || !blocker) && (
               <Note tone="warn">Not checked in at the gate on this day. You can still mark them present; please send them to the gate desk.</Note>
             )}
-            {blocker && <Note>{blocker}</Note>}
-            {already && !blocker && <Note tone="info">Already marked present for this {mode === 'entry' ? 'day' : 'event'}.</Note>}
+            {blocker && !ticked.length && <Note>{blocker}</Note>}
+            {already && !blocker && !ticked.length && <Note tone="info">Already marked present for this {mode === 'entry' ? 'day' : 'event'}.</Note>}
           </div>
 
-          {flash && <div className="px-5 pb-3">{result}</div>}
-          <div className="grid grid-cols-2 gap-3 p-5 pt-0">
+          {flash && <div className="scan-foot-msg">{result}</div>}
+          <div className="scan-foot grid grid-cols-2 gap-3">
             <button
               ref={yesBtn}
               onKeyDown={noRepeat}
-              onClick={() => answer(true)}
-              disabled={busy || !!blocker}
+              onClick={markAll}
+              disabled={busy || !places.length}
               className="py-4 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-base font-black tracking-widest flex items-center justify-center gap-2 disabled:opacity-40"
             >
-              <Check className="w-6 h-6" /> YES
+              <Check className="w-6 h-6 shrink-0" /> {yesText}
             </button>
             <button
-              onClick={() => answer(false)}
+              onClick={markNo}
               disabled={busy}
               className="py-4 rounded-2xl bg-rose-600 hover:bg-rose-500 text-white text-base font-black tracking-widest flex items-center justify-center gap-2 disabled:opacity-40"
             >

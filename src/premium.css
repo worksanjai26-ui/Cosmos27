@@ -369,6 +369,12 @@ html body .reg-band .seats { display: inline-flex; background: none; border: 0; 
 .czt.is-bad { background: #3a1420; border-color: #a33b52; }
 .czt p { margin: 0; font-size: 14px; font-weight: 600; line-height: 1.45; overflow-wrap: anywhere; }
 .czt button { flex: none; width: 32px; height: 32px; border-radius: 8px; font-size: 20px; line-height: 1; color: #c3c9d8; } .czt button:hover { color: #fff; background: rgba(255,255,255,.1); }
+/* maintenance is about to start (closingSoon.ts): on top of everything, popups too */
+.mnt-soon { position: fixed; z-index: 2147483001; top: calc(env(safe-area-inset-top, 0px) + 1rem); left: 50%; translate: -50% 0; width: max-content; max-width: min(40rem, calc(100vw - 1.5rem)); display: flex; align-items: center; gap: 1rem; padding: .95rem 1rem .95rem 1.2rem; border-radius: 16px; color: #1b1403; background: #ffd15c; box-shadow: 0 18px 50px rgba(0,0,0,.55); font-family: var(--cz-body); }
+.mnt-soon b { display: block; font-size: 16px; font-weight: 700; line-height: 1.3; } .mnt-soon p { margin: .2rem 0 0; font-size: 14px; font-weight: 500; line-height: 1.45; }
+.mnt-soon-n { flex: none; font-size: 24px; font-weight: 700; font-variant-numeric: tabular-nums; } .mnt-soon button { flex: none; min-height: 44px; padding: 0 1.1rem; border-radius: 12px; font-size: 14px; font-weight: 700; color: #ffe9b0; background: #1b1403; }
+.mnt-soon button:focus-visible { outline: 2px solid #1b1403; outline-offset: 2px; } .mnt-soon.is-small { padding: .5rem 1rem; gap: .7rem; } .mnt-soon.is-small :is(p, button) { display: none; } .mnt-soon.is-small b { font-size: 13px; } .mnt-soon.is-small .mnt-soon-n { font-size: 17px; } .mnt-soon.is-held .mnt-soon-n { display: none; }
+@media (max-width: 640px) { .mnt-soon { width: calc(100vw - 1.5rem); flex-wrap: wrap; gap: .6rem .9rem; } .mnt-soon > div { flex: 1 1 100%; } .mnt-soon button { margin-left: auto; } .mnt-soon.is-small { width: max-content; flex-wrap: nowrap; } .mnt-soon.is-small > div { flex: auto; } }
 .czt.is-out { opacity: 0; transition: opacity .2s; }
 @keyframes cztIn { from { opacity: 0; transform: translateY(14px); } }
 .czq { width: min(26rem, calc(100vw - 2rem)); margin: auto; padding: 0; border: 1px solid rgba(255,255,255,.14); border-radius: 16px; color: #f3f5fa; background: #131726; box-shadow: 0 40px 80px -30px #000; animation: cztIn .2s ease-out; }
@@ -391,6 +397,17 @@ html body .reg-band .seats { display: inline-flex; background: none; border: 0; 
 .scan-id:focus-within { border-color: #9fc4ff; box-shadow: 0 0 0 1px #9fc4ff; }
 .scan-id svg { flex: none; width: 18px; height: 18px; color: #aab2c5; } .scan-id span { flex: none; color: #aab2c5; }
 .scan-id input { flex: 1; min-width: 0; width: 100%; margin-left: -.45rem; padding: 0; border: 0; background: none; font: inherit; color: inherit; outline: none; } .scan-id input::placeholder { color: #66708a; font-style: normal; }
+/* the middle of the card scrolls between two solid edges, so nothing slides into the name or the buttons */
+.scan-review > :not(.scan-review-body) { position: relative; z-index: 1; flex: none; } .scan-review-body { border-block: 1px solid #2a3757; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #55699c transparent; color-scheme: dark; }
+.scan-foot { padding: 1rem 1.25rem; } .scan-foot-msg { padding: 1rem 1.25rem 0; }
+/* the events on the scanned person's card: tick several, then YES once */
+.scan-tick { display: flex; align-items: center; gap: .85rem; min-height: 52px; padding: .55rem 1rem; cursor: pointer; } .scan-tick:hover { background: rgba(160,190,255,.07); }
+.scan-tick.is-off { cursor: default; } .scan-tick.is-off:hover { background: none; }
+.scan-tick input { appearance: none; flex: none; display: grid; place-content: center; width: 24px; height: 24px; margin: 0; border: 2px solid #8fa3d0; border-radius: 7px; background: #0a1124; cursor: inherit; }
+.scan-tick input::before { content: ''; width: 6px; height: 11px; margin-top: -3px; border: solid #04210f; border-width: 0 3px 3px 0; transform: rotate(45deg); opacity: 0; }
+.scan-tick input:checked { border-color: #4ade80; background: #4ade80; } .scan-tick input:checked::before { opacity: 1; }
+.scan-tick input:disabled:not(:checked) { border-color: #3a4563; } .scan-tick input:disabled:checked { opacity: .6; } .scan-tick input:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.scan-all { flex: none; min-height: 32px; padding: 0 .7rem; border: 1px solid #55699c; border-radius: 9px; font-size: 12.5px; font-weight: 700; color: #cfe0ff; } .scan-all:hover { background: #1a2748; }
 .scan-result { display: flex; align-items: center; gap: .8rem; padding: .8rem 1rem; border-radius: 12px; color: #fff; background: #14713f; animation: cztIn .2s ease-out; }
 .scan-result.is-bad { background: #a92640; } .scan-result.is-warn { color: #1c1300; background: #f0b43c; }
 .scan-result svg { flex: none; width: 30px; height: 30px; } .scan-result div { min-width: 0; }

@@ -19,9 +19,9 @@ export const KIND_LABEL: Record<EventKind, string> = {
 // day: 0 = Feb 11, 1 = Feb 12. The hackathon starts on day 0 and is checked in once, at the start.
 export const EVENT_SCHEDULE: Record<string, { kind: EventKind; day: 0 | 1 }> = {
   hackathon: { kind: 'hackathon', day: 0 },
-  paper: { kind: 'presentation', day: 1 },
+  paper: { kind: 'presentation', day: 0 },
   project: { kind: 'presentation', day: 1 },
-  poster: { kind: 'presentation', day: 0 },
+  poster: { kind: 'presentation', day: 1 },
   'presentation-4': { kind: 'presentation', day: 0 },
   'workshop-core': { kind: 'workshop', day: 0 },
   'workshop-track-2': { kind: 'workshop', day: 1 },
@@ -29,6 +29,10 @@ export const EVENT_SCHEDULE: Record<string, { kind: EventKind; day: 0 | 1 }> = {
   'quiz-fun': { kind: 'nontech', day: 0 },
   gaming: { kind: 'nontech', day: 1 }
 };
+
+/** KPR's own students may not take the hackathon pass. "KPR …", "K.P.R. …", "KPRIET" and "KPRCAS" count, other names that only
+    begin alike ("KPRIT College") do not. public.is_kpr in supabase/schema.sql is the same rule; change both together. */
+export const isKpr = (college: string) => /(^|[^A-Z0-9])(KPR|K P R|KPRIET|KPRCAS)([^A-Z0-9]|$)/.test(college.toUpperCase().replace(/\./g, ' ').replace(/\s+/g, ' ').replace(/K P R IET/g, 'KPRIET'));
 
 // How many events of each kind a booked pass allows. Exclusive takes every non-hackathon event;
 // the hackathon pass is the hackathon only.

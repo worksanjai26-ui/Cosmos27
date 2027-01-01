@@ -14,6 +14,7 @@ import { cosmosCursorCss } from './cosmos';
 import { startOffscreenPause } from './offscreenPause';
 import { startLive } from './live';
 import { readRegistrations, startLiveStatus } from './liveStatus';
+import { startViewTime } from './viewTime';
 
 startOffscreenPause();
 startLive();
@@ -128,4 +129,5 @@ window.addEventListener(SITE_EVENT, () => show('site'));
 window.addEventListener(PAGE_EVENT, () => show(pageOf()));
 window.addEventListener('popstate', () => show(pageOf()));
 show(pageOf());
-if (BACKEND_ENABLED) startLiveStatus(() => shown === 'site');
+if (BACKEND_ENABLED) startViewTime(() => shown === 'site');
+if (BACKEND_ENABLED) startLiveStatus(() => shown === 'site', () => { shown = null; void show('site'); });

@@ -5,6 +5,7 @@ import { fetchSiteStatus, type SiteStatus } from './backend';
 import { siteStatus, statusChanged } from './siteSwitch';
 import { registrationsClosed } from './Seats';
 import { tell } from './formKit';
+import { cancelClosing, closingSoon, warnClosing } from './closingSoon';
 
 /** Copies the server's answer. A database without the two switches yet has one for both. */
 export const readRegistrations = (s: SiteStatus) => {
@@ -12,7 +13,8 @@ export const readRegistrations = (s: SiteStatus) => {
   siteStatus.eventsOpen = (s.events_open ?? s.registrations_open) !== false;
 };
 
-export function startLiveStatus(onSite: () => boolean) {
+/** `redraw` shows the site again after maintenance mode went on or off. */
+export function startLiveStatus(onSite: () => boolean, redraw: () => void) {
   let timer = 0, asking = false;
   const check = async () => {
     clearTimeout(timer);
@@ -23,6 +25,13 @@ export function startLiveStatus(onSite: () => boolean) {
         const s = await fetchSiteStatus();
         const was = [registrationsClosed('hackathon'), registrationsClosed('events')];
         readRegistrations(s);
+        // maintenance: a visitor with the site open gets a minute's notice; staff keep the site
+        if (!siteStatus.staff) {
+          if (s.maintenance && !siteStatus.maintenance) {
+            warnClosing(() => { if (!onSite()) return; siteStatus.maintenance = true; redraw(); });
+          } else if (!s.maintenance && closingSoon()) { cancelClosing(); tell({ ok: true, text: 'The website stays open. You can carry on.' }); }
+          else if (!s.maintenance && siteStatus.maintenance) { siteStatus.maintenance = false; redraw(); }
+        }
         const now = [registrationsClosed('hackathon'), registrationsClosed('events')];
         const changed = [0, 1].filter((i) => was[i] !== now[i]);
         if (changed.length) {

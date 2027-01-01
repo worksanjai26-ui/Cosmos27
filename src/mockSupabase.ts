@@ -4,7 +4,7 @@
  *  without a Supabase project. State lives in this browser's localStorage. It is never
  *  part of a production build (supabase.ts only imports it when import.meta.env.DEV).
  * ------------------------------------------------------------------ */
-import { finalPrice, PASS_BASE, EVENT_SCHEDULE } from './schedule';
+import { isKpr, finalPrice, PASS_BASE, EVENT_SCHEDULE } from './schedule';
 
 type Ev = { event_id: string; day: number; attended: boolean };
 type State = {
@@ -127,8 +127,12 @@ export const createMock = (practice = false) => {
         return ok(s.profile);
       case 'check_members':
         return ok((a.p_members as unknown[]).map(() => 'ok'));
-      case 'check_registration':
+      case 'check_registration': {
+        const hack = a.p_pass === 'hackathon';
+        if (hack && isKpr(s.profile?.college ?? '')) return fail('The hackathon pass is not allowed for KPR students.');
+        if (s.passes.some((p) => (p.pass === 'hackathon') === hack)) return fail(hack ? 'You are already in a team for the hackathon.' : 'You already hold a fest pass.');
         return ok({ amount: finalPrice(a.p_pass as keyof typeof PASS_BASE) * (a.p_pass === 'hackathon' ? 1 + (a.p_members as unknown[]).length : 1) });
+      }
       case 'admin_list_payments':
         return isAdmin() ? ok(readJson<Record<string, unknown>[]>(PAY_KEY, []).map(({ shot: _shot, ...r }) => ({ people: 1, mailed: 0, ...r }))) : fail('Not allowed.');
       case 'admin_payment_shot':
@@ -302,6 +306,19 @@ export const createMock = (practice = false) => {
           localStorage.setItem('optimus27.mock.site', JSON.stringify(cur));
         }
         return ok({ maintenance: cur.maintenance, hackathon_open: !cur.hackathon_closed, events_open: !cur.events_closed, registrations_open: !(cur.hackathon_closed && cur.events_closed), payments: true });
+      }
+      case 'add_view_time': {
+        if (isAdmin() || isCoordinator()) return ok(false);
+        const all = readJson<Record<string, number>>('optimus27.mock.view', {}), who = s.user?.email ?? 'guest';
+        localStorage.setItem('optimus27.mock.view', JSON.stringify({ ...all, [who]: (all[who] ?? 0) + Number(a.p_seconds) }));
+        return ok(true);
+      }
+      case 'admin_view_time': {
+        if (!isAdmin()) return fail('Not allowed.');
+        const { guest = 0, ...rest } = readJson<Record<string, number>>('optimus27.mock.view', {});
+        const now = new Date().toISOString(), people = Object.entries(rest).map(([email, seconds]) => ({ name: s.profile?.name ?? null, optimus_id: s.profile?.optimus_id ?? null, email, college: s.profile?.college ?? null, seconds, today: seconds, last_at: now }));
+        const total = guest + people.reduce((n, p) => n + p.seconds, 0), visitors = people.length + (guest ? 1 : 0);
+        return ok({ seconds: total, today: total, visitors, guests: { visitors: guest ? 1 : 0, seconds: guest, today: guest }, days: total ? [{ day: now.slice(0, 10), seconds: total, visitors }] : [], people });
       }
       case 'admin_list_food':
         return ok(readJson(FOOD_KEY, []));

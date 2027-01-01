@@ -57,7 +57,7 @@ import {
   fetchGallery, fetchGalleryPhoto, type GalleryItem,
   foodAnswer, submitFoodSurvey, type FoodStatus
 } from './backend';
-import { EVENT_SCHEDULE, KIND_LABEL, PASS_QUOTA, passLabel, type EventKind, type MyPassData, GST_PERCENT, PASS_BASE, finalPrice } from './schedule';
+import { isKpr, EVENT_SCHEDULE, KIND_LABEL, PASS_QUOTA, passLabel, type EventKind, type MyPassData, GST_PERCENT, PASS_BASE, finalPrice } from './schedule';
 // Public-folder files are served under the Vite base (the repo sub-path on GitHub Pages, '/' in dev).
 import { Magnetic } from './magnetic';
 import EventStage, { Stage3D, fetchStills } from './EventStage';
@@ -254,19 +254,15 @@ export const HEROES: Hero[] = [
         ]
       },
       {
-        id: 'project',
+        id: 'presentation-4',
         coordinators: CREW_TECH,
-        title: 'PROJECT PRESENTATION',
-        tag: 'Technical Prototype · Working Model',
+        title: 'PITCH IT UP',
+        tag: 'Startup & Business Pitch',
         team: '2 – 3 Members',
         prize: '₹10,000',
         split: [5000, 3000, 2000],
-        desc: 'Bring a working model or prototype and demo it live. Walk the judges through the problem, your build and its real-world impact.',
-        rules: [
-          'Working model / prototype preferred',
-          'Live demonstration + viva',
-          'Poster or slide support allowed'
-        ]
+        desc: 'Pitch a startup or product idea to the panel. Cover the problem, market, solution and business model in a tight, timed pitch.',
+        rules: ['5-minute pitch', 'A short, focused pitch deck: problem, solution, market and business model', 'Prototype or mock-ups welcome']
       },
       {
         id: 'poster',
@@ -284,15 +280,19 @@ export const HEROES: Hero[] = [
         ]
       },
       {
-        id: 'presentation-4',
+        id: 'project',
         coordinators: CREW_TECH,
-        title: 'PITCH IT UP',
-        tag: 'Startup & Business Pitch',
+        title: 'PROJECT PRESENTATION',
+        tag: 'Technical Prototype · Working Model',
         team: '2 – 3 Members',
         prize: '₹10,000',
         split: [5000, 3000, 2000],
-        desc: 'Pitch a startup or product idea to the panel. Cover the problem, market, solution and business model in a tight, timed pitch.',
-        rules: ['5-minute pitch', 'A short, focused pitch deck: problem, solution, market and business model', 'Prototype or mock-ups welcome']
+        desc: 'Bring a working model or prototype and demo it live. Walk the judges through the problem, your build and its real-world impact.',
+        rules: [
+          'Working model / prototype preferred',
+          'Live demonstration + viva',
+          'Poster or slide support allowed'
+        ]
       }
     ]
   },
@@ -360,7 +360,7 @@ export const HEROES: Hero[] = [
     events: [
       {
         id: 'gaming',
-        title: 'FREE FIRE',
+        title: 'BATTLE ROYALE',
         tag: 'E-Sports · Free Fire Battle Royale',
         team: 'Solo / Squad',
         prize: '₹3,000',
@@ -693,7 +693,7 @@ function EventBriefing({ ev, leader, btn, onRegister }: { ev: EventItem; leader:
               ))}
             </div>
           </HudBox>
-          <button onClick={onRegister} className={`bf-go w-full py-3.5 ${btn} font-black tracking-widest uppercase shadow-lg text-xs`}>
+          <button onClick={onRegister} className={`bf-go bf-go-lg w-full ${btn} font-black uppercase shadow-lg`}>
             {registrationsClosed(regKind(ev.id)) ? 'REGISTRATIONS CLOSED' : 'GET A PASS FOR THIS EVENT'}
           </button>
         </div>
@@ -2919,8 +2919,8 @@ async function drawCertificate(name: string) {
   await Promise.all([
     "900 120px 'Bai Jamjuree'", "700 40px 'Bai Jamjuree'", "400 40px 'Bai Jamjuree'", "700 40px 'Bai Jamjuree'", "600 30px 'Bai Jamjuree'"
   ].map((f) => document.fonts?.load(f).catch(() => undefined)));
-  const [logo, kpr, acmw, nexora] = await Promise.all(
-    ['assets/cosmos-mark.webp', 'assets/kpr-hd.png', 'assets/acmw.webp', 'assets/nexora.webp'].map((f) => loadImage(BASE + f))
+  const [logo, kpr, acmw] = await Promise.all(
+    ['assets/cosmos-mark.webp', 'assets/kpr-hd.png', 'assets/acmw.webp'].map((f) => loadImage(BASE + f))
   );
   const stretch = (v: 'expanded' | 'normal') => { g.fontStretch = v; };
   const spaced = (px: number) => { g.letterSpacing = `${px}px`; };
@@ -3036,12 +3036,7 @@ async function drawCertificate(name: string) {
   g.fillStyle = '#a9c2ff';
   g.fillText('PRESENTED BY', W / 2, 1185);
   const sh = 64;
-  const aw = acmw ? (acmw.naturalWidth / acmw.naturalHeight) * sh : 0;
-  const nw = nexora ? (nexora.naturalWidth / nexora.naturalHeight) * sh : 0;
-  const gap = acmw && nexora ? 40 : 0;
-  let lx = W / 2 - (aw + gap + nw) / 2;
-  if (acmw) { g.drawImage(acmw, lx, 1210, aw, sh); lx += aw + gap; }
-  if (nexora) g.drawImage(nexora, lx, 1210, nw, sh);
+  if (acmw) { const aw = (acmw.naturalWidth / acmw.naturalHeight) * sh; g.drawImage(acmw, W / 2 - aw / 2, 1210, aw, sh); }
   spaced(0);
   return cv;
 }
@@ -3158,7 +3153,7 @@ const PassDeck = React.memo(function PassDeck({ onBook }: { onBook: (id: PassId)
                 ))}
               </ul>
               <div className="pid-pay">
-                <p className="pid-price"><b>{inr(PASS_BASE[p.id])}</b><span>{p.team ? 'per member' : 'per person'}{GST_PERCENT > 0 && <small>+ {GST_PERCENT}% GST</small>}</span></p>
+                <p className="pid-price"><b>{inr(PASS_BASE[p.id])}</b><span>per person{GST_PERCENT > 0 && <small>+ {GST_PERCENT}% GST</small>}</span></p>
                 <button type="button" onClick={(e) => { e.stopPropagation(); onBook(p.id); }} className="pid-go" aria-label={registrationsClosed(regKind(p.id)) ? `${p.name.toLowerCase()}: registrations closed` : `Book the ${p.name.toLowerCase()}`}>{registrationsClosed(regKind(p.id)) ? 'Closed' : 'Book pass'}</button>
               </div>
             </div>
@@ -4409,8 +4404,7 @@ function SponsorsSection({ sponsors }: { sponsors: Sponsor[] }) {
   const order = (t: string) => { const i = SPONSOR_TIERS.findIndex((x) => x.toLowerCase() === t.toLowerCase()); return i < 0 ? 99 : i; };
   // The fest's presenters are always listed first; the sponsors an admin adds in the panel follow.
   const presenters: Sponsor[] = [
-    { id: 'p-acmw', name: 'ACM-W', tier: 'Presented By', logo: BASE + 'assets/acmw.webp', url: '', dark: true },
-    { id: 'p-nexora', name: 'NEXORA', tier: 'Co-Presented By', logo: BASE + 'assets/nexora.webp', url: '', dark: true }   // both logos are made for dark navy
+    { id: 'p-acmw', name: 'ACM-W', tier: 'Presented By', logo: BASE + 'assets/acmw.webp', url: '', dark: true }   // the logo is made for dark navy
   ];
   const all = [...presenters, ...sponsors.filter((x) => !presenters.some((p) => p.name.toLowerCase() === x.name.trim().toLowerCase()))];
   const tiers: { tier: string; items: Sponsor[] }[] = [];
@@ -4760,8 +4754,8 @@ function FoodPage({ profile }: { profile: Profile | null }) {
 }
 
 /* ============================ TIMELINE ============================ */
-// The key dates (a card for each day, either side of the title) and the hour-by-hour schedule, with the event days and
-// the 24-hour hackathon on two tabs: a big title on the left and a rail on the right that fills in, node by node, as the
+// The key dates (a card for each day, either side of the title) and the hour-by-hour schedule, with each event day and
+// the 24-hour hackathon on a tab of its own: a big title on the left and a rail on the right that fills in, node by node, as the
 // visitor scrolls past it.
 type FestDay = { date: string; title: string; times?: [string, string][]; groups: { label: string; items: string[] }[] };
 type TlItem = { when: string; title: string; text?: string };
@@ -4771,34 +4765,41 @@ const KEY_DATES: FestDay[] = [
     date: '11', title: 'Day 1',
     times: [['09:30 AM', 'Inauguration'], ['10:30 AM', 'Hackathon']],
     groups: [
-      { label: 'Technical events', items: ['Pitch It Up', 'Poster Presentation'] },
+      { label: 'Technical events', items: ['Paper Presentation', 'Pitch It Up'] },
       { label: 'Non-technical events', items: ['IPL Auction', 'Photography'] },
       { label: 'Workshop 1', items: ['CyberMotion'] }
     ]
   },
   {
     date: '12', title: 'Day 2',
+    times: [['10:00 AM', 'Technical events'], ['03:00 PM', 'Prize distribution']],
     groups: [
-      { label: 'Technical events', items: ['Paper Presentation', 'Project Presentation'] },
-      { label: 'Non-technical events', items: ['Free Fire'] },
-      { label: 'Workshop 2', items: ['DataVerse'] },
-      { label: 'Closing', items: ['Prize Distribution'] }
+      { label: 'Technical events', items: ['Poster Presentation', 'Project Presentation'] },
+      { label: 'Non-technical events', items: ['Battle Royale'] },
+      { label: 'Workshop 2', items: ['DataVerse'] }
     ]
   }
 ];
-const EVENT_DAY_SCHEDULE: TlItem[] = [
+const DAY1_SCHEDULE: TlItem[] = [
   { when: '09:30 – 10:00 AM', title: 'Inauguration' },
   { when: '10:00 AM', title: 'Technical events' },
   { when: '11:30 AM – 1:00 PM', title: 'Workshop' },
   { when: '1:00 PM', title: 'Lunch' },
   { when: '2:00 PM', title: 'Non-technical events' }
 ];
+const DAY2_SCHEDULE: TlItem[] = [
+  { when: '10:00 AM', title: 'Technical events' },
+  { when: '11:30 AM – 1:00 PM', title: 'Workshop' },
+  { when: '1:00 PM', title: 'Lunch' },
+  { when: '2:00 PM', title: 'Non-technical events' },
+  { when: '3:00 PM', title: 'Prize distribution' }
+];
 const HACKATHON_SCHEDULE: TlItem[] = [
   { when: '11 Feb · 10:30 AM', title: 'Hackathon starts' },
   { when: '1:00 PM', title: 'Lunch' },
   { when: '2:00 PM', title: 'Round 1', text: 'Idea presentation' },
   { when: '8:00 PM', title: 'Dinner' },
-  { when: '12 Feb · 2:00 AM', title: 'Round 2', text: 'Elimination round' },
+  { when: '12 Feb · 2:00 AM', title: 'Round 2', text: 'Progress screening' },
   { when: '7:00 AM', title: 'Breakfast' },
   { when: '8:00 AM', title: 'Round 3', text: 'Final prototype round' },
   { when: '11:00 AM', title: 'Closing ceremony' }
@@ -4890,7 +4891,7 @@ function DayCard({ day }: { day: FestDay }) {
 }
 
 function TimelineSection() {
-  const [tab, setTab] = useState<'events' | 'hackathon'>('events');
+  const [tab, setTab] = useState<'day1' | 'day2' | 'hackathon'>('day1');
   const tabsRef = useRef<HTMLDivElement>(null);
   const [pill, setPill] = useState<React.CSSProperties>({ opacity: 0 });
   useLayoutEffect(() => {
@@ -4921,18 +4922,18 @@ function TimelineSection() {
           <DayCard day={KEY_DATES[1]} />
         </div>
         <div className="tl-block">
-          {head('04', 'Schedule', <>{tab === 'events' ? 'EVENT' : 'HACKATHON'}<br />SCHEDULE</>, (
+          {head('04', 'Schedule', <>{tab === 'day1' ? 'DAY 1' : tab === 'day2' ? 'DAY 2' : 'HACKATHON'}<br />SCHEDULE</>, (
             <>
               <div className="tl-tabs" role="tablist" aria-label="Schedule" ref={tabsRef}>
                 {/* the lit pill glides from one tab to the other instead of jumping */}
                 <span className="tl-tab-pill" aria-hidden="true" style={pill} />
-                {([['events', 'Event days'], ['hackathon', 'Hackathon']] as const).map(([k, label]) => (
+                {([['day1', 'Day 1'], ['day2', 'Day 2'], ['hackathon', 'Hackathon']] as const).map(([k, label]) => (
                   <button key={k} type="button" role="tab" data-tab={k} aria-selected={tab === k} onClick={() => setTab(k)} className={`tl-tab ${tab === k ? 'is-on' : ''}`}>
                     {label}
                   </button>
                 ))}
               </div>
-              {tab === 'events' ? <p>The same plan on Day 1 and Day 2.</p> : (
+              {tab !== 'hackathon' ? <p>{tab === 'day1' ? 'Thursday, Feb 11, 2027' : 'Friday, Feb 12, 2027'}</p> : (
                 // a clock face with a mark for each hour, lighting up one after another round the 24
                 <div className="h24">
                   <svg viewBox="0 0 120 120" aria-hidden="true">
@@ -4944,7 +4945,7 @@ function TimelineSection() {
               )}
             </>
           ))}
-          <TimelineRail key={tab} items={tab === 'events' ? EVENT_DAY_SCHEDULE : HACKATHON_SCHEDULE} compact />
+          <TimelineRail key={tab} items={tab === 'day1' ? DAY1_SCHEDULE : tab === 'day2' ? DAY2_SCHEDULE : HACKATHON_SCHEDULE} compact />
         </div>
       </div>
     </section>
@@ -5233,7 +5234,7 @@ function FaqSection() {
     },
     {
       q: 'How do we register a hackathon team?',
-      a: <>Teams have 3 or 4 members and a mentor (optional). Every teammate first gets their own Cosmos ID; then the team leader registers the team and adds each teammate by Cosmos ID and name (they must match). The pass is priced per member.</>
+      a: <>Teams have 3 or 4 members and a mentor (optional). The hackathon pass is not open to KPR students. Every teammate first gets their own Cosmos ID; then the team leader registers the team and adds each teammate by Cosmos ID and name (they must match). The price is per person.</>
     },
     {
       q: 'How do I get in on the day?',
@@ -5893,9 +5894,31 @@ export default function App() {
   const registering = isRegisterOpen && !!profile && passPicked && !registerSuccess;
   if (!isRegisterOpen) startedKinds.current.clear();
   else if (registering && !registrationsClosed(regKindNow)) startedKinds.current.add(regKindNow);
+  // One fest pass and one hackathon pass for each person, and no hackathon pass for KPR students. The server has the last
+  // word (submit_registration); this says so before anything is filled in.
+  const [held, setHeld] = useState<string[]>([]);
+  useEffect(() => {
+    if (!profile || !BACKEND_ENABLED) { setHeld([]); return; }
+    if (!isRegisterOpen) return;
+    let on = true;
+    fetchMyPass().then((d) => { if (on) setHeld(d.passes.map((p) => p.pass)); }, () => {});
+    return () => { on = false; };
+  }, [isRegisterOpen, registerSuccess, profile?.id]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const passBlock = (id: PassId): { tag: string; why: string } | null => {
+    if (!profile) return null;
+    if (id === 'hackathon' && isKpr(profile.college)) return { tag: 'Not for KPR students', why: 'The hackathon pass is not allowed for KPR students. You can book a One-Day, Two-Day or Exclusive pass.' };
+    if (id === 'hackathon' && held.includes('hackathon')) return { tag: 'Already booked', why: 'You already have a hackathon pass. Each person can have only one.' };
+    if (id !== 'hackathon' && held.some((h) => h !== 'hackathon')) return { tag: held.includes(id) ? 'Already booked' : 'One pass only',
+      why: `You already have the ${passById(held.find((h) => h !== 'hackathon') as PassId).name.toLowerCase().replace(/(^|[ -])\w/g, (c) => c.toUpperCase())}. Each person can have only one fest pass${isKpr(profile.college) || held.includes('hackathon') ? '.' : ', and one hackathon pass with it.'}` };
+    return null;
+  };
+  const blocked = isRegisterOpen && passPicked && !toPay && !registerSuccess ? passBlock(formData.pass)?.why : undefined;
+  useEffect(() => { if (blocked) { setPassPicked(false); notify(blocked); } }, [blocked]);
   const kindShut = (k: 'hackathon' | 'events') => registrationsClosed(k) && !startedKinds.current.has(k);
   const regClosed = !toPay && (passPicked ? kindShut(regKindNow) : registrationsClosed());
   const finishing = registering && !regClosed && registrationsClosed(regKindNow);   // closed since this booking was started
+  // someone who may just have paid is not sent to the maintenance page before their details are in and their pass is shown
+  useEffect(() => { siteStatus.paying = isRegisterOpen && (!!toPay || registerSuccess); return () => { siteStatus.paying = false; }; }, [isRegisterOpen, toPay, registerSuccess]);
   useEffect(() => { siteStatus.registering = registering && !regClosed; return () => { siteStatus.registering = false; }; }, [registering, regClosed]);
   const otherOpen = !registrationsClosed();
   // Theme of the register popup's frame: the leader page's colours on the "get your ID first" screen.
@@ -6360,6 +6383,8 @@ export default function App() {
   const handleRegisterSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!profile) return;
+    const no = passBlock(pass.id);
+    if (no) { notify(no.why); return; }
     if ((pass.id === 'oneday' || pass.id === 'twoday') && missingPick(pass.id, formData.day, pickedEvents)) {
       setPickFlag(true);
       requestAnimationFrame(() => document.querySelector('.ev-kind.is-missing')?.scrollIntoView({ behavior: 'smooth', block: 'center' }));
@@ -6408,7 +6433,8 @@ export default function App() {
           'not-found': 'no participant has this Cosmos ID yet — they must get their own ID first',
           'name-mismatch': 'the name does not match this Cosmos ID (write it exactly as registered)',
           'duplicate': 'this Cosmos ID is already in the team',
-          'busy': 'this person is already in another team for the hackathon'
+          'busy': 'this person is already in another team for the hackathon',
+          'kpr': 'KPR students cannot take part in the hackathon'
         };
         notify(`Member ${bad + 2}: ${memberChecks[bad] ? why[memberChecks[bad]!] : 'enter their Cosmos ID and name'}.`);
         return;
@@ -7080,14 +7106,16 @@ export default function App() {
                     <label className="reg-lbl">Choose your pass</label>
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                       {PASSES.map((p) => {
-                        const on = passPicked && p.id === formData.pass, shut = kindShut(regKind(p.id));
+                        const on = passPicked && p.id === formData.pass, shut = kindShut(regKind(p.id)), no = shut ? null : passBlock(p.id);
                         return (
                           <button
                             key={p.id}
                             type="button"
                             aria-pressed={on}
                             disabled={shut}
+                            aria-disabled={!!no || undefined}
                             onClick={(e) => {
+                              if (no) { notify(no.why); return; }
                               const box = e.currentTarget.closest('.reg-left');
                               if (!on) setFormData((f) => ({ ...f, pass: p.id }));
                               setPassPicked(true);
@@ -7100,8 +7128,8 @@ export default function App() {
                           >
                             <span className="reg-tile-n">{p.name.replace(' PASS', '')}</span>
                             <span className="reg-tile-p">{inr(PASS_BASE[p.id])}</span>
-                            <span className="reg-tile-u">per {p.team ? 'member' : 'person'}</span>
-                            {shut && <span className="reg-shut">Registration closed</span>}
+                            <span className="reg-tile-u">per person</span>
+                            {(shut || no) && <span className="reg-shut">{no ? no.tag : 'Registration closed'}</span>}
                           </button>
                         );
                       })}
@@ -7183,6 +7211,7 @@ export default function App() {
                       'ok': ['text-emerald-400', 'VERIFIED'],
                       'bad-format': ['text-slate-500', 'TYPE THE LAST 4 NUMBERS'],
                       'not-found': ['text-rose-400', 'NO SUCH COSMOS ID'],
+                      'kpr': ['text-rose-400', 'KPR STUDENTS CANNOT JOIN'],
                       'name-mismatch': ['text-rose-400', 'NAME DOES NOT MATCH THIS ID'],
                       'duplicate': ['text-rose-400', 'ALREADY IN TEAM'],
                       'busy': ['text-rose-400', 'ALREADY IN ANOTHER TEAM FOR THIS EVENT']
@@ -7482,8 +7511,6 @@ export default function App() {
               <div className="text-center text-[7px] sm:text-[9px] font-mono tracking-[0.4em] text-cyan-200/80 uppercase">Presented By</div>
               <div className="mt-1.5 sm:mt-2 flex items-center gap-1.5 sm:gap-4">
                 <img src={BASE + 'assets/acmw.webp'} alt="ACM-W" decoding="async" className="h-5 sm:h-11 w-auto object-contain" />
-                <div className="w-px self-stretch bg-gradient-to-b from-transparent via-slate-400/50 to-transparent" />
-                <img src={BASE + 'assets/nexora.webp'} alt="NEXORA" decoding="async" className="h-6 sm:h-12 w-auto object-contain" />
               </div>
             </div>
             {/* stand posts */}

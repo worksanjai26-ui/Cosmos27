@@ -469,7 +469,7 @@ html .intern-sub { font-size: clamp(.85rem, 1.4vw, 1rem); }
   .sp-side { flex: 1 1 0; flex-wrap: nowrap; }
   .sp-side .sp-card-open { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; justify-content: center; padding-left: .5rem; padding-right: .5rem; }
 }
-/* both presenter logos sit on the same deep navy plate, with room around them (NEXORA's file runs to its edges) */
+/* a presenter's logo sits on a deep navy plate, with room around it */
 html .sp-card .sp-plate.sp-plate-dark { padding: .7rem .9rem; box-shadow: inset 0 0 0 1px rgba(138,169,255,.25); }
 html .sp-pres .sp-item { width: 9.5rem; }
 /* food backdrop: base camp in orbit (the page's own sky shows through) */
@@ -1425,6 +1425,7 @@ html body .key-still.key-still, html body .key-still.key-still:hover { filter: n
 html body .key-still.key-still:hover:not(:active) { transform: none; --d: 4px; }
 html body .key-still::before, html body .key-still::after { content: none !important; }
 html .bf-go { margin: .3rem 0 .4rem; }
+html body .bf-go.bf-go-lg { min-height: 72px; padding: 1.15rem 1rem; font-size: clamp(.9rem, 4vw, 1.08rem); letter-spacing: .02em; line-height: 1.25; }
 
 /* The Food page is a book. It lies closed in the middle, then the cover turns over on the spine and becomes the left page */
 .fs-page { overflow-x: clip; }
@@ -1908,7 +1909,7 @@ html body .reg-book .reg-tile { display: flex; flex-direction: column; align-ite
 .reg-tile-p { margin-top: .4rem; font-family: var(--cz-title); font-size: 1.6rem; font-weight: 800; line-height: 1; }
 .reg-tile-u { margin-top: .3rem; font-size: 11.5px; font-weight: 600; color: #bdb6da; }
 /* closed by an admin: the pass goes dim and a red tape runs across it */
-html body .reg-book .reg-tile:disabled { position: relative; overflow: hidden; cursor: not-allowed; } .reg-tile:disabled > :not(.reg-shut) { opacity: .38; }
+html body .reg-book .reg-tile:is(:disabled, [aria-disabled="true"]) { position: relative; overflow: hidden; cursor: not-allowed; } .reg-tile:is(:disabled, [aria-disabled="true"]) > :not(.reg-shut) { opacity: .38; }
 .reg-shut { position: absolute; left: -12%; right: -12%; top: 50%; translate: 0 -50%; rotate: -9deg; padding: .5rem 0; text-align: center; white-space: nowrap; font: 800 clamp(10.5px, 1.05vw, 13px)/1.2 'Geist', var(--cz-body); letter-spacing: .06em; text-transform: uppercase;
   color: #fff; background: #d92f45; box-shadow: 0 6px 16px -4px rgba(0,0,0,.7), inset 0 2px 0 -.5px rgba(255,255,255,.45), inset 0 -2px 0 -.5px rgba(255,255,255,.45); }
 .reg-form:not(.is-first) .reg-shut { font-size: 10.5px; letter-spacing: 0; }   /* narrower passes beside the ticket */
@@ -2089,6 +2090,7 @@ html body .fs-form .fs-input:focus { border-color: var(--acc); box-shadow: 0 0 0
 .ev3d-first { pointer-events: none; transition: opacity .45s ease .15s; } .ev3d-first.is-over { opacity: 0; }
 .ev3d-canvas { display: block; width: 100% !important; height: 100% !important; touch-action: pan-y; cursor: grab; animation: ev3dIn .6s ease both; }
 .ev3d-canvas:active { cursor: grabbing; }
+.ev3d-watch, .ev3d-watch .ev3d-canvas { pointer-events: none; }
 .ev3d-fallback { position: absolute; inset: 0; display: grid; place-items: center; }
 .ev3d-hint { position: absolute; right: .7rem; bottom: .5rem; font: 700 .6rem/1 var(--cz-head); letter-spacing: .18em; text-transform: uppercase; color: rgba(214,222,245,.55); pointer-events: none; }
 @keyframes ev3dIn { from { opacity: 0; } }
@@ -2143,8 +2145,8 @@ html .fs-stage { order: 0; height: clamp(15rem, 70vw, 22rem); margin: 1rem 0 0; 
 .ps-form input:not([type="file"]) { width: 100%; min-height: 46px; padding: 0 .9rem; border: 1px solid; color: #f1edff; font-size: 15px; } .ps-form input::placeholder { color: #a39bc4; }
 .ps-tip { margin: .4rem 0 0; font-size: 12.5px; line-height: 1.4; color: #b9b3d3; } .ps-form > .ps-tip { margin: 0; } .ps-tip.ps-same { font-weight: 600; color: #7ee2a8; }
 .ps-shot { position: relative; display: flex; align-items: center; gap: .8rem; min-height: 58px; padding: .5rem .9rem; border: 1.5px dashed rgba(255,255,255,.3); border-radius: 10px; background: #1c1540; color: #f1edff; font-size: 14px; font-weight: 600; cursor: pointer; }
-.ps-shot:hover { border-color: var(--pc); } .ps-shot:focus-within { outline: 2px solid #fff; outline-offset: 2px; } .ps-shot.is-bad { border-color: #ff9aa6; background: #2e1436; }
-.ps-shot input { position: absolute; inset: 0; opacity: 0; cursor: pointer; } .ps-shot img { width: 44px; height: 58px; object-fit: cover; border-radius: 6px; } .ps-shot svg { width: 1.3rem; height: 1.3rem; }
+.ps-shot:hover { border-color: var(--pc); } .ps-shot.is-bad { border-color: #ff9aa6; background: #2e1436; }
+.ps-shot { width: 100%; text-align: left; } .ps-shot:focus-visible { outline: 2px solid #fff; outline-offset: 2px; } .ps-shot.is-over { border-color: #fff; background: #2a2060; } .ps-shot small { display: block; margin-top: .15rem; font-size: 12px; font-weight: 500; color: #b9b3d3; } @media (pointer: coarse) { .ps-shot small { display: none; } } .ps-shot img { width: 44px; height: 58px; object-fit: cover; border-radius: 6px; } .ps-shot svg { width: 1.3rem; height: 1.3rem; }
 .bk-pay { grid-column: 1 / -1; margin: 0 0 .8rem; padding: .6rem .8rem; border-radius: 10px; font-size: 13.5px; font-weight: 600; line-height: 1.4; color: #cfdcff; background: rgba(120,155,255,.16); }
 .bk-pay.is-verified { color: #a5f0c5; background: rgba(80,200,130,.15); } .bk-pay.is-rejected { color: #ffc2ca; background: rgba(230,70,95,.2); }
 .reg-tk-pay { margin: .5rem 0 0; font-size: .72rem; line-height: 1.4; opacity: .75; }

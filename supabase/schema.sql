@@ -36,15 +36,15 @@ create table if not exists public.events (
 alter table public.events add column if not exists code text unique;
 insert into public.events (id, title, kind, day, code) values
   ('hackathon',        'CosmoHack',   'hackathon',    0, 'HK'),
-  ('paper',            'Paper Presentation',    'presentation', 1, 'PA'),
+  ('paper',            'Paper Presentation',    'presentation', 0, 'PA'),
   ('project',          'Project Presentation',  'presentation', 1, 'PJ'),
-  ('poster',           'Poster Presentation',   'presentation', 0, 'PO'),
+  ('poster',           'Poster Presentation',   'presentation', 1, 'PO'),
   ('presentation-4',   'Pitch It Up',           'presentation', 0, 'PI'),
   ('workshop-core',    'CyberMotion Workshop',  'workshop',     0, 'W1'),
   ('workshop-track-2', 'DataVerse Workshop',    'workshop',     1, 'W2'),
   ('photography',      'Photography',           'nontech',      0, 'PH'),
   ('quiz-fun',         'IPL Auction',           'nontech',      0, 'IP'),
-  ('gaming',           'Free Fire',             'nontech',      1, 'GM')
+  ('gaming',           'Battle Royale',         'nontech',      1, 'GM')
 on conflict (id) do update set title = excluded.title, kind = excluded.kind, day = excluded.day, code = excluded.code;
 -- Workshop Track 3 was dropped (one workshop per day). Remove it with its bookings, scans and coordinator rights.
 do $$ begin
@@ -321,6 +321,13 @@ begin
 end $$;
 
 /* ------------------------- team and registration -------------------- */
+-- KPR's own students may not take the hackathon pass. The same rule as isKpr in src/schedule.ts; change both together.
+create or replace function public.is_kpr(p_college text) returns boolean
+language sql immutable set search_path = public as $$
+  select replace(regexp_replace(replace(upper(coalesce(p_college, '')), '.', ' '), '\s+', ' ', 'g'), 'K P R IET', 'KPRIET')
+    ~ '(^|[^A-Z0-9])(KPR|K P R|KPRIET|KPRCAS)([^A-Z0-9]|$)'
+$$;
+
 -- Teammate check for the form. A wrong name and an unknown ID give the same answer, so nobody can probe IDs.
 create or replace function public.check_members(p_pass text, p_members jsonb)
 returns jsonb language plpgsql security definer set search_path = public, extensions as $$
@@ -348,6 +355,7 @@ begin
       v_seen := v_seen || v_id;
       select * into v_p from public.profiles where optimus_id = v_id and name = v_nm;
       if not found then v_res := 'name-mismatch';
+      elsif public.is_kpr(v_p.college) then v_res := 'kpr';
       elsif exists (select 1 from public.registration_members where user_id = v_p.user_id and grp = 'hackathon') then v_res := 'busy';
       else v_res := 'ok';
       end if;
@@ -395,6 +403,7 @@ begin
   -- what one person pays: GST added, rounded up to a whole rupee
   v_price := ceil(v_price * (100 + v_gst) / 100.0);
   v_grp := case when p_pass = 'hackathon' then 'hackathon' else 'fest' end;
+  if p_pass = 'hackathon' and public.is_kpr(v_me.college) then raise exception 'The hackathon pass is not allowed for KPR students.'; end if;
   if exists (select 1 from public.registration_members where user_id = v_uid and grp = v_grp) then
     raise exception '%', case when v_grp = 'hackathon' then 'You are already in a team for the hackathon.' else 'You already hold a fest pass.' end;
   end if;
@@ -417,6 +426,7 @@ begin
       if v_id = any (v_seen) then raise exception 'Member %: this Cosmos ID is already in the team.', v_n; end if;
       select * into v_p from public.profiles where optimus_id = v_id and name = v_nm;
       if not found then raise exception 'Member %: the ID and name do not match a registered participant.', v_n; end if;
+      if public.is_kpr(v_p.college) then raise exception 'Member %: KPR students cannot take part in the hackathon.', v_n; end if;
       if exists (select 1 from public.registration_members where user_id = v_p.user_id and grp = 'hackathon') then
         raise exception 'Member %: already in a team for the hackathon.', v_n;
       end if;
@@ -1379,6 +1389,81 @@ begin
     from public.food_survey f join public.profiles p on p.user_id = f.user_id), '[]'::jsonb);
 end $$;
 
+/* ---------------------------- viewing time ----------------------------- */
+-- How long visitors look at the site, one row for each person and day (Indian time). who: the account when signed in,
+-- otherwise a random number the browser keeps. People on the staff list are never counted.
+create table if not exists public.view_time (
+  who     text not null,
+  user_id uuid references auth.users (id) on delete cascade,
+  email   text,
+  day     date not null,
+  seconds int  not null default 0,
+  last_at timestamptz not null default now(),
+  primary key (who, day)
+);
+alter table public.view_time enable row level security;
+revoke all on public.view_time from anon, authenticated;
+
+create or replace function public.is_staff_email(p_email text) returns boolean
+language sql stable security definer set search_path = public as $$
+  select coalesce(p_email, '') <> '' and (
+    exists (select 1 from public.staff where email = lower(p_email))
+    or exists (select 1 from public.settings where key = 'super_admin' and lower(value) = lower(p_email)))
+$$;
+
+-- Adds the seconds since the last call. Never more than the time that really passed, so it cannot be run up by hand or by
+-- two open tabs. False: a staff account, nothing counted.
+create or replace function public.add_view_time(p_visitor uuid, p_seconds int) returns boolean
+language plpgsql security definer set search_path = public as $$
+declare
+  v_uid  uuid := auth.uid();
+  v_who  text := coalesce(v_uid::text, 'guest:' || p_visitor::text);
+  v_day  date := (now() at time zone 'Asia/Kolkata')::date;
+  v_last timestamptz;
+  v_secs int;
+begin
+  if public.is_staff_email(public.jwt_email()) then
+    delete from public.view_time where who = 'guest:' || p_visitor::text or user_id = v_uid;   -- their own visits before signing in
+    return false;
+  end if;
+  if p_visitor is null or coalesce(p_seconds, 0) <= 0 then return true; end if;
+  select max(last_at) into v_last from public.view_time where who in (v_who, 'guest:' || p_visitor::text);
+  v_secs := least(p_seconds, 600, case when v_last is null then 120 else 2 + extract(epoch from now() - v_last)::int end);
+  if v_uid is not null then   -- the time before signing in belongs to the same person
+    with old as (delete from public.view_time where who = 'guest:' || p_visitor::text returning day, seconds, last_at)
+    insert into public.view_time as t (who, user_id, email, day, seconds, last_at)
+      select v_who, v_uid, public.jwt_email(), day, seconds, last_at from old
+      on conflict (who, day) do update set seconds = t.seconds + excluded.seconds;
+  elsif not exists (select 1 from public.view_time where who = v_who and day = v_day)
+    and (select count(*) from public.view_time where day = v_day) >= 50000 then return true;   -- a flood of made-up visitors
+  end if;
+  insert into public.view_time as t (who, user_id, email, day, seconds) values (v_who, v_uid, nullif(public.jwt_email(), ''), v_day, v_secs)
+  on conflict (who, day) do update set seconds = least(86400, t.seconds + excluded.seconds), last_at = now(), email = excluded.email;
+  return true;
+end $$;
+
+create or replace function public.admin_view_time() returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare v_day date := (now() at time zone 'Asia/Kolkata')::date;
+begin
+  if not public.is_admin() then raise exception 'Not allowed.'; end if;
+  return (
+    with v as (select * from public.view_time where not public.is_staff_email(email)),   -- someone made staff later drops out too
+    p as (select user_id, max(email) as email, sum(seconds)::int as seconds, coalesce(sum(seconds) filter (where day = v_day), 0)::int as today, max(last_at) as last_at
+          from v where user_id is not null group by user_id),
+    d as (select day, sum(seconds)::bigint as seconds, count(*)::int as visitors from v group by day)
+    select jsonb_build_object(
+      'seconds', (select coalesce(sum(seconds), 0) from v),
+      'today', (select coalesce(sum(seconds), 0) from v where day = v_day),
+      'visitors', (select count(distinct who) from v),
+      'guests', (select jsonb_build_object('visitors', count(distinct who), 'seconds', coalesce(sum(seconds), 0),
+        'today', coalesce(sum(seconds) filter (where day = v_day), 0)) from v where user_id is null),
+      'days', (select coalesce(jsonb_agg(to_jsonb(d) order by day desc), '[]') from d),
+      'people', (select coalesce(jsonb_agg(jsonb_build_object('name', f.name, 'optimus_id', f.optimus_id, 'email', coalesce(f.email, p.email),
+        'college', f.college, 'seconds', p.seconds, 'today', p.today, 'last_at', p.last_at) order by p.seconds desc), '[]')
+        from p left join public.profiles f on f.user_id = p.user_id)));
+end $$;
+
 /* --------------------------- site switches ---------------------------- */
 -- Three switches in the admin panel: maintenance mode (visitors see a "come back tomorrow" screen while the team works
 -- on the site at night; the admin panel and the scanner keep working) and closing registrations, for the hackathon
@@ -1468,6 +1553,8 @@ grant execute on function
   public.submit_food_survey(text, text, boolean),
   public.food_answer(text, text),
   public.admin_list_food(),
+  public.add_view_time(uuid, int),
+  public.admin_view_time(),
   public.site_status(),
   public.admin_set_site_flag(text, boolean)
 to authenticated;
@@ -1482,5 +1569,6 @@ grant execute on function
   public.stay_answer(text, text),
   public.submit_food_survey(text, text, boolean),
   public.food_answer(text, text),
+  public.add_view_time(uuid, int),
   public.site_status()
 to anon;

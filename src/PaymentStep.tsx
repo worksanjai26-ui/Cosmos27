@@ -47,7 +47,13 @@ const saveQr = (e: MouseEvent, qr: string) => {
 // The server takes at most 400,000 characters.
 const shrinkShot = async (file: File): Promise<string> => {
   if (file.size > 25 * 1024 * 1024) throw new Error('That picture is over 25 MB. Please choose the screenshot itself.');
-  const bmp = await createImageBitmap(file).catch(() => { throw new Error('This picture could not be opened. Please use a JPG or PNG screenshot.'); });
+  // some browsers open a picture one way and not the other
+  const bmp = await createImageBitmap(file).catch(async () => {
+    const im = new Image(), url = URL.createObjectURL(file);
+    im.src = url;
+    try { await im.decode(); } catch { throw new Error('This picture could not be opened. Please use a JPG or PNG screenshot.'); } finally { URL.revokeObjectURL(url); }
+    return im;
+  });
   try {
     const c = document.createElement('canvas'), x = c.getContext('2d')!;
     for (const side of [1400, 1150, 900, 700]) {
@@ -61,7 +67,7 @@ const shrinkShot = async (file: File): Promise<string> => {
         if (out.length <= 200_000) return out;
       }
     }
-  } finally { bmp.close?.(); }
+  } finally { if ('close' in bmp) bmp.close(); }
   throw new Error('This picture could not be made small enough. Please try another screenshot.');
 };
 
@@ -120,6 +126,18 @@ export default function PaymentStep({ amount, note, ends, busy, onBack, onDone }
     try { setShot(await shrinkShot(file)); } catch (e) { setShot(''); setShotError((e as Error).message); }
     setReading(false);
   };
+  // three ways in: the button, a picture dropped on it, or one that was copied (Ctrl + V anywhere on this step)
+  const file = useRef<HTMLInputElement>(null), [over2, setOver2] = useState(false);
+  const pickRef = useRef(pick);
+  pickRef.current = pick;
+  useEffect(() => {
+    const paste = (e: ClipboardEvent) => {
+      const f = [...(e.clipboardData?.files ?? [])].find((x) => x.type.startsWith('image/'));
+      if (f) { e.preventDefault(); void pickRef.current(f); }
+    };
+    window.addEventListener('paste', paste);
+    return () => window.removeEventListener('paste', paste);
+  }, []);
 
   return (
     <form ref={form} className="ps" onSubmit={submit} noValidate>
@@ -187,12 +205,15 @@ export default function PaymentStep({ amount, note, ends, busy, onBack, onDone }
           </div>
           <div>
             <span className="reg-lbl" id="ps-shot-l">Payment screenshot</span>
-            <label className={`ps-shot ${show('shot') ? 'is-bad' : ''}`}>
-              <input type="file" accept="image/*" aria-labelledby="ps-shot-l" aria-invalid={!!show('shot')} aria-describedby={show('shot') ? 'ps-shot-err' : undefined}
-                onChange={(e) => { pick(e.target.files?.[0]); e.target.value = ''; }} />
-              {shot ? <img src={shot} alt="Your payment screenshot" /> : <ImageUp aria-hidden="true" />}
-              <span>{reading ? 'Reading the picture…' : shot ? 'Change screenshot' : 'Choose screenshot'}</span>
-            </label>
+            <input ref={file} type="file" accept="image/*" className="sr-only" tabIndex={-1} aria-hidden="true"
+              onChange={(e) => { void pick(e.target.files?.[0]); e.target.value = ''; }} />
+            <button type="button" className={`ps-shot ${show('shot') ? 'is-bad' : ''} ${over2 ? 'is-over' : ''}`} onClick={() => file.current?.click()}
+              aria-labelledby="ps-shot-l ps-shot-t" aria-invalid={!!show('shot')} aria-describedby={show('shot') ? 'ps-shot-err' : undefined}
+              onDragOver={(e) => { e.preventDefault(); setOver2(true); }} onDragLeave={() => setOver2(false)}
+              onDrop={(e) => { e.preventDefault(); setOver2(false); void pick(e.dataTransfer.files[0]); }}>
+              {shot ? <img src={shot} alt="" /> : <ImageUp aria-hidden="true" />}
+              <span id="ps-shot-t">{reading ? 'Reading the picture…' : shot ? 'Change screenshot' : 'Choose screenshot'}<small>or drop or paste it here</small></span>
+            </button>
             {show('shot') && <p id="ps-shot-err" className="reg-err" role="alert">{show('shot')}</p>}
           </div>
           <p className="ps-tip">Your pass works straight away. It is cancelled if the organisers cannot find this payment.</p>

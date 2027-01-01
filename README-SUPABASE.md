@@ -156,3 +156,6 @@ pass limits, one team per person, gate warnings, undo, and that My Pass reflects
 
 The site stores name, e-mail, phone and college. Only the person themself and the admins can read them. The scanner
 shows a participant's name, ID and college only, never their phone or e-mail.
+
+The site also counts how long it is viewed (`view_time`): by account when signed in, otherwise by a random number the
+browser keeps. Only admins see it, and staff accounts are not counted.

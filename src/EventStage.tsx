@@ -5,8 +5,9 @@
 import { ReactNode, useEffect, useRef, useState } from 'react';
 import { Planet, ArenaKey } from './cosmos';
 import type { StageHandle } from './three/eventStage';
+import type { LiteHandle } from './three/liteStage';
 import { whenStill } from './pageSwitch';
-import { PHONE } from './phone';
+import { LITE, PHONE, SAVING } from './phone';
 
 const ABOUT: Record<string, string> = {
   hackathon: 'A laptop running code beside a development board and a 24-hour countdown',
@@ -27,12 +28,43 @@ const still = (scene: string) => `${import.meta.env.BASE_URL}stages/${scene}.web
 /** Fetches the pictures of all the scenes ahead of time, so opening an event never waits for one. */
 export const fetchStills = () => { for (const id of Object.keys(ABOUT)) { const i = new Image(); i.fetchPriority = 'low'; i.src = still(id); } };
 
-/** Phones show the picture only: drawing the scene live would hold up their scrolling. */
+const calm = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
 export function Stage3D(props: StageProps) {
-  if (!PHONE) return <LiveStage {...props} />;
+  return PHONE || LITE ? <LightStage {...props} /> : <LiveStage {...props} />;
+}
+
+/** Phones and low-end devices: the scene is drawn in a thread of its own (three/liteStage.ts), and the picture stands there
+    until it is. Low-end ones only watch it; it takes no touches from the page. */
+function LightStage({ scene, accent, label, className = '', hint = false }: StageProps) {
+  const host = useRef<HTMLDivElement>(null);
+  const [ready, setReady] = useState(false);
+  const touch = !LITE;
+  useEffect(() => {
+    const el = host.current;
+    setReady(false);
+    if (!el || SAVING || calm() || typeof IntersectionObserver === 'undefined') return;
+    let handle: LiteHandle | null = null, asked = false, stopped = false, seen = false, cancel = () => {};
+    const eye = new IntersectionObserver(([e]) => {
+      seen = e.isIntersecting;
+      handle?.setVisible(seen);
+      if (!seen || asked) return;
+      asked = true;
+      // the page comes first: fetched and built once the visitor's hands are still
+      cancel = whenStill(() => void import('./three/liteStage').then((m) => {
+        if (stopped) return;
+        handle = m.mountLiteStage(el, scene, accent, touch, () => { if (!stopped) setReady(true); }, () => { if (!stopped) setReady(false); });
+        handle?.setVisible(seen);
+      }, () => {}), 6000);
+    }, { rootMargin: '60px 0px' });
+    eye.observe(el);
+    return () => { stopped = true; cancel(); eye.disconnect(); handle?.dispose(); };
+  }, [scene, accent, touch]);
   return (
-    <div className={`ev3d ${props.className ?? ''}`} role="img" aria-label={props.label}>
-      <div className="ev3d-host"><img className="ev3d-still" src={still(props.scene)} alt="" decoding="async" loading="lazy" draggable={false} /></div>
+    <div className={`ev3d ${className}`} role="img" aria-label={label}>
+      <div className={`ev3d-host ev3d-first ${ready ? 'is-over' : ''}`}><img className="ev3d-still" src={still(scene)} alt="" decoding="async" loading="lazy" draggable={false} /></div>
+      <div ref={host} className={`ev3d-host ${touch ? '' : 'ev3d-watch'}`} />
+      {ready && hint && touch && <span className="ev3d-hint" aria-hidden="true">Drag to turn</span>}
     </div>
   );
 }
@@ -92,7 +124,7 @@ function LiveStage({ scene, accent, label, className = '', fallback, hint = fals
       <div className={`ev3d-host ev3d-first ${state === 'ready' ? 'is-over' : ''}`}><img className="ev3d-still" src={still(scene)} alt="" draggable={false} onError={() => setNoPicture(true)} /></div>
       <div ref={host} className="ev3d-host" />
       {state === 'off' && noPicture && <div className="ev3d-fallback">{fallback}</div>}
-      {state === 'ready' && hint && <span className="ev3d-hint" aria-hidden="true">{window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'Tap to play' : 'Drag to turn'}</span>}
+      {state === 'ready' && hint && <span className="ev3d-hint" aria-hidden="true">{calm() ? 'Tap to play' : 'Drag to turn'}</span>}
     </div>
   );
 }

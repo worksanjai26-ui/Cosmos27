@@ -8,7 +8,7 @@
  * ------------------------------------------------------------------ */
 export type World = 'supernova' | 'nebula' | 'bigbang' | 'orbit';
 export type WorldWord = { k: 'size'; w: number; h: number } | { k: 'world'; world: World } | { k: 'run'; on: boolean } | { k: 'scroll' };
-export type WorldSetup = { low: boolean; still: boolean; base: string; world: World; w: number; h: number };
+export type WorldSetup = { low: boolean; /** the weakest devices: 20 pictures a second, none while the page scrolls */ lite: boolean; still: boolean; base: string; world: World; w: number; h: number };
 export type WorldsCore = { hear: (w: WorldWord) => void; dispose: () => void };
 
 const HEAD = `precision highp float; out vec4 seen_;
@@ -227,8 +227,13 @@ const ORDER: World[] = ['supernova', 'nebula', 'bigbang', 'orbit'];
 export function createWorlds(canvas: HTMLCanvasElement | OffscreenCanvas, setup: WorldSetup, shown: () => void): WorldsCore | null {
   const gl = canvas.getContext('webgl2', { alpha: true, antialias: false, depth: false, stencil: false, powerPreference: 'low-power' }) as WebGL2RenderingContext | null;
   if (!gl) return null;
-  const { low, still, base } = setup;
+  const { low, lite, still, base } = setup;
+  let lag = 0, tired = false;
   type Pen = { pr: WebGLProgram; at: Record<string, WebGLUniformLocation | null> };
+  // Asking whether a program is ready makes every page drawing on this graphics card wait for it (up to a second, in the
+  // middle of a scroll). With this extension it can be asked without waiting.
+  const quiet = gl.getExtension('KHR_parallel_shader_compile');
+  let making: Partial<Record<World, { pr: WebGLProgram; f: WebGLShader } | 'bad'>> = {};
   let pens: Partial<Record<World, Pen>> = {}, grain: WebGLTexture | null = null, photo: WebGLTexture | null = null, image: ImageBitmap | null = null;
   let world = setup.world, before: World | null = null, since = -1, leftAt = 0, w = setup.w, h = setup.h, on = false, raf = 0, said = false, alive = true, last = 0, easeTill = 0;
   const born = performance.now();
@@ -249,7 +254,7 @@ export function createWorlds(canvas: HTMLCanvasElement | OffscreenCanvas, setup:
     gl.generateMipmap(gl.TEXTURE_2D);
   };
   const begin = () => {
-    pens = {};
+    pens = {}; making = {};
     gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
     gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
@@ -262,15 +267,24 @@ export function createWorlds(canvas: HTMLCanvasElement | OffscreenCanvas, setup:
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, N, N, 0, gl.RGBA, gl.UNSIGNED_BYTE, a);
     putPhoto();
   };
-  const pen = (k: World): Pen | null => {
-    if (pens[k]) return pens[k]!;
+  const make = (k: World) => {
+    if (making[k]) return;
     const pr = gl.createProgram()!;
     const add = (type: number, src: string) => { const sh = gl.createShader(type)!; gl.shaderSource(sh, src); gl.compileShader(sh); gl.attachShader(pr, sh); return sh; };
     add(gl.VERTEX_SHADER, '#version 300 es\nin vec2 p; void main() { gl_Position = vec4(p, 0.0, 1.0); }');
     const f = add(gl.FRAGMENT_SHADER, `#version 300 es\n#define STEPS ${low ? 12 : 26}\n` + HEAD + PAINT[k]);
     gl.bindAttribLocation(pr, 0, 'p');
     gl.linkProgram(pr);
-    if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) { if (!gl.isContextLost()) console.warn('world', k, gl.getShaderInfoLog(f)); return null; }
+    making[k] = { pr, f };
+  };
+  /** The world's program, or null while it is still being made. */
+  const pen = (k: World): Pen | null => {
+    if (pens[k]) return pens[k]!;
+    make(k);
+    const m = making[k]!;
+    if (m === 'bad' || (quiet && !gl.isContextLost() && !gl.getProgramParameter(m.pr, quiet.COMPLETION_STATUS_KHR))) return null;
+    const { pr, f } = m;
+    if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) { making[k] = 'bad'; if (!gl.isContextLost()) console.warn('world', k, gl.getShaderInfoLog(f)); return null; }
     gl.useProgram(pr);
     const at = Object.fromEntries(['res', 't', 'time', 'show', 'grain', 'photo'].map((n) => [n, gl.getUniformLocation(pr, n)]));
     gl.uniform1i(at.grain, 0); gl.uniform1i(at.photo, 1);
@@ -291,12 +305,14 @@ export function createWorlds(canvas: HTMLCanvasElement | OffscreenCanvas, setup:
   const frame = (now: number) => {
     raf = on && alive && !still ? requestAnimationFrame(frame) : 0;
     if (gl.isContextLost() || !w || !h) return;
-    if (!still && now - last < (now < easeTill ? 40 : 14.5)) return;   // sixty a second is plenty for gas; fewer while the page scrolls, which comes first
+    if (!still && (tired && said && !before && since > 1.5 || now - last < (lite ? (now < easeTill ? 400 : 47) : now < easeTill ? 40 : 14.5))) return;   // sixty a second is plenty for gas; fewer while the page scrolls, which comes first
+    if (lite && now > easeTill && now - last < 900) { lag = lag ? lag * 0.92 + (now - last) * 0.08 : now - last; if (lag > 190 && since > 2) tired = true; }   // cannot keep up: each world comes up and then stands still
     const step = Math.min(100, now - last); last = now;
     gl.viewport(0, 0, canvas.width, canvas.height);
     gl.clear(gl.COLOR_BUFFER_BIT);
     if (still) { if (draw(world, STILL[world], 1, 9) && !said) { said = true; shown(); } return; }
     const time = (now - born) / 1000 % 600;
+    if (before && !pen(world) && making[world] !== 'bad') leftAt = now;   // the one before stays until the next is ready
     if (before) { const s = 1 - (now - leftAt) / LEAVE; if (s <= 0) before = null; else draw(before, ageBefore, soft(s), time); }
     since = since < 0 ? 0 : since + step / 1000;   // its own clock: it waits while it is off the screen
     if (draw(world, since, soft(since / 0.5), time)) { if (!said) { said = true; shown(); } } else since = -1;
@@ -308,7 +324,12 @@ export function createWorlds(canvas: HTMLCanvasElement | OffscreenCanvas, setup:
   void fetch(`${base}worlds/helix.webp`).then((r) => r.blob()).then((b) => createImageBitmap(b, { resizeWidth: 1024, resizeHeight: 1024, resizeQuality: 'high' })).then((i) => { if (!alive) return; image = i; putPhoto(); wake(); }, () => {});
   // the shaders are made one after another, before any of them is needed
   let next = ORDER.indexOf(world), left = ORDER.length;
-  const prepare = () => { if (!alive || !left--) return; pen(ORDER[next++ % ORDER.length]); setTimeout(prepare, 30); };
+  const prepare = () => {
+    if (!alive || !left) return;
+    const k = ORDER[next % ORDER.length];
+    if (pen(k) || making[k] === 'bad') { next++; left--; if (k === world) wake(); }
+    setTimeout(prepare, 40);
+  };
   setTimeout(prepare, 0);
   const lost = (e: Event) => e.preventDefault(), back = () => { begin(); wake(); };
   canvas.addEventListener('webglcontextlost', lost);

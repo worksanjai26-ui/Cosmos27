@@ -256,6 +256,16 @@ export const submitFoodSurvey = (optimusId: string, name: string, need: boolean)
 export type FoodRow = { optimus_id: string; name: string; phone: string; email: string; college: string; need: boolean; passes: string[]; updated_at: string };
 export const adminListFood = () => rpc<FoodRow[]>('admin_list_food');
 
+/* ---------------------------- viewing time ----------------------------- */
+// Seconds a visitor had the site on screen (viewTime.ts). The server leaves staff accounts out.
+export const addViewTime = (visitor: string, seconds: number) => rpc<boolean>('add_view_time', { p_visitor: visitor, p_seconds: seconds });
+export type ViewPerson = { name: string | null; optimus_id: string | null; email: string; college: string | null; seconds: number; today: number; last_at: string };
+export type ViewTime = {
+  seconds: number; today: number; visitors: number; guests: { visitors: number; seconds: number; today: number };
+  days: { day: string; seconds: number; visitors: number }[]; people: ViewPerson[];
+};
+export const adminViewTime = () => rpc<ViewTime>('admin_view_time');
+
 /* --------------------------- site switches ----------------------------- */
 // Maintenance mode and closing registrations, set by admins; everyone can read them.
 export type SiteStatus = { maintenance: boolean; registrations_open: boolean; hackathon_open?: boolean; events_open?: boolean; payments?: boolean };

@@ -76,7 +76,8 @@ export type Painter = (g: CanvasRenderingContext2D, w: number, h: number) => voi
 
 /** A texture painted with the 2D canvas. `paint` redraws it (for screens that change). */
 export function canvasTexture(w: number, h: number, draw: Painter) {
-  const canvas = document.createElement('canvas');
+  // (in a thread of its own there is no page to make one)
+  const canvas = (typeof document === 'undefined' ? new OffscreenCanvas(w, h) : document.createElement('canvas')) as HTMLCanvasElement;
   canvas.width = w;
   canvas.height = h;
   const g = canvas.getContext('2d')!;

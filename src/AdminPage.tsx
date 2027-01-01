@@ -5,7 +5,7 @@ import { Note } from './Note';
 import React, { useState, useEffect, useRef } from 'react';
 import {
   Shield, LogOut, Users, Calendar, Megaphone, Download, Trash2, Search, RotateCcw, Save, Eye, UserCheck, KeyRound, Upload, Award, MessageSquare,
-  Star, Plus, ArrowUp, ArrowDown, ImagePlus, Images, UtensilsCrossed, ArrowLeft, X, IndianRupee
+  Star, Plus, ArrowUp, ArrowDown, ImagePlus, Images, UtensilsCrossed, ArrowLeft, X, IndianRupee, Clock
 } from 'lucide-react';
 import Maintenance from './Maintenance';
 import PaymentsTab from './PaymentsTab';
@@ -20,7 +20,7 @@ import {
   fetchCertificateTemplate, adminSaveCertificateTemplate, adminDeleteCertificateTemplate, adminCertificateTemplates,
   adminListFeedback, FeedbackRow,
   fetchGallery, adminGalleryAdd, adminGalleryUpdate, adminGalleryReorder, adminGalleryDelete, GalleryItem,
-  adminListFood, FoodRow, fetchSiteStatus, adminSetSiteFlag, SiteFlag, SiteStatus, markPresent, markAbsent, adminListPayments
+  adminListFood, FoodRow, fetchSiteStatus, adminSetSiteFlag, SiteFlag, SiteStatus, adminViewTime, ViewTime, markPresent, markAbsent, adminListPayments
 } from './backend';
 import type { Profile } from './identity';
 import { openSite, openStaffPage, markEntered, markStaffView } from './siteSwitch';
@@ -97,6 +97,12 @@ function Shell({ children, onSignOut }: { children: React.ReactNode; onSignOut?:
 }
 
 /* ============================ VISITORS ============================ */
+// Seconds as people say them: "12 h 5 min", "8 min".
+const timeText = (s: number) => {
+  const m = Math.round(s / 60), h = Math.floor(m / 60);
+  return !s ? '0 min' : !m ? 'Under 1 min' : !h ? `${m} min` : m % 60 ? `${h.toLocaleString('en-IN')} h ${m % 60} min` : `${h.toLocaleString('en-IN')} h`;
+};
+
 function VisitorStats() {
   const [stats, setStats] = useState<VisitStats | null>(null);
   const [error, setError] = useState(false);
@@ -104,10 +110,12 @@ function VisitorStats() {
   const load = () => {
     setError(false); setBusy(true);
     getVisitStats().then(setStats, () => setError(true)).finally(() => setBusy(false));
+    if (BACKEND_ENABLED) adminViewTime().then(setViews, () => setViews(null));
   };
+  const [views, setViews] = useState<ViewTime | null>(null);
   useEffect(load, []);
 
-  const card = (Icon: typeof Eye, title: string, value: number | undefined, note: string) => (
+  const card = (Icon: typeof Eye, title: string, value: number | string | undefined, note: string) => (
     <div className="p-5 rounded-2xl bg-slate-900 border border-cyan-500/50 relative flex items-center gap-4">
       <button type="button" onClick={load} disabled={busy} aria-label={`Refresh ${title.toLowerCase()}`} title="Refresh" className="adm-re"><RotateCcw className={`w-4 h-4 ${busy ? 'animate-spin' : ''}`} /></button>
       <div className="w-12 h-12 shrink-0 rounded-xl bg-slate-950 border border-cyan-500/50 p-3 text-cyan-400"><Icon className="w-full h-full" /></div>
@@ -121,9 +129,10 @@ function VisitorStats() {
 
   return (
     <div className="mb-6 space-y-2">
-      <div className="grid sm:grid-cols-2 gap-3">
+      <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
         {card(UserCheck, 'UNIQUE VISITORS', stats?.visitors, 'Different browsers that opened the site')}
         {card(Eye, 'TOTAL VISITS', stats?.visits, 'Every time the site was opened')}
+        {card(Clock, 'VIEWING TIME', views ? timeText(views.seconds) : undefined, 'Time spent on the site, without staff accounts')}
       </div>
       <div className="flex items-center gap-3 text-[11px] font-mono text-slate-500">
         {error && <span className="text-rose-400">Couldn't reach the visitor counter.</span>}
@@ -1841,6 +1850,76 @@ function FoodSurveyPanel() {
   );
 }
 
+/* =========================== VIEWING TIME ========================== */
+// How long normal users had the site open and in use (viewTime.ts). Admins and other staff accounts are not counted.
+function ViewTimeTab() {
+  const [data, setData] = useState<ViewTime | null>(null);
+  const [error, setError] = useState('');
+  const [query, setQuery] = useState('');
+  const load = () => { setError(''); adminViewTime().then(setData, (e) => setError(backendError(e))); };
+  useEffect(load, []);
+  const q = query.trim().toLowerCase();
+  const shown = (data?.people ?? []).filter((p) => !q || [p.name, p.optimus_id, p.email, p.college].some((v) => v?.toLowerCase().includes(q)));
+  const box = (title: string, value: string) => (
+    <div className="p-4 rounded-xl bg-slate-900 border border-slate-800"><div className={label}>{title}</div><div className="text-2xl font-black">{value}</div></div>
+  );
+  const th = 'px-4 py-2.5', td = 'px-4 py-2.5 whitespace-nowrap';
+  return (
+    <div className="space-y-4">
+      <h2 className="text-2xl font-black tracking-wide uppercase text-slate-100">Viewing time</h2>
+      <p className="text-xs text-slate-400">How long normal users had the site on screen and in use. Admin and coordinator accounts are not counted. Counting starts from the day this was added.</p>
+      {error && <Note>{error}</Note>}
+      {!data && !error && <p className="text-sm font-mono text-slate-500">Loading…</p>}
+      {data && (<>
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          {box('TOTAL', timeText(data.seconds))}
+          {box('TODAY', timeText(data.today))}
+          {box('AVERAGE PER VISITOR', timeText(data.visitors ? data.seconds / data.visitors : 0))}
+          {box('NOT SIGNED IN', `${timeText(data.guests.seconds)} · ${data.guests.visitors.toLocaleString('en-IN')} ${data.guests.visitors === 1 ? 'visitor' : 'visitors'}`)}
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search name, Cosmos ID, email or college" aria-label="Search people" className={`${input} sm:max-w-md`} />
+          <span className="flex-1" />
+          <button onClick={load} className="inline-flex items-center gap-1.5 px-3 py-2.5 rounded-lg bg-slate-800 text-slate-300 hover:text-white text-xs font-mono"><RotateCcw className="w-3.5 h-3.5" /> REFRESH</button>
+        </div>
+        <div className="rounded-2xl bg-slate-900 border border-slate-800 overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead><tr className="text-left text-[10px] font-mono tracking-widest">
+              <th className={th}>NAME</th><th className={th}>COSMOS ID</th><th className={th}>COLLEGE</th><th className={th}>TOTAL TIME</th><th className={th}>TODAY</th><th className={th}>LAST SEEN</th>
+            </tr></thead>
+            <tbody>
+              {shown.map((p) => (
+                <tr key={p.email} className="border-t border-slate-800 align-top">
+                  <td className="px-4 py-2.5 text-slate-100">{p.name ?? 'No Cosmos ID yet'}<div className="text-xs text-slate-400">{p.email}</div></td>
+                  <td className={`${td} font-mono text-amber-300`}>{p.optimus_id ?? '—'}</td>
+                  <td className="px-4 py-2.5 text-slate-300">{p.college ?? '—'}</td>
+                  <td className={`${td} font-bold text-slate-100`}>{timeText(p.seconds)}</td>
+                  <td className={`${td} text-slate-300`}>{timeText(p.today)}</td>
+                  <td className={`${td} text-xs text-slate-400`}>{new Date(p.last_at).toLocaleString('en-IN')}</td>
+                </tr>
+              ))}
+              {!shown.length && <tr><td colSpan={6} className="px-4 py-8 text-center text-slate-500 text-sm">{data.people.length ? 'Nobody matches this search.' : 'No signed-in users yet.'}</td></tr>}
+            </tbody>
+          </table>
+        </div>
+        {data.days.length > 0 && (
+          <div className="rounded-2xl bg-slate-900 border border-slate-800 overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead><tr className="text-left text-[10px] font-mono tracking-widest"><th className={th}>DAY</th><th className={th}>TIME</th><th className={th}>VISITORS</th></tr></thead>
+              <tbody>{data.days.map((d) => (
+                <tr key={d.day} className="border-t border-slate-800">
+                  <td className={td}>{new Date(d.day + 'T00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}</td>
+                  <td className={`${td} font-bold text-slate-100`}>{timeText(d.seconds)}</td><td className={td}>{d.visitors.toLocaleString('en-IN')}</td>
+                </tr>
+              ))}</tbody>
+            </table>
+          </div>
+        )}
+      </>)}
+    </div>
+  );
+}
+
 /* ========================== SITE SWITCHES ========================= */
 // Maintenance mode (visitors see "under maintenance, come back tomorrow" while the team works on the site) and
 // closing registrations, one switch for the hackathon and one for all the other events. Each asks before it closes.
@@ -1862,7 +1941,7 @@ function SiteSwitches() {
     setBusy(true);
     try {
       setSt(await adminSetSiteFlag(flag, on)); setAsk('');
-      tell({ ok: true, text: flag === 'maintenance' ? (on ? 'Maintenance mode is on. Visitors see the maintenance page.' : 'Maintenance mode is off. The site is open again.') : `${REG_NAME[flag]} are ${on ? 'closed' : 'open'}. Open pages change within about 15 seconds.` });
+      tell({ ok: true, text: flag === 'maintenance' ? (on ? 'Maintenance mode is on. Open pages get a 1-minute warning, then close.' : 'Maintenance mode is off. The site is open again.') : `${REG_NAME[flag]} are ${on ? 'closed' : 'open'}. Open pages change within about 15 seconds.` });
     } catch (e) { tell({ ok: false, text: backendError(e) }); }
     finally { setBusy(false); }
   };
@@ -1882,11 +1961,11 @@ function SiteSwitches() {
             <span className={label + ' !mb-0'}>MAINTENANCE MODE</span>
             {st && state(st.maintenance ? 'On' : 'Off', st.maintenance ? '#f5b942' : '#aab2c5')}
           </div>
-          <p className="text-xs text-slate-400">While it is on, visitors see "Under maintenance, please come back tomorrow" instead of the site. This panel, the scanner and your own view of the site keep working.</p>
+          <p className="text-xs text-slate-400">While it is on, visitors see "Under maintenance, please come back tomorrow" instead of the site. People who have the site open get a 1-minute warning first, and anyone paying can finish. This panel, the scanner and your own view of the site keep working.</p>
           <button type="button" onClick={() => setPreview(true)} className="self-start inline-flex items-center gap-1.5 text-[11px] font-mono font-bold tracking-widest text-cyan-300 hover:text-white"><Eye className="w-3.5 h-3.5" /> PREVIEW THE MAINTENANCE PAGE</button>
           {st && (asking === 'maintenance-on' ? (
             <div className="flex flex-wrap items-center gap-2">
-              <span className="text-xs text-amber-300 font-bold">Turn on maintenance? Visitors will not see the site.</span>
+              <span className="text-xs text-amber-300 font-bold">Turn on maintenance? Visitors get a 1-minute warning, then the site closes.</span>
               <button disabled={busy} onClick={() => flip('maintenance', true)} className="px-3 py-2 rounded-lg bg-amber-400 text-black text-xs font-black tracking-widest disabled:opacity-60">YES, TURN ON</button>
               <button disabled={busy} onClick={() => setAsk('')} className="px-3 py-2 rounded-lg bg-slate-800 text-slate-300 text-xs font-mono">CANCEL</button>
             </div>
@@ -1933,6 +2012,7 @@ const TABS = [
   { id: 'registrations', label: 'REGISTRATIONS', icon: Users },
   { id: 'payments', label: 'PAYMENTS', icon: IndianRupee },
   { id: 'attendance', label: 'ATTENDANCE', icon: UserCheck },
+  { id: 'viewtime', label: 'VIEWING TIME', icon: Clock },
   { id: 'permissions', label: 'PERMISSIONS', icon: KeyRound },
   { id: 'events', label: 'EVENTS', icon: Calendar },
   { id: 'certificates', label: 'CERTIFICATES', icon: Award },
@@ -2035,6 +2115,7 @@ export default function AdminPage() {
       {tab === 'registrations' && <RegistrationsTab />}
       {tab === 'payments' && <PaymentsTab />}
       {tab === 'attendance' && <AttendanceTab />}
+      {tab === 'viewtime' && <ViewTimeTab />}
       {tab === 'permissions' && <PermissionsTab />}
       {tab === 'events' && <EventsTab superAdmin={superAdmin} />}
       {tab === 'certificates' && <CertificatesTab />}
